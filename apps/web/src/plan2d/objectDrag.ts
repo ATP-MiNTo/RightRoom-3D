@@ -1,0 +1,249 @@
+import {
+  AabbGridIndex,
+  aabbToOBB,
+  collisionFlags,
+  footprintOBB,
+  obbBounds,
+  snapPosition,
+  swingZone,
+  type Aabb,
+  type HelperSettings,
+  type OBB2,
+  type PlacedItem,
+  type SnapNeighbour,
+  type WallFaceLine,
+} from '@rp/geometry';
+import type { Id, Project, Vec3 } from '@rp/schema';
+import { objectSize } from '../objects/partBox';
+import { expandToLeaves } from '../objects/selection';
+import { placeObjects } from '../objects/actions';
+import { useDragStore } from '../store/dragStore';
+import type { Derived } from '../store/derived';
+
+interface Info {
+  id: Id;
+  start: Vec3;
+  w: number;
+  d: number;
+  h: number;
+  yaw: number;
+  clearance?: { front: number; back: number; left: number; right: number };
+}
+
+export const infoOf = (p: Project, id: Id): Info | null => {
+  const o = p.objects[id];
+  if (!o || o.childObjectIds) return null;
+  const size = objectSize(
+    o.partIds.map((pid) => p.parts[pid]).filter((x): x is NonNullable<typeof x> => !!x),
+  );
+  return {
+    id,
+    start: o.position,
+    w: size.w,
+    d: size.d,
+    h: size.h,
+    yaw: o.rotation.y,
+    ...(o.clearance ? { clearance: o.clearance } : {}),
+  };
+};
+
+const itemOf = (i: Info, pos: Vec3, withClearance: boolean): PlacedItem => ({
+  id: i.id,
+  obb: footprintOBB({ x: pos.x, z: pos.z }, { w: i.w, d: i.d }, i.yaw),
+  y0: pos.y,
+  y1: pos.y + i.h,
+  ...(withClearance && i.clearance
+    ? { clearance: footprintOBB({ x: pos.x, z: pos.z }, { w: i.w, d: i.d }, i.yaw, i.clearance) }
+    : {}),
+});
+
+/** Inner faces of every room as lines, used for flush-to-wall snapping. */
+export function wallFaceLines(derived: Derived): WallFaceLine[] {
+  const lines: WallFaceLine[] = [];
+  for (const r of Object.values(derived.rooms)) {
+    for (const e of r.edges) {
+      if (e.from.x === e.to.x)
+        lines.push({
+          axis: 'x',
+          at: e.from.x,
+          lo: Math.min(e.from.y, e.to.y),
+          hi: Math.max(e.from.y, e.to.y),
+        });
+      else
+        lines.push({
+          axis: 'z',
+          at: e.from.y,
+          lo: Math.min(e.from.x, e.to.x),
+          hi: Math.max(e.from.x, e.to.x),
+        });
+    }
+  }
+  return lines;
+}
+
+/** Door swing zones as plan rectangles. */
+export function swingZones(p: Project): OBB2[] {
+  const zones: OBB2[] = [];
+  for (const o of Object.values(p.openings)) {
+    if (o.kind !== 'swingDoor' && o.kind !== 'doubleDoor') continue;
+    const w = p.walls[o.wallId];
+    if (!w) continue;
+    const a = p.nodes[w.startNodeId]!.pos;
+    const b = p.nodes[w.endNodeId]!.pos;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    zones.push(
+      swingZone(
+        a,
+        { x: (b.x - a.x) / len, y: (b.y - a.y) / len },
+        o.offset,
+        o.width,
+        o.swing === 'in' ? -1 : 1,
+      ),
+    );
+  }
+  return zones;
+}
+
+const PAD = 100;
+const inflate = (b: Aabb, by: number): Aabb => ({
+  minX: b.minX - by,
+  minY: b.minY - by,
+  maxX: b.maxX + by,
+  maxY: b.maxY + by,
+});
+
+export interface DragController {
+  move: (mm: { x: number; y: number }, alt: boolean) => void;
+  /** Commits the final positions as one history entry. Returns false if nothing moved. */
+  end: () => boolean;
+  cancel: () => void;
+  moved: () => boolean;
+}
+
+/**
+ * Drag session: indexes the other objects and the walls once, then each pointer move only
+ * queries the grid around the dragged object, so cost does not grow with the object count.
+ * The final position is committed once, on release.
+ */
+export function beginDrag(
+  p: Project,
+  derived: Derived,
+  helpers: HelperSettings,
+  selectedIds: readonly Id[],
+  grabbedId: Id,
+  startMm: { x: number; y: number },
+): DragController | null {
+  const leaves = expandToLeaves(p.objects, selectedIds).filter((id) => !p.objects[id]!.locked);
+  if (!leaves.includes(grabbedId)) return null;
+  const infos = new Map(leaves.map((id) => [id, infoOf(p, id)!]));
+  const grabbed = infos.get(grabbedId)!;
+  const moving = new Set(leaves);
+
+  const index = new AabbGridIndex();
+  const placed = new Map<Id, PlacedItem & { top: number }>();
+  for (const o of Object.values(p.objects)) {
+    if (o.childObjectIds || moving.has(o.id)) continue;
+    const info = infoOf(p, o.id);
+    if (!info) continue;
+    const item = itemOf(info, o.position, true);
+    placed.set(o.id, { ...item, top: o.position.y + info.h, hidden: o.hidden });
+    if (!o.hidden) index.set(o.id, obbBounds(item.obb));
+  }
+  const walls: OBB2[] = [];
+  const wallIdx = new AabbGridIndex();
+  Object.entries(derived.footprints).forEach(([id, poly]) => {
+    const xs = poly.map((q) => q.x);
+    const ys = poly.map((q) => q.y);
+    const box = {
+      minX: Math.min(...xs),
+      maxX: Math.max(...xs),
+      minY: Math.min(...ys),
+      maxY: Math.max(...ys),
+    };
+    wallIdx.set(id, box);
+    walls.push(aabbToOBB(box));
+  });
+  const wallObbs = new Map(Object.keys(derived.footprints).map((id, i) => [id, walls[i]!]));
+  const faces = wallFaceLines(derived);
+  const swings = swingZones(p);
+
+  const half = (i: Info) => {
+    const t = (i.yaw * Math.PI) / 180;
+    return {
+      x: (Math.abs(Math.cos(t)) * i.w + Math.abs(Math.sin(t)) * i.d) / 2,
+      z: (Math.abs(Math.sin(t)) * i.w + Math.abs(Math.cos(t)) * i.d) / 2,
+    };
+  };
+  const h = half(grabbed);
+
+  let latest: Record<Id, Vec3> = {};
+  let didMove = false;
+
+  return {
+    moved: () => didMove,
+    move: (mm, alt) => {
+      const dx = mm.x - startMm.x;
+      const dz = mm.y - startMm.y;
+      const want = { x: grabbed.start.x + dx, z: grabbed.start.z + dz, y: grabbed.start.y };
+      const box: Aabb = {
+        minX: want.x - h.x,
+        maxX: want.x + h.x,
+        minY: want.z - h.z,
+        maxY: want.z + h.z,
+      };
+      const nearIds = index.query(inflate(box, PAD));
+      const neighbours: SnapNeighbour[] = nearIds.map((id) => {
+        const it = placed.get(id)!;
+        return { box: obbBounds(it.obb), top: it.top };
+      });
+      const snapped = snapPosition(
+        { x: want.x, z: want.z, y: want.y, halfX: h.x, halfZ: h.z },
+        helpers,
+        neighbours,
+        faces,
+        alt,
+      );
+      const sx = snapped.position.x - grabbed.start.x;
+      const sz = snapped.position.z - grabbed.start.z;
+      const positions: Record<Id, Vec3> = {};
+      for (const [id, info] of infos) {
+        positions[id] =
+          id === grabbedId
+            ? snapped.position
+            : { x: info.start.x + sx, y: info.start.y, z: info.start.z + sz };
+      }
+      const flags: Record<Id, { collides: boolean; clearance: boolean }> = {};
+      if (helpers.collision || helpers.clearance) {
+        const nearWalls = wallIdx.query(inflate(box, PAD * 5)).map((id) => wallObbs.get(id)!);
+        for (const [id, info] of infos) {
+          const pos = positions[id]!;
+          const item = itemOf(info, pos, helpers.clearance);
+          const around = index
+            .query(inflate(obbBounds(item.obb), PAD * 8))
+            .map((n) => placed.get(n)!);
+          const f = collisionFlags(
+            item,
+            around,
+            helpers.collision ? nearWalls : [],
+            helpers.collision ? swings : [],
+          );
+          flags[id] = {
+            collides: helpers.collision && f.collides,
+            clearance: helpers.clearance && f.clearanceOverlap,
+          };
+        }
+      }
+      latest = positions;
+      didMove = sx !== 0 || sz !== 0 || snapped.position.y !== grabbed.start.y;
+      useDragStore
+        .getState()
+        .setObjects(positions, helpers.alignGuides ? snapped.guides : [], flags);
+    },
+    end: () => {
+      useDragStore.getState().clear();
+      if (!didMove) return false;
+      return placeObjects(latest);
+    },
+    cancel: () => useDragStore.getState().clear(),
+  };
+}

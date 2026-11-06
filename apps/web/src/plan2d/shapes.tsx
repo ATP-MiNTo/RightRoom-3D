@@ -1,0 +1,284 @@
+import { memo, type ReactElement } from 'react';
+import { formatLength } from '@rp/units';
+import type { Id, Part } from '@rp/schema';
+import { useDragStore } from '../store/dragStore';
+import { useProjectStore } from '../store/projectStore';
+import {
+  useCeiling,
+  useFootprint,
+  useObject,
+  useOpening,
+  useRoomDerived,
+  useWall,
+} from '../store/selectors';
+import { useUiStore, type Selection } from '../store/uiStore';
+import { objectSize } from '../objects/partBox';
+import { usePlanView } from './viewStore';
+
+const useSelected = (kind: Selection['kind'], id: Id) =>
+  useUiStore((s) => s.selection.kind === kind && s.selection.ids.includes(id));
+
+const pts = (poly: readonly { x: number; y: number }[]) =>
+  poly.map((p) => `${p.x},${p.y}`).join(' ');
+
+export function GridLayer() {
+  const view = usePlanView();
+  const step = view.scale >= 0.3 ? 100 : view.scale >= 0.08 ? 500 : 1000;
+  const x0 = Math.floor(view.originX / step) * step;
+  const y0 = Math.floor(view.originY / step) * step;
+  const x1 = view.originX + view.width / view.scale;
+  const y1 = view.originY + view.height / view.scale;
+  const lines: ReactElement[] = [];
+  for (let x = x0; x <= x1; x += step)
+    lines.push(
+      <line
+        key={`x${x}`}
+        x1={x}
+        y1={y0}
+        x2={x}
+        y2={y1}
+        className={x % 1000 === 0 ? 'grid-major' : 'grid-minor'}
+      />,
+    );
+  for (let y = y0; y <= y1; y += step)
+    lines.push(
+      <line
+        key={`y${y}`}
+        x1={x0}
+        y1={y}
+        x2={x1}
+        y2={y}
+        className={y % 1000 === 0 ? 'grid-major' : 'grid-minor'}
+      />,
+    );
+  return (
+    <g className="grid" pointerEvents="none">
+      {lines}
+    </g>
+  );
+}
+
+export const RoomFill = memo(function RoomFill({ id }: { id: Id }) {
+  const d = useRoomDerived(id);
+  if (!d) return null;
+  return <polygon points={pts(d.inner)} className="room-fill" data-kind="room" data-id={id} />;
+});
+
+export const WallShape = memo(function WallShape({ id }: { id: Id }) {
+  const wall = useWall(id);
+  const foot = useFootprint(id);
+  const selected = useSelected('wall', id);
+  if (!wall || !foot) return null;
+  return (
+    <polygon
+      points={pts(foot)}
+      className={selected ? 'wall wall-selected' : 'wall'}
+      data-kind="wall"
+      data-id={id}
+      data-testid={`wall-${id}`}
+    />
+  );
+});
+
+export const OpeningSymbol = memo(function OpeningSymbol({ id }: { id: Id }) {
+  const o = useOpening(id);
+  const wall = useWall(o?.wallId ?? '');
+  const a = useProjectStore((s) => (wall ? s.project.nodes[wall.startNodeId]?.pos : undefined));
+  const b = useProjectStore((s) => (wall ? s.project.nodes[wall.endNodeId]?.pos : undefined));
+  const selected = useSelected('opening', id);
+  if (!o || !wall || !a || !b) return null;
+  const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+  const h = wall.thickness / 2;
+  const door = o.kind.endsWith('Door');
+  const side = o.swing === 'in' ? -1 : 1;
+  const u0 = o.offset;
+  const u1 = o.offset + o.width;
+  const hingeU = o.hinge === 'right' ? u1 : u0;
+  const farU = o.hinge === 'right' ? u0 : u1;
+  const tipY = side * o.width;
+  const cross = -tipY * (farU - hingeU);
+  const showSwing = o.kind === 'swingDoor' || o.kind === 'doubleDoor';
+  return (
+    <g
+      transform={`translate(${a.x} ${a.y}) rotate(${angle})`}
+      className={selected ? 'opening opening-selected' : 'opening'}
+      data-kind="opening"
+      data-id={id}
+      data-testid={`opening-${id}`}
+    >
+      <rect x={u0} y={-h} width={o.width} height={wall.thickness} className="opening-gap" />
+      {door ? (
+        <>
+          {showSwing && <line x1={hingeU} y1={0} x2={hingeU} y2={tipY} className="door-leaf" />}
+          {showSwing && (
+            <path
+              d={`M ${hingeU} ${tipY} A ${o.width} ${o.width} 0 0 ${cross > 0 ? 1 : 0} ${farU} 0`}
+              className="door-arc"
+            />
+          )}
+          {!showSwing && <line x1={u0} y1={0} x2={u1} y2={0} className="door-leaf" />}
+        </>
+      ) : (
+        <>
+          <line x1={u0} y1={-h / 2} x2={u1} y2={-h / 2} className="window-line" />
+          <line x1={u0} y1={0} x2={u1} y2={0} className="window-line" />
+          <line x1={u0} y1={h / 2} x2={u1} y2={h / 2} className="window-line" />
+        </>
+      )}
+    </g>
+  );
+});
+
+export const CeilingShape = memo(function CeilingShape({ id }: { id: Id }) {
+  const c = useCeiling(id);
+  const selected = useSelected('ceiling', id);
+  if (!c) return null;
+  const xs = c.polygon.map((p) => p.x);
+  const ys = c.polygon.map((p) => p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const height = c.shape.kind === 'flat' ? c.shape.height : 0;
+  return (
+    <g data-kind="ceiling" data-id={id}>
+      <polygon
+        points={pts(c.polygon)}
+        className={selected ? 'ceiling ceiling-selected' : 'ceiling'}
+        pointerEvents="none"
+      />
+      <text
+        x={cx}
+        y={cy}
+        className="ceiling-label"
+        textAnchor="middle"
+        data-kind="ceiling"
+        data-id={id}
+        data-testid={`ceiling-label-${id}`}
+      >
+        {formatLength(height)}
+      </text>
+    </g>
+  );
+});
+
+/** Inner-face dimension labels for one room, one per boundary wall. */
+export const DimensionLabels = memo(function DimensionLabels({ roomId }: { roomId: Id }) {
+  const d = useRoomDerived(roomId);
+  if (!d) return null;
+  const cx = d.inner.reduce((s, p) => s + p.x, 0) / d.inner.length;
+  const cy = d.inner.reduce((s, p) => s + p.y, 0) / d.inner.length;
+  return (
+    <g pointerEvents="none">
+      {d.edges.map((e) => {
+        const len = Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y));
+        if (len === 0) return null;
+        const mx = (e.from.x + e.to.x) / 2;
+        const my = (e.from.y + e.to.y) / 2;
+        // nudge towards the room's middle so the label sits inside the room
+        const nx = e.from.y === e.to.y ? 0 : Math.sign(cx - mx);
+        const ny = e.from.x === e.to.x ? 0 : Math.sign(cy - my);
+        return (
+          <text
+            key={e.wallId + e.from.x + e.from.y}
+            x={mx + nx * 220}
+            y={my + ny * 220}
+            className="dim-label"
+            textAnchor="middle"
+            dominantBaseline="middle"
+            data-testid={`dim-${roomId}-${e.wallId}`}
+          >
+            {formatLength(len)}
+          </text>
+        );
+      })}
+    </g>
+  );
+});
+
+export const ObjectRect = memo(function ObjectRect({ id }: { id: Id }) {
+  const obj = useObject(id);
+  const size = useProjectStore((s) => {
+    const o = s.project.objects[id];
+    if (!o) return '0x0';
+    if (o.childObjectIds) return 'group';
+    const sz = objectSize(o.partIds.map((p) => s.project.parts[p]).filter((p): p is Part => !!p));
+    return `${sz.w}x${sz.d}`;
+  });
+  const preview = useDragStore((s) => s.objectPositions[id]);
+  const flags = useDragStore((s) => s.flags[id]);
+  const selected = useSelected('object', id);
+  const inSelectedGroup = useUiStore((s) => {
+    const g = obj?.groupId;
+    return !!g && s.selection.kind === 'object' && s.selection.ids.includes(g);
+  });
+  const clearanceOn = useUiStore((s) => s.helpers.clearance);
+  if (!obj || obj.hidden || obj.childObjectIds) return null;
+  const [w = 0, d = 0] = size.split('x').map(Number);
+  const pos = preview ?? obj.position;
+  const cls = [
+    'object',
+    selected || inSelectedGroup ? 'object-selected' : '',
+    flags?.collides ? 'object-collides' : '',
+    obj.locked ? 'object-locked' : '',
+  ].join(' ');
+  const c = obj.clearance;
+  return (
+    <g
+      transform={`translate(${pos.x} ${pos.z}) rotate(${-obj.rotation.y})`}
+      data-kind="object"
+      data-id={id}
+      data-testid={`object-${id}`}
+    >
+      {clearanceOn && c && (c.front > 0 || c.back > 0 || c.left > 0 || c.right > 0) && (
+        <rect
+          x={-w / 2 - c.left}
+          y={-d / 2 - c.back}
+          width={w + c.left + c.right}
+          height={d + c.front + c.back}
+          className={flags?.clearance ? 'clearance clearance-hit' : 'clearance'}
+          pointerEvents="none"
+        />
+      )}
+      <rect x={-w / 2} y={-d / 2} width={w} height={d} className={cls} />
+      <line
+        x1={-w / 2}
+        y1={d / 2}
+        x2={w / 2}
+        y2={d / 2}
+        className="object-front"
+        pointerEvents="none"
+      />
+    </g>
+  );
+});
+
+export function GroupOutline({ id }: { id: Id }) {
+  const group = useObject(id);
+  const box = useProjectStore((s) => {
+    const g = s.project.objects[id];
+    if (!g?.childObjectIds) return null;
+    const rects = g.childObjectIds.flatMap((c) => {
+      const o = s.project.objects[c];
+      if (!o) return [];
+      const sz = objectSize(o.partIds.map((p) => s.project.parts[p]).filter((p): p is Part => !!p));
+      const r = Math.max(sz.w, sz.d) / 2;
+      return [
+        { x0: o.position.x - r, x1: o.position.x + r, y0: o.position.z - r, y1: o.position.z + r },
+      ];
+    });
+    if (rects.length === 0) return null;
+    return `${Math.min(...rects.map((r) => r.x0))},${Math.min(...rects.map((r) => r.y0))},${Math.max(...rects.map((r) => r.x1))},${Math.max(...rects.map((r) => r.y1))}`;
+  });
+  const selected = useSelected('object', id);
+  if (!group || !box || !selected) return null;
+  const [x0, y0, x1, y1] = box.split(',').map(Number) as [number, number, number, number];
+  return (
+    <rect
+      x={x0}
+      y={y0}
+      width={x1 - x0}
+      height={y1 - y0}
+      className="group-outline"
+      pointerEvents="none"
+    />
+  );
+}

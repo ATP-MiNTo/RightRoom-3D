@@ -1,0 +1,41 @@
+import { createEmptyProject } from '@rp/schema';
+import { syncLinkedItems } from '../objects/actions';
+import { useLibrary } from '../objects/library/libraryStore';
+import { startAutosave } from '../persistence/autosave';
+import { getDb } from '../persistence/db';
+import { openProject } from '../persistence/load';
+import { createProject, lastProjectId } from '../persistence/projects';
+import { guarded } from '../persistence/storage';
+import { useProjectStore } from '../store/projectStore';
+import { cancelAllTools } from '../plan2d/PlanView';
+import { useUiStore } from '../store/uiStore';
+
+let autosave: ReturnType<typeof startAutosave> | null = null;
+
+export const flushSave = (): Promise<void> => autosave?.flush() ?? Promise.resolve();
+
+/** Opens a stored project into the store and brings linked library copies up to date. */
+export async function switchProject(id: string): Promise<boolean> {
+  await flushSave();
+  const opened = await guarded('Could not open that project', () => openProject(getDb(), id));
+  if (!opened) return false;
+  cancelAllTools();
+  useUiStore.getState().clearSelection();
+  useLibrary.getState().set(opened.library);
+  useProjectStore.getState().loadProject(opened.project, opened.entries, opened.cursor);
+  syncLinkedItems(opened.library);
+  return true;
+}
+
+/** Restores the last project, or starts a new one; autosave runs for the life of the page. */
+export async function bootstrap(): Promise<void> {
+  const db = getDb();
+  autosave = startAutosave(useProjectStore, db);
+  const lastId = await guarded('Could not read saved projects', () => lastProjectId(db));
+  if (lastId && (await switchProject(lastId))) return;
+  const fresh =
+    (await guarded('Could not create a project', () => createProject(db, 'My home'))) ??
+    createEmptyProject('My home');
+  useProjectStore.getState().loadProject(fresh);
+  await flushSave();
+}

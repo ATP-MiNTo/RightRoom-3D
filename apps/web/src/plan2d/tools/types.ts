@@ -1,0 +1,25 @@
+import type { ComponentType } from 'react';
+import type { Vec2 } from '@rp/schema';
+
+export interface PlanPointer {
+  /** Plan position in mm, unsnapped. */
+  mm: Vec2;
+  /** Screen position inside the plan canvas. */
+  px: Vec2;
+  /** The nearest SVG element carrying data-kind / data-id. */
+  target: { kind: string; id: string } | null;
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  button: number;
+}
+
+export interface PlanTool {
+  down: (p: PlanPointer) => void;
+  move: (p: PlanPointer) => void;
+  up: (p: PlanPointer) => void;
+  dblclick?: (p: PlanPointer) => void;
+  /** Escape or switching tools. */
+  cancel: () => void;
+  Overlay: ComponentType;
+}

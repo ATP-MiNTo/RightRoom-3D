@@ -1,0 +1,105 @@
+import { create } from 'zustand';
+import { DEFAULT_HELPERS, type HelperSettings } from '@rp/geometry';
+import type { Id, OpeningKind } from '@rp/schema';
+
+export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling' | 'measure';
+export type RotationStep = 1 | 15 | 90;
+
+export interface Selection {
+  kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'object';
+  ids: Id[];
+  /** When drilled into an object, the selected part. */
+  partId: Id | null;
+}
+
+const HELPERS_KEY = 'rp.helpers';
+
+function loadHelpers(): HelperSettings {
+  try {
+    const raw = localStorage.getItem(HELPERS_KEY);
+    if (raw) return { ...DEFAULT_HELPERS, ...(JSON.parse(raw) as Partial<HelperSettings>) };
+  } catch {
+    // storage blocked or corrupt: fall back to defaults
+  }
+  return DEFAULT_HELPERS;
+}
+
+function saveHelpers(h: HelperSettings): void {
+  try {
+    localStorage.setItem(HELPERS_KEY, JSON.stringify(h));
+  } catch {
+    // per-device convenience only
+  }
+}
+
+export interface UiState {
+  tool: Tool;
+  selection: Selection;
+  helpers: HelperSettings;
+  /** Drawing grid in mm: 10, 50, 100, or 0 for off. */
+  planGrid: 0 | 10 | 50 | 100;
+  rotationStep: RotationStep;
+  openingKind: OpeningKind;
+  ceilingHeight: number;
+  wallThickness: number;
+  message: string;
+  setTool: (t: Tool) => void;
+  select: (kind: Selection['kind'], ids: Id[], partId?: Id | null) => void;
+  toggleSelect: (kind: Selection['kind'], id: Id) => void;
+  clearSelection: () => void;
+  setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
+  setAllHelpers: (on: boolean) => void;
+  setPlanGrid: (g: UiState['planGrid']) => void;
+  setRotationStep: (r: RotationStep) => void;
+  setOpeningKind: (k: OpeningKind) => void;
+  setCeilingHeight: (h: number) => void;
+  setMessage: (m: string) => void;
+}
+
+const none: Selection = { kind: 'none', ids: [], partId: null };
+
+export const useUiStore = create<UiState>()((set, get) => ({
+  tool: 'select',
+  selection: none,
+  helpers: loadHelpers(),
+  planGrid: 10,
+  rotationStep: 15,
+  openingKind: 'swingDoor',
+  ceilingHeight: 2400,
+  wallThickness: 100,
+  message: '',
+  setTool: (tool) => set({ tool }),
+  select: (kind, ids, partId = null) =>
+    set({ selection: ids.length ? { kind, ids, partId } : none }),
+  toggleSelect: (kind, id) => {
+    const cur = get().selection;
+    if (cur.kind !== kind) return set({ selection: { kind, ids: [id], partId: null } });
+    const ids = cur.ids.includes(id) ? cur.ids.filter((x) => x !== id) : [...cur.ids, id];
+    set({ selection: ids.length ? { kind, ids, partId: null } : none });
+  },
+  clearSelection: () => set({ selection: none }),
+  setHelper: (key, value) => {
+    const helpers = { ...get().helpers, [key]: value };
+    saveHelpers(helpers);
+    set({ helpers });
+  },
+  setAllHelpers: (on) => {
+    const h = get().helpers;
+    const helpers: HelperSettings = {
+      ...h,
+      surfaceSnap: on,
+      edgeSnap: on,
+      alignGuides: on,
+      gridSnap: on,
+      clearance: on,
+      collision: on,
+    };
+    saveHelpers(helpers);
+    set({ helpers });
+  },
+  setPlanGrid: (planGrid) => set({ planGrid }),
+  setRotationStep: (rotationStep) => set({ rotationStep }),
+  setOpeningKind: (openingKind) => set({ openingKind }),
+  setCeilingHeight: (ceilingHeight) => set({ ceilingHeight }),
+  setMessage: (message) => set({ message }),
+}));
