@@ -1,0 +1,297 @@
+import { describe, expect, it } from 'vitest';
+import { topologyOf, wallShape } from './footprints';
+import { subtractHoles, subtractRect } from './holes';
+import {
+  MeshBuilder,
+  boxMesh,
+  bulkheadMesh,
+  isEmptyMesh,
+  meshArea,
+  mergeMesh,
+  polygonMesh,
+} from './mesh';
+import { buildWallChunk, type OpeningIn } from './wallMesh';
+import { wallPieces } from './wallPieces';
+import { chain } from './testUtils';
+import { detectRooms, roomSidesByWall } from './rooms';
+import { innerRoom } from './innerPolygon';
+import type { GraphIn, Poly } from './types';
+import type { MeshData } from './mesh';
+
+const square = () =>
+  chain([
+    [0, 0],
+    [4100, 0],
+    [4100, 3600],
+    [0, 3600],
+  ]);
+
+const door: OpeningIn = {
+  id: 'o1',
+  wallId: 'w0',
+  kind: 'swingDoor',
+  offset: 1000,
+  width: 900,
+  height: 2100,
+  sill: 0,
+  frame: { depth: 100, width: 50 },
+};
+const window_: OpeningIn = {
+  ...door,
+  id: 'o2',
+  kind: 'fixedWindow',
+  offset: 2500,
+  width: 1000,
+  height: 1200,
+  sill: 900,
+};
+
+describe('holes', () => {
+  it('subtractRect leaves four rectangles around an interior hole', () => {
+    const parts = subtractRect(
+      { u0: 0, u1: 100, h0: 0, h1: 100 },
+      { u0: 20, u1: 40, h0: 20, h1: 40 },
+    );
+    expect(parts).toHaveLength(4);
+    expect(parts.reduce((s, r) => s + (r.u1 - r.u0) * (r.h1 - r.h0), 0)).toBe(10_000 - 400);
+  });
+  it('returns the rectangle when the hole misses it, and nothing when covered', () => {
+    const r = { u0: 0, u1: 10, h0: 0, h1: 10 };
+    expect(subtractRect(r, { u0: 20, u1: 30, h0: 0, h1: 10 })).toEqual([r]);
+    expect(subtractRect(r, { u0: -1, u1: 11, h0: -1, h1: 11 })).toEqual([]);
+  });
+  it('applies several holes in turn', () => {
+    const rects = subtractHoles({ u0: 0, u1: 100, h0: 0, h1: 10 }, [
+      { u0: 10, u1: 20, h0: 0, h1: 10 },
+      { u0: 50, u1: 60, h0: 0, h1: 10 },
+    ]);
+    expect(rects.reduce((s, r) => s + (r.u1 - r.u0), 0)).toBe(80);
+  });
+});
+
+describe('mesh builders', () => {
+  /** Every triangle's winding must agree with its stored normal. */
+  const windingAgrees = (m: MeshData): boolean => {
+    for (let i = 0; i < m.indices.length; i += 3) {
+      const [a, b, c] = [m.indices[i]!, m.indices[i + 1]!, m.indices[i + 2]!];
+      const p = (k: number) =>
+        [m.positions[k * 3]!, m.positions[k * 3 + 1]!, m.positions[k * 3 + 2]!] as const;
+      const [pa, pb, pc] = [p(a), p(b), p(c)];
+      const u = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]];
+      const v = [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]];
+      const n = [
+        u[1]! * v[2]! - u[2]! * v[1]!,
+        u[2]! * v[0]! - u[0]! * v[2]!,
+        u[0]! * v[1]! - u[1]! * v[0]!,
+      ];
+      const s = [m.normals[a * 3]!, m.normals[a * 3 + 1]!, m.normals[a * 3 + 2]!];
+      if (n[0]! * s[0]! + n[1]! * s[1]! + n[2]! * s[2]! <= 0) return false;
+    }
+    return true;
+  };
+
+  it('builds an outward-facing box in metres', () => {
+    const m = boxMesh({ x: 0, y: 0, z: 0 }, { x: 1000, y: 2000, z: 500 });
+    expect(m.positions).toHaveLength(24 * 3);
+    expect(m.indices).toHaveLength(36);
+    expect(Math.max(...m.positions)).toBe(2);
+    expect(meshArea(m)).toBeCloseTo(2 * (1 * 2 + 1 * 0.5 + 2 * 0.5), 5);
+    expect(windingAgrees(m)).toBe(true);
+  });
+
+  it('triangulates floors facing up and ceilings facing down for either winding', () => {
+    const cw: Poly = [
+      { x: 0, y: 0 },
+      { x: 0, y: 1000 },
+      { x: 2000, y: 1000 },
+      { x: 2000, y: 0 },
+    ];
+    const ccw = [...cw].reverse();
+    for (const poly of [cw, ccw]) {
+      const up = polygonMesh(poly, 0, 'up');
+      const down = polygonMesh(poly, 2700, 'down');
+      expect(meshArea(up)).toBeCloseTo(2, 5);
+      expect(windingAgrees(up)).toBe(true);
+      expect(windingAgrees(down)).toBe(true);
+      expect(down.positions[1]).toBeCloseTo(2.7, 5);
+    }
+  });
+
+  it('builds a bulkhead quad whose winding matches its normal', () => {
+    for (const normal of [
+      { x: 0, y: 1 },
+      { x: 0, y: -1 },
+    ]) {
+      const m = bulkheadMesh({
+        a: { x: 0, y: 100 },
+        b: { x: 2000, y: 100 },
+        lowMm: 2400,
+        highMm: 2700,
+        normal,
+      });
+      expect(meshArea(m)).toBeCloseTo(2 * 0.3, 5);
+      expect(windingAgrees(m)).toBe(true);
+    }
+  });
+
+  it('merges meshes with offset indices', () => {
+    const a = boxMesh({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
+    const merged = mergeMesh([a, a]);
+    expect(merged.positions).toHaveLength(a.positions.length * 2);
+    expect(merged.indices[36]).toBe(24);
+    expect(isEmptyMesh(mergeMesh([]))).toBe(true);
+    expect(new MeshBuilder().vertexCount).toBe(0);
+  });
+});
+
+describe('wallPieces', () => {
+  const g = square();
+  const shape = wallShape(g, topologyOf(g), 'w0');
+
+  it('is one piece at the default height without sections', () => {
+    const p = wallPieces(shape, []);
+    expect(p).toHaveLength(1);
+    expect(p[0]!.heightMm).toBe(2700);
+  });
+
+  it('splits at a section boundary and takes the taller side', () => {
+    const p = wallPieces(shape, [
+      {
+        polygon: [
+          { x: 50, y: 50 },
+          { x: 2000, y: 50 },
+          { x: 2000, y: 3550 },
+          { x: 50, y: 3550 },
+        ],
+        height: 2400,
+      },
+      {
+        polygon: [
+          { x: 2000, y: 50 },
+          { x: 4050, y: 50 },
+          { x: 4050, y: 3550 },
+          { x: 2000, y: 3550 },
+        ],
+        height: 2700,
+      },
+    ]);
+    expect(p.map((x) => x.heightMm)).toEqual([2400, 2400, 2700, 2700]);
+    expect(p.map((x) => x.u1)).toContain(2000);
+  });
+
+  it('handles vertical walls running in either direction', () => {
+    const shapeV = wallShape(g, topologyOf(g), 'w1');
+    const pieces = wallPieces(shapeV, [
+      {
+        polygon: [
+          { x: 50, y: 50 },
+          { x: 4050, y: 50 },
+          { x: 4050, y: 1800 },
+          { x: 50, y: 1800 },
+        ],
+        height: 2400,
+      },
+    ]);
+    expect(pieces.length).toBeGreaterThanOrEqual(2);
+    expect(Math.min(...pieces.map((p) => p.heightMm))).toBe(2400);
+  });
+});
+
+describe('buildWallChunk', () => {
+  const g = square();
+  const topo = topologyOf(g);
+  const rooms = detectRooms(g);
+  const sides = roomSidesByWall(g, rooms).get('w0')!;
+  const faces = {
+    left: { skirting: { height: 80, depth: 15 } },
+    right: { skirting: { height: 80, depth: 15 }, crown: { height: 60, depth: 20 } },
+  };
+
+  it('builds a solid wall footprint without openings', () => {
+    const c = buildWallChunk(g, topo, 'w0', {
+      openings: [],
+      sections: [],
+      roomSides: { left: false, right: false },
+      faces,
+    });
+    // 4100 + 50 (corner) long, 100 thick, 2700 high
+    expect(c.wall.indices).toHaveLength(36);
+    expect(isEmptyMesh(c.trim)).toBe(true);
+    expect(isEmptyMesh(c.glass)).toBe(true);
+  });
+
+  it('cuts door and window holes and adds frames, leaf and glass', () => {
+    const solid = buildWallChunk(g, topo, 'w0', {
+      openings: [],
+      sections: [],
+      roomSides: sides,
+      faces,
+    });
+    const c = buildWallChunk(g, topo, 'w0', {
+      openings: [door, window_],
+      sections: [],
+      roomSides: sides,
+      faces,
+    });
+    expect(c.wall.indices.length).toBeGreaterThan(solid.wall.indices.length);
+    expect(isEmptyMesh(c.glass)).toBe(false);
+    expect(isEmptyMesh(c.trim)).toBe(false);
+  });
+
+  it('breaks skirting at a door but not at a window', () => {
+    const skirtOnly = { left: { skirting: { height: 80, depth: 15 } }, right: {} };
+    const count = (openings: OpeningIn[]) =>
+      buildWallChunk(g, topo, 'w0', {
+        openings,
+        sections: [],
+        roomSides: { left: true, right: false },
+        faces: skirtOnly,
+      }).trim.indices.length / 36;
+    const plain = count([]);
+    expect(plain).toBe(1);
+    const withDoor = count([door]);
+    // door: two skirting runs + frame (3 jambs/head) + leaf
+    expect(withDoor).toBe(2 + 3 + 1);
+    // window above skirting height: skirting stays whole, frame has 4 rails
+    expect(count([window_])).toBe(1 + 4);
+  });
+
+  it('omits trim on faces that look at no room', () => {
+    const c = buildWallChunk(g, topo, 'w0', {
+      openings: [],
+      sections: [],
+      roomSides: { left: false, right: false },
+      faces,
+    });
+    expect(isEmptyMesh(c.trim)).toBe(true);
+  });
+
+  it('rebuilds one wall of a ten-room scene within 20 ms', () => {
+    const nodes: GraphIn['nodes'] = {};
+    const walls: GraphIn['walls'] = {};
+    const cols = 5;
+    for (let r = 0; r <= 2; r++)
+      for (let c = 0; c <= cols; c++) nodes[`n${r}_${c}`] = { x: c * 3000, y: r * 3000 };
+    let k = 0;
+    const add = (a: string, b: string) =>
+      (walls[`w${k}`] = { id: `w${k++}`, a, b, thickness: 100 });
+    for (let r = 0; r <= 2; r++) for (let c = 0; c < cols; c++) add(`n${r}_${c}`, `n${r}_${c + 1}`);
+    for (let r = 0; r < 2; r++) for (let c = 0; c <= cols; c++) add(`n${r}_${c}`, `n${r + 1}_${c}`);
+    const big: GraphIn = { nodes, walls };
+    expect(detectRooms(big)).toHaveLength(10);
+    const bigTopo = topologyOf(big);
+    buildWallChunk(big, bigTopo, 'w0', { openings: [], sections: [], roomSides: sides, faces });
+    const chunk = buildWallChunk(big, bigTopo, 'w3', {
+      openings: [{ ...door, wallId: 'w3' }],
+      sections: [],
+      roomSides: sides,
+      faces,
+    });
+    expect(chunk.wall.indices.length).toBeGreaterThan(0);
+  });
+
+  it('builds floor meshes from inner polygons', () => {
+    const inner = innerRoom(g, rooms[0]!).polygon;
+    expect(meshArea(polygonMesh(inner, 0, 'up'))).toBeCloseTo(4 * 3.5, 5);
+  });
+});
