@@ -1,0 +1,70 @@
+# Plan view
+
+Status: Built. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md](walls.md), [openings.md](openings.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md), [objects.md](objects.md), [object-snapping.md](object-snapping.md), [app-shell.md](app-shell.md).
+
+## Purpose
+
+The 2D plan is an SVG whose user units are mm with y down. It draws a grid, room fills, wall footprints, openings, ceiling labels, object rectangles (with a front line, clearance zone and group outline), inner-length labels on each room wall, and tool overlays.
+
+- Pan: drag on empty space or on a room. Zoom: mouse wheel in steps of 1.15 around the pointer. The scale is clamped to 0.02 to 2 px/mm. The view fits the project on load.
+- Seven tools: Select (V), Wall (W), Door/window (D), Column (C), Beam (B), Ceiling (S), Measure (M). Escape cancels the tool and then steps the selection back. Switching tools cancels work in progress.
+- Measure: two clicks give dx, dy and distance in a readout.
+
+Differences from the PRD: no box selection, no plan PNG or PDF export, no compare overlay, and the grid drawing ignores the grid-step setting (the setting only changes snapping). The plan has no middle-button or keyboard pan.
+
+## Data model
+
+- `PlanView {scale, originX, originY, width, height, setSize, zoomAt, panBy, setScale, fit}` and `MIN_SCALE`, `MAX_SCALE` in [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts). Not persisted.
+- `PlanPointer {mm, px, target, ctrl, shift, alt, button}` and `PlanTool {down, move, up, dblclick?, cancel, Overlay}` in [types.ts](../../apps/web/src/plan2d/tools/types.ts).
+- `Tool`, `Selection {kind: none|wall|opening|ceiling|object, ids, partId}` and `planGrid` (0, 10, 50 or 100; default 10) in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
+- Module-level tool state: `useWallTool` (wall.tsx), `useMeasure` (measure.tsx), `useCeilingDraft` (placement.tsx), the `gesture` variable (select.tsx).
+
+## Code map
+
+Web UI:
+
+- [PlanView.tsx](../../apps/web/src/plan2d/PlanView.tsx) - the SVG, `TOOLS` table, `cancelAllTools`, `targetOf`, pointer, wheel and double-click wiring, fit on load.
+- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `GridLayer`, `RoomFill`, `WallShape`, `OpeningSymbol`, `CeilingShape`, `DimensionLabels`, `ObjectRect`, `GroupOutline`.
+- [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts) - `usePlanView`, `screenToMm`, `mmToScreen`.
+- [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - `partAtPoint`: part drill-in only.
+- [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - wall-drawing snap: `snapToGrid`, `nearestNode`, `nearestOnWall`, `snapPlanPoint`, `axisLock`, `axisDirection`.
+- [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - `selectTool`, `selectTarget`, drag threshold, guides overlay.
+- [wall.tsx](../../apps/web/src/plan2d/tools/wall.tsx), [placement.tsx](../../apps/web/src/plan2d/tools/placement.tsx) - wall, opening, column, beam and ceiling tools.
+- [measure.tsx](../../apps/web/src/plan2d/tools/measure.tsx) - `measureTool`, `snapMeasure`, `MeasureReadout`.
+- [objectDrag.ts](../../apps/web/src/plan2d/objectDrag.ts) - object drags; see [object-snapping.md](object-snapping.md).
+- [selectors.ts](../../apps/web/src/store/selectors.ts), [dragStore.ts](../../apps/web/src/store/dragStore.ts) - per-entity hooks and drag previews.
+- [selection.ts](../../apps/web/src/objects/selection.ts) - `clickTarget`.
+- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx), [shortcuts.ts](../../apps/web/src/app/shortcuts.ts), [Shell.tsx](../../apps/web/src/app/Shell.tsx) - tool buttons, tool keys, footer hint.
+
+## Key flows
+
+1. Pointer events on the SVG go to the current tool. The tool is read from the store on every event, so a click right after a tool switch is not lost. `toPointer` converts client pixels to mm through `viewStore`.
+2. Select: clicking an object selects its group or itself (`clickTarget`); Ctrl toggles; a drag beyond 4 px starts `beginDrag`. Clicking a wall, opening or ceiling selects it (`selectTarget`). Clicking empty space or a room clears the selection and starts a pan. Double-click on an object drills into the part under the pointer (`partAtPoint`).
+3. Wall drawing snap: `snapPlanPoint` snaps to an existing node, then a wall centre line (radius 100 mm), then the grid; `axisLock` constrains the second point to one axis.
+4. Measure: two clicks set a and b; `snapMeasure` snaps to inner room corners within 100 mm, else to the grid.
+5. Fit on load: a subscription on change kind `load` fits the node bounding box.
+
+## Rules and invariants
+
+- One active tool. A tool's `cancel` runs on a tool switch and on Escape.
+- Pointer-to-mm conversion goes only through `viewStore` (`screenToMm`).
+- Plan units are mm, y down. Object rectangles use `rotate(-yaw)`.
+- Hit testing is DOM-based: the nearest element with `data-kind` and `data-id` (`targetOf`), not geometric. Keep those attributes on selectable shapes.
+- The wall-drawing snap radius (100 mm) is separate from the object-drag snap distances (see [object-snapping.md](object-snapping.md)).
+
+## Tests
+
+- [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts), [snapping.test.ts](../../apps/web/src/plan2d/snapping.test.ts), [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts).
+- [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - plan coordinates and the measure readout (400 x 350 cm).
+- [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - plan tools in use.
+
+## Known gaps and decisions
+
+- No box (marquee) selection.
+- `GridLayer` uses scale-based steps and ignores `planGrid`.
+- Pan only by dragging empty space. Middle-button default is prevented but does nothing.
+- Walls and openings cannot be dragged; only typed values change them.
+- `GroupOutline` approximates each member as a square of max(w, d)/2 and ignores rotation.
+- Rooms are not selectable.
+- No plan PNG or PDF export. `includeInPlanExport` is stored but unused, so there is nothing to filter yet.
+- The plan is pointer-only: no keyboard cursor or focus order into the SVG.
