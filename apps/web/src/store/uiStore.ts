@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { DEFAULT_HELPERS, type HelperSettings } from '@rp/geometry';
 import type { Id, OpeningKind } from '@rp/schema';
+import {
+  loadThemePref,
+  resolveTheme,
+  saveThemePref,
+  systemPrefersDark,
+  type Theme,
+  type ThemePref,
+} from '../app/theme';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling' | 'measure';
 export type RotationStep = 1 | 15 | 90;
@@ -43,6 +51,9 @@ export interface UiState {
   ceilingHeight: number;
   wallThickness: number;
   message: string;
+  /** App colour preference (per device) and the theme it resolves to. */
+  themePref: ThemePref;
+  theme: Theme;
   setTool: (t: Tool) => void;
   select: (kind: Selection['kind'], ids: Id[], partId?: Id | null) => void;
   toggleSelect: (kind: Selection['kind'], id: Id) => void;
@@ -54,7 +65,10 @@ export interface UiState {
   setOpeningKind: (k: OpeningKind) => void;
   setCeilingHeight: (h: number) => void;
   setMessage: (m: string) => void;
+  setThemePref: (p: ThemePref) => void;
 }
+
+const initialThemePref = loadThemePref();
 
 const none: Selection = { kind: 'none', ids: [], partId: null };
 
@@ -68,6 +82,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   ceilingHeight: 2400,
   wallThickness: 100,
   message: '',
+  themePref: initialThemePref,
+  theme: resolveTheme(initialThemePref, systemPrefersDark()),
   setTool: (tool) => set({ tool }),
   select: (kind, ids, partId = null) =>
     set({ selection: ids.length ? { kind, ids, partId } : none }),
@@ -102,4 +118,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setOpeningKind: (openingKind) => set({ openingKind }),
   setCeilingHeight: (ceilingHeight) => set({ ceilingHeight }),
   setMessage: (message) => set({ message }),
+  setThemePref: (themePref) => {
+    saveThemePref(themePref);
+    set({ themePref, theme: resolveTheme(themePref, systemPrefersDark()) });
+  },
 }));
