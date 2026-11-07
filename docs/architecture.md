@@ -93,7 +93,7 @@ consumed as TypeScript source. `packages/geometry` depends on schema types, unit
   database through Dexie. Only `apps/web/src/persistence` talks to it.
 - Batch reads and writes in one transaction. No per-item loops against the database.
 - Validate with zod on every read and on import. There is no validation on write.
-- Helper toggles (placement snapping) live in `localStorage` as a per-device setting, not in the
+- Helper toggles (placement snapping) and pane sizes live in `localStorage` as per-device settings, not in the
   project. `localStorage` is reached only through
   [localPrefs.ts](../apps/web/src/persistence/localPrefs.ts) (`readLocal`, `writeLocal`), for per-device
   UI preferences.

@@ -13,12 +13,12 @@ Today there is one layout with two draggable dividers:
 
 Dragging shows the new size live. The size is stored once, on release. Double-clicking a divider returns that pane to its default size. A focused divider moves with the arrow keys (16 px, 64 px with Shift), and Home and End jump to the minimum and maximum. The plan keeps at least 320 px, the side column at least 320 px, the 3D view at least 200 px and the panel area at least 200 px. When the window shrinks, stored sizes are clamped to fit without being overwritten.
 
-Sizes are stored per device in `localStorage`. They are not part of the project, its history or any export. The PRD does not mention resizable panes, and there are no other layout modes yet.
+Sizes are stored per device in `localStorage`, through the shared preference helper. They are not part of the project, its history or any export. The PRD does not mention resizable panes, and there are no other layout modes yet.
 
 ## Data model
 
 - `Layout {sideW, viewportH}` in px, each a number or `null` (`null` keeps the stylesheet default), `DEFAULT_LAYOUT`, and the constants `PLAN_MIN`, `SIDE_MIN`, `VIEWPORT_MIN`, `PANEL_MIN`, `DIVIDER_SIZE` in [layout.ts](../../apps/web/src/app/layout.ts).
-- `localStorage` key `rp.layout` holds the JSON of a `Layout`. `loadLayout` accepts only positive finite numbers, rounds them, and falls back to the default on corrupt JSON, wrong types or blocked storage. `saveLayout` swallows write errors.
+- `localStorage` key `rp.layout` holds the JSON of a `Layout`. Storage is reached only through `readLocal` and `writeLocal` in [localPrefs.ts](../../apps/web/src/persistence/localPrefs.ts). `loadLayout` accepts only positive finite numbers, rounds them, and falls back to the default on corrupt JSON, wrong types or blocked storage. `saveLayout` ignores a failed write.
 - `useLayoutStore` in [layoutStore.ts](../../apps/web/src/app/layoutStore.ts): the two sizes plus `setSideW` and `setViewportH`. Each setter updates state and saves; `null` resets that pane.
 - Measured sizes (`Measured {mainW, sideW, sideH, viewportH}`) are local state in `PaneGrid`, read back from the DOM. They give each divider its `value` and `max`.
 - CSS custom properties `--side-w` (on `main`) and `--vp-h` (on `.side`) carry the sizes into the grid. When unset, the stylesheet defaults apply.
