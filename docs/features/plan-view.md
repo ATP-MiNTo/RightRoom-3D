@@ -48,6 +48,7 @@ Web UI:
 ## Rules and invariants
 
 - One active tool. A tool's `cancel` runs on a tool switch and on Escape.
+- Cursor: the plan's `tool-<name>` class (set in `PlanView`) scopes the cursor. Over every plan element, all tools but Select show a crosshair. Select shows move over objects and pointer over walls, openings and ceiling labels; those rules sit under `.plan-svg.tool-select` in [styles.css](../../apps/web/src/styles.css).
 - Pointer-to-mm conversion goes only through `viewStore` (`screenToMm`).
 - Plan units are mm, y down. Object rectangles use `rotate(-yaw)`.
 - Hit testing is DOM-based: the nearest element with `data-kind` and `data-id` (`targetOf`), not geometric. Keep those attributes on selectable shapes.
@@ -58,6 +59,7 @@ Web UI:
 - Wall tool tests are listed in [wall-snapping.md](wall-snapping.md).
 - [measure.test.ts](../../apps/web/src/plan2d/tools/measure.test.ts) - `snapMeasure` with the grid Off and on.
 - [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts), [snapping.test.ts](../../apps/web/src/plan2d/snapping.test.ts), [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts).
+- [plan-cursor.spec.ts](../../e2e/plan-cursor.spec.ts) - computed cursor over objects and walls in each tool.
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - plan coordinates, the measure readout (400 x 350 cm) and dragging a door along its wall.
 - [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - plan tools in use.
 

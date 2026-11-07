@@ -383,9 +383,9 @@ footer {
   touch-action: none;
   user-select: none;
 }
-.plan-svg.tool-wall,
-.plan-svg.tool-measure,
-.plan-svg.tool-ceiling {
+/* Every tool but Select places or measures: crosshair everywhere, over elements too. */
+.plan-svg:not(.tool-select),
+.plan-svg:not(.tool-select) * {
   cursor: crosshair;
 }
 .grid line {
@@ -403,6 +403,8 @@ footer {
   fill: var(--wall);
   stroke: var(--ink);
   stroke-width: calc(var(--px) * 1px);
+}
+.plan-svg.tool-select .wall {
   cursor: pointer;
 }
 .wall-selected {
@@ -445,7 +447,7 @@ footer {
 .opening-selected .window-line {
   stroke: var(--accent);
 }
-.opening {
+.plan-svg.tool-select .opening {
   cursor: pointer;
 }
 .ceiling {
@@ -460,6 +462,8 @@ footer {
 .ceiling-label {
   font-size: calc(var(--px) * 12px);
   fill: var(--muted);
+}
+.plan-svg.tool-select .ceiling-label {
   cursor: pointer;
 }
 .ceiling-draft {
@@ -478,6 +482,8 @@ footer {
   fill: color-mix(in srgb, var(--object-tint) 40%, var(--panel));
   stroke: var(--ink);
   stroke-width: calc(var(--px) * 1px);
+}
+.plan-svg.tool-select .object {
   cursor: move;
 }
 .object-selected {
