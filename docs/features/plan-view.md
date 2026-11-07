@@ -42,7 +42,7 @@ Web UI:
 1. Pointer events on the SVG go to the current tool. The tool is read from the store on every event, so a click right after a tool switch is not lost. `toPointer` converts client pixels to mm through `viewStore`.
 2. Select: clicking an object selects its group or itself (`clickTarget`); Ctrl toggles; a drag beyond 4 px starts `beginDrag`. Clicking a wall, opening or ceiling selects it (`selectTarget`). Dragging an opening beyond 4 px slides it along its wall and commits once on release ([openings.md](openings.md)). Clicking empty space or a room clears the selection and starts a pan. Double-click on an object drills into the part under the pointer (`partAtPoint`).
 3. Wall drawing snap: the wall tool calls `snapWallPoint` on every move and click, with pixel radii. See [wall-snapping.md](wall-snapping.md). Other placement tools still use `snapPlanPoint`: an existing node, then a wall centre line (radius 100 mm), then the grid.
-4. Measure: two clicks set a and b; `snapMeasure` snaps to inner room corners within 100 mm, else to the grid.
+4. Measure: two clicks set a and b; `snapMeasure` snaps to inner room corners within 100 mm, else to the grid. With the grid Off nothing snaps, corners included: the point is the raw position in whole millimetres, as the grid hint says.
 5. Fit on load: a subscription on change kind `load` fits the node bounding box.
 
 ## Rules and invariants
@@ -56,6 +56,7 @@ Web UI:
 ## Tests
 
 - Wall tool tests are listed in [wall-snapping.md](wall-snapping.md).
+- [measure.test.ts](../../apps/web/src/plan2d/tools/measure.test.ts) - `snapMeasure` with the grid Off and on.
 - [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts), [snapping.test.ts](../../apps/web/src/plan2d/snapping.test.ts), [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts).
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - plan coordinates, the measure readout (400 x 350 cm) and dragging a door along its wall.
 - [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - plan tools in use.
