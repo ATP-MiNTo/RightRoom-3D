@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { Euler, Matrix4, Vector3 } from 'three';
 import { createEmptyProject, type Id, type LibraryItem } from '@rp/schema';
-import { drawWall } from '../store/actions';
+import { deleteWalls, drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import {
@@ -15,6 +16,7 @@ import {
   partsOf,
   placeLibraryItem,
   placeObjects,
+  roomAt,
   propagateLibraryItem,
   resizeObject,
   rotateObjects,
@@ -138,6 +140,64 @@ describe('edits', () => {
     expect(project().objects[id]!.mirrorX).toBe(true);
   });
 
+  it('mirrors rotated parts into the reflection of the original', () => {
+    const id = add('cabinet');
+    const part = partsOf(project(), id).find((x) => x.name === 'Door left')!;
+    updatePart(part.id, { rotation: { x: 10, y: 30, z: 20 } });
+    const corners = (partId: Id) => {
+      const x = project().parts[partId]!;
+      const e = x.shape as { size: { x: number; y: number; z: number } };
+      const rot = new Matrix4().makeRotationFromEuler(
+        new Euler(
+          (x.rotation.x * Math.PI) / 180,
+          (x.rotation.y * Math.PI) / 180,
+          (x.rotation.z * Math.PI) / 180,
+          'XYZ',
+        ),
+      );
+      const out: string[] = [];
+      for (const sx of [-1, 1])
+        for (const sy of [-1, 1])
+          for (const sz of [-1, 1]) {
+            const v = new Vector3((sx * e.size.x) / 2, (sy * e.size.y) / 2, (sz * e.size.z) / 2)
+              .applyMatrix4(rot)
+              .add(new Vector3(x.position.x, x.position.y, x.position.z));
+            out.push([v.x, v.y, v.z].map((n) => n.toFixed(6)).join(','));
+          }
+      return out.sort();
+    };
+    const reflected = corners(part.id)
+      .map((c) => c.split(',').map(Number))
+      .map(([cx, cy, cz]) => [(0 - cx!).toFixed(6), cy!.toFixed(6), cz!.toFixed(6)].join(','))
+      .map((c) => c.replace(/^-0\.000000/, '0.000000'))
+      .sort();
+    mirrorObject(id);
+    const after = corners(part.id).map((c) => c.replace(/^-0\.000000/, '0.000000'));
+    expect(after).toEqual(reflected);
+    expect(project().parts[part.id]!.rotation).toEqual({ x: 10, y: -30, z: -20 });
+  });
+
+  it('returns exactly to the original after mirroring twice', () => {
+    const id = add('cabinet');
+    const part = partsOf(project(), id)[0]!;
+    updatePart(part.id, { rotation: { x: 0, y: 30, z: 0 } });
+    const before = structuredClone(project());
+    mirrorObject(id);
+    expect(project()).not.toEqual(before);
+    mirrorObject(id);
+    expect(project()).toEqual(before);
+    for (const p of partsOf(project(), id)) {
+      expect(Object.is(p.position.x, -0)).toBe(false);
+      expect('flipX' in p).toBe(false);
+    }
+  });
+
+  it('flags every part as reflected so asymmetric shapes follow', () => {
+    const id = add('cabinet');
+    mirrorObject(id);
+    expect(partsOf(project(), id).every((p) => p.flipX === true)).toBe(true);
+  });
+
   it('deletes objects with their parts', () => {
     const id = add('cabinet');
     expect(deleteObjects([id])).toBe(true);
@@ -171,6 +231,68 @@ describe('duplicate and groups', () => {
     expect(project().objects[g]).toBeUndefined();
     expect(project().objects[a]!.groupId).toBeUndefined();
     expect(ungroupObjects([a])).toBe(false);
+  });
+});
+
+describe('rooms of moved objects and groups', () => {
+  /** A second 4000 x 3500 room to the right of the one drawn in beforeEach. */
+  function secondRoom() {
+    drawWall({ x: 6000, y: 0 }, { x: 10100, y: 0 }, 100);
+    drawWall({ x: 10100, y: 0 }, { x: 10100, y: 3600 }, 100);
+    drawWall({ x: 10100, y: 3600 }, { x: 6000, y: 3600 }, 100);
+    drawWall({ x: 6000, y: 3600 }, { x: 6000, y: 0 }, 100);
+    return {
+      one: roomAt(project(), store().derived, 2000, 1800)!.roomId,
+      two: roomAt(project(), store().derived, 8000, 1800)!.roomId,
+    };
+  }
+
+  it('assigns a grouped object dragged into another room, and moves its group', () => {
+    const rooms = secondRoom();
+    expect(rooms.one).not.toBe(rooms.two);
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    expect(project().objects[g]!.roomId).toBe(rooms.one);
+
+    placeObjects({ [a]: { x: 7000, y: 0, z: 1000 }, [b]: { x: 8000, y: 0, z: 1000 } });
+
+    for (const id of [a, b, g]) {
+      expect(project().objects[id]!.roomId).toBe(rooms.two);
+      expect(project().objects[id]!.variantId).toBe(project().rooms[rooms.two]!.activeVariantId);
+    }
+    expect(project().objects[g]!.position).toMatchObject({ x: 7500, z: 1000 });
+  });
+
+  it('assigns a whole group moved by a delta, and each member by its own position', () => {
+    const rooms = secondRoom();
+    const a = add('box', 1000, 1000);
+    const b = add('box', 3000, 1000);
+    const g = groupObjects([a, b])!;
+    moveObjects([g], { x: 6000, z: 0 });
+    expect(project().objects[g]!.position).toMatchObject({ x: 8000, z: 1000 });
+    expect(project().objects[a]!.roomId).toBe(rooms.two);
+    expect(project().objects[b]!.roomId).toBe(rooms.two);
+    expect(project().objects[g]!.roomId).toBe(rooms.two);
+  });
+
+  it('keeps furniture that moved out of a room when that room is deleted', () => {
+    const rooms = secondRoom();
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    placeObjects({ [a]: { x: 7000, y: 0, z: 1000 }, [b]: { x: 8000, y: 0, z: 1000 } });
+    deleteWalls(project().rooms[rooms.one]!.wallIds);
+    expect(project().rooms[rooms.one]).toBeUndefined();
+    for (const id of [a, b, g]) expect(project().objects[id]).toBeDefined();
+  });
+
+  it('keeps the room of an object that is nudged without leaving it', () => {
+    const rooms = secondRoom();
+    const a = add('box', 8000, 1000);
+    expect(project().objects[a]!.roomId).toBe(rooms.two);
+    moveObjects([a], { x: 10, z: 0 });
+    expect(project().objects[a]!.roomId).toBe(rooms.two);
   });
 });
 

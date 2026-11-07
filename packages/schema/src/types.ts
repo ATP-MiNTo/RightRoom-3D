@@ -115,6 +115,8 @@ export interface Part {
   materialId?: Id;
   resize: { x: AxisRule; y: AxisRule; z: AxisRule };
   splitGroup?: string;
+  /** The shape is reflected across its own x = 0 plane (set when the object is mirrored). */
+  flipX?: boolean;
 }
 export interface LightSource {
   id: Id;

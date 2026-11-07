@@ -36,6 +36,7 @@ export function roomAt(
   derived: ReturnType<typeof state>['derived'],
   x: number,
   z: number,
+  fallback = true,
 ): { roomId: Id; variantId: Id } | null {
   const inside = (poly: { x: number; y: number }[]) => {
     let hit = false;
@@ -48,7 +49,8 @@ export function roomAt(
   };
   const rooms = Object.values(p.rooms);
   const found =
-    rooms.find((r) => derived.rooms[r.id] && inside(derived.rooms[r.id]!.inner)) ?? rooms[0];
+    rooms.find((r) => derived.rooms[r.id] && inside(derived.rooms[r.id]!.inner)) ??
+    (fallback ? rooms[0] : undefined);
   return found ? { roomId: found.id, variantId: found.activeVariantId } : null;
 }
 
@@ -192,6 +194,45 @@ function dissolve(draft: Draft<Project>, groupId: Id): void {
   delete draft.objects[groupId];
 }
 
+/**
+ * After objects moved: each moved leaf joins the room it now stands in, and every group that
+ * lost or gained a member re-centres on its members and takes the room under that centre.
+ * An object standing outside every room keeps its room.
+ */
+function reassignRooms(draft: Draft<Project>, moved: Iterable<Id>): void {
+  const s = state();
+  const groups = new Set<Id>();
+  for (const id of moved) {
+    const o = draft.objects[id];
+    if (!o) continue;
+    if (o.childObjectIds) groups.add(id);
+    else {
+      if (o.groupId) groups.add(o.groupId);
+      const room = roomAt(s.project, s.derived, o.position.x, o.position.z, false);
+      if (room) {
+        o.roomId = room.roomId;
+        o.variantId = room.variantId;
+      }
+    }
+  }
+  for (const gid of groups) {
+    const g = draft.objects[gid];
+    const members = (g?.childObjectIds ?? []).flatMap((c) =>
+      draft.objects[c] ? [draft.objects[c]] : [],
+    );
+    if (!g || members.length === 0) continue;
+    const xs = members.map((m) => m.position.x);
+    const zs = members.map((m) => m.position.z);
+    g.position.x = roundMm((Math.min(...xs) + Math.max(...xs)) / 2);
+    g.position.z = roundMm((Math.min(...zs) + Math.max(...zs)) / 2);
+    const room = roomAt(s.project, s.derived, g.position.x, g.position.z, false);
+    if (room) {
+      g.roomId = room.roomId;
+      g.variantId = room.variantId;
+    }
+  }
+}
+
 /** Moves objects (and group members) by a plan delta in one history entry. */
 export function moveObjects(
   ids: readonly Id[],
@@ -207,13 +248,7 @@ export function moveObjects(
       o.position.x += delta.x;
       o.position.z += delta.z;
     }
-    for (const id of ids) {
-      const g = d.objects[id];
-      if (g?.childObjectIds) {
-        g.position.x += delta.x;
-        g.position.z += delta.z;
-      }
-    }
+    reassignRooms(d, leaves);
   });
 }
 
@@ -228,11 +263,6 @@ export function placeObjects(positions: Record<Id, Vec3>, label = 'Move objects'
       const dx = pos.x - o.position.x;
       const dz = pos.z - o.position.z;
       o.position = { x: roundMm(pos.x), y: roundMm(pos.y), z: roundMm(pos.z) };
-      const room = roomAt(p, s.derived, pos.x, pos.z);
-      if (room && !o.groupId) {
-        o.roomId = room.roomId;
-        o.variantId = room.variantId;
-      }
       if (o.childObjectIds) {
         for (const c of o.childObjectIds) {
           const child = d.objects[c];
@@ -243,6 +273,13 @@ export function placeObjects(positions: Record<Id, Vec3>, label = 'Move objects'
         }
       }
     }
+    reassignRooms(
+      d,
+      Object.keys(positions).flatMap((id) => {
+        const o = d.objects[id];
+        return o?.childObjectIds ? [id, ...o.childObjectIds] : [id];
+      }),
+    );
   });
 }
 
@@ -298,10 +335,16 @@ export function mirrorObject(id: Id): boolean {
   if (o.locked) return say('This object is locked');
   return state().commit('Mirror object', (d) => {
     const obj = d.objects[id]!;
-    obj.mirrorX = !obj.mirrorX;
+    if (obj.mirrorX) delete obj.mirrorX;
+    else obj.mirrorX = true;
     for (const pid of obj.partIds) {
       const part = d.parts[pid]!;
+      // Reflecting across x = 0 maps a rotation R to M R M, which negates the y and z angles.
       part.position.x = 0 - part.position.x;
+      part.rotation.y = 0 - part.rotation.y;
+      part.rotation.z = 0 - part.rotation.z;
+      if (part.flipX) delete part.flipX;
+      else part.flipX = true;
     }
   });
 }

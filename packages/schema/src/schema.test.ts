@@ -34,6 +34,29 @@ describe('parseProject', () => {
     expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(p);
   });
 
+  it('keeps the optional flipX flag on a part and accepts parts without it', () => {
+    const p = sample();
+    const part = {
+      id: 'p1',
+      objectId: 'o1',
+      name: 'Corner',
+      shape: { kind: 'lshape' as const, size: { x: 800, y: 700, z: 600 }, cut: { x: 300, y: 200 } },
+      position: { x: 0, y: 350, z: 0 },
+      rotation: { x: 0, y: 30, z: 0 },
+      resize: {
+        x: { mode: 'stretch' as const, anchor: 'min' as const },
+        y: { mode: 'stretch' as const, anchor: 'min' as const },
+        z: { mode: 'stretch' as const, anchor: 'min' as const },
+      },
+    };
+    p.parts.p1 = { ...part, flipX: true };
+    p.parts.p2 = { ...part, id: 'p2' };
+    const back = parseProject(JSON.parse(JSON.stringify(p)));
+    expect(back.parts.p1!.flipX).toBe(true);
+    expect('flipX' in back.parts.p2!).toBe(false);
+    expect(() => parseProject({ ...p, parts: { p1: { ...part, flipX: 'yes' } } })).toThrow();
+  });
+
   it('rejects fractional millimetres and names the field path', () => {
     const p = sample();
     p.nodes.n1!.pos.x = 10.5;

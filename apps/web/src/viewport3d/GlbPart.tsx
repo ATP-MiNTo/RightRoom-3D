@@ -1,13 +1,29 @@
 import { useThree } from '@react-three/fiber';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Box3, Vector3, type Object3D } from 'three';
 import type { Vec3 } from '@rp/schema';
-import { toMetres } from '@rp/units';
 import { cachedAsset } from '../persistence/assets';
+import { glbFit, type ModelBounds } from './glbFit';
 
-const parsed = new Map<string, Promise<Object3D>>();
+interface ParsedModel {
+  scene: Object3D;
+  /** Measured once on the parsed scene, before any part transform is applied. */
+  bounds: ModelBounds;
+}
 
-async function parseGlb(hash: string): Promise<Object3D> {
+const parsed = new Map<string, Promise<ParsedModel>>();
+
+function measure(scene: Object3D): ModelBounds {
+  const box = new Box3().setFromObject(scene);
+  const size = box.getSize(new Vector3());
+  const centre = box.getCenter(new Vector3());
+  return {
+    size: { x: size.x, y: size.y, z: size.z },
+    centre: { x: centre.x, y: centre.y, z: centre.z },
+  };
+}
+
+async function parseGlb(hash: string): Promise<ParsedModel> {
   let p = parsed.get(hash);
   if (!p) {
     p = (async () => {
@@ -15,7 +31,7 @@ async function parseGlb(hash: string): Promise<Object3D> {
       if (!data) throw new Error(`asset ${hash} is not loaded`);
       const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
       const gltf = await new GLTFLoader().parseAsync(data.slice(0), '');
-      return gltf.scene;
+      return { scene: gltf.scene, bounds: measure(gltf.scene) };
     })();
     parsed.set(hash, p);
   }
@@ -33,13 +49,13 @@ export function GlbPart({
   mirror: boolean;
 }) {
   const invalidate = useThree((s) => s.invalidate);
-  const [scene, setScene] = useState<Object3D | null>(null);
+  const [model, setModel] = useState<ParsedModel | null>(null);
 
   useEffect(() => {
     let alive = true;
     parseGlb(assetId)
-      .then((s) => {
-        if (alive) setScene(s.clone(true));
+      .then((m) => {
+        if (alive) setModel({ scene: m.scene.clone(true), bounds: m.bounds });
       })
       .catch((e: unknown) => console.error(e));
     return () => {
@@ -47,20 +63,16 @@ export function GlbPart({
     };
   }, [assetId]);
 
-  useEffect(() => invalidate(), [scene, size.x, size.y, size.z, mirror, invalidate]);
-  if (!scene) return null;
-
-  const box = new Box3().setFromObject(scene);
-  const bounds = box.getSize(new Vector3());
-  const centre = box.getCenter(new Vector3());
-  const k = new Vector3(
-    bounds.x > 0 ? toMetres(size.x) / bounds.x : 1,
-    bounds.y > 0 ? toMetres(size.y) / bounds.y : 1,
-    bounds.z > 0 ? toMetres(size.z) / bounds.z : 1,
+  const fit = useMemo(
+    () => (model ? glbFit(model.bounds, { x: size.x, y: size.y, z: size.z }, mirror) : null),
+    [model, size.x, size.y, size.z, mirror],
   );
+  useEffect(() => invalidate(), [fit, invalidate]);
+  if (!model || !fit) return null;
+
   return (
-    <group scale={[mirror ? -k.x : k.x, k.y, k.z]}>
-      <primitive object={scene} position={[-centre.x, -centre.y, -centre.z]} />
+    <group scale={fit.scale}>
+      <primitive object={model.scene} position={fit.offset} />
     </group>
   );
 }

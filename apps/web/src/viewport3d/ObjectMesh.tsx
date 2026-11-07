@@ -14,7 +14,13 @@ export const objectGroups = new Map<Id, Object3D>();
 const PartMesh = memo(function PartMesh({ id, mirror }: { id: Id; mirror: boolean }) {
   const part = usePart(id);
   const shapeKey = part ? JSON.stringify(part.shape) : '';
-  const geometry = useMemo(() => (part ? partGeometry(part.shape) : null), [shapeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flipX = part?.flipX === true;
+  const geometry = useMemo(
+    () => (part ? partGeometry(part.shape, flipX) : null),
+    // the shape key stands in for the shape object, which changes identity on unrelated edits
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shapeKey, flipX],
+  );
   useEffect(() => () => geometry?.dispose(), [geometry]);
   if (!part) return null;
   const { position: p, rotation: r } = part;
