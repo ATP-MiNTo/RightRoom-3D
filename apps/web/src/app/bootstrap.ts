@@ -4,7 +4,7 @@ import { useLibrary } from '../objects/library/libraryStore';
 import { startAutosave } from '../persistence/autosave';
 import { getDb } from '../persistence/db';
 import { openProject } from '../persistence/load';
-import { createProject, lastProjectId } from '../persistence/projects';
+import { createProject, lastProjectId, setLastProject } from '../persistence/projects';
 import { guarded } from '../persistence/storage';
 import { useProjectStore } from '../store/projectStore';
 import { cancelAllTools } from '../plan2d/PlanView';
@@ -24,12 +24,14 @@ export async function switchProject(id: string): Promise<boolean> {
   useLibrary.getState().set(opened.library);
   useProjectStore.getState().loadProject(opened.project, opened.entries, opened.cursor);
   syncLinkedItems(opened.library);
+  await guarded('Could not remember the open project', () => setLastProject(getDb(), id));
   return true;
 }
 
 /** Restores the last project, or starts a new one; autosave runs for the life of the page. */
 export async function bootstrap(): Promise<void> {
   const db = getDb();
+  autosave?.stop();
   autosave = startAutosave(useProjectStore, db);
   const lastId = await guarded('Could not read saved projects', () => lastProjectId(db));
   if (lastId && (await switchProject(lastId))) return;

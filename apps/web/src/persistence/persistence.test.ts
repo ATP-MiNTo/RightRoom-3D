@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject } from '@rp/schema';
+import { bootstrap, switchProject } from '../app/bootstrap';
 import { drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { cacheAsset, cachedAsset, loadAssets, putAsset, sha256Hex } from './assets';
 import { startAutosave } from './autosave';
-import { RoomPlannerDb } from './db';
+import { RoomPlannerDb, setDbForTests } from './db';
 import { putLibraryItem, listLibrary, getLibraryItem } from './library';
 import { openProject } from './load';
 import {
@@ -13,6 +14,7 @@ import {
   lastProjectId,
   listProjects,
   renameProject,
+  setLastProject,
 } from './projects';
 import { guarded } from './storage';
 
@@ -77,6 +79,66 @@ describe('autosave', () => {
     const rows = await db.history.toArray();
     expect(rows.map((r) => r.seq)).toEqual([1, 2]);
     expect(rows[1]!.patches.length).toBeGreaterThan(0);
+    auto.stop();
+  });
+
+  it('stores only the current branch after repeated undo and commit between flushes', async () => {
+    const auto = startAutosave(store, db);
+    const rename = (name: string) => store.getState().commit(name, (d) => void (d.name = name));
+    rename('one');
+    rename('two');
+    await auto.flush();
+    rename('three');
+    store.getState().undo();
+    store.getState().undo();
+    rename('four');
+    rename('five');
+    store.getState().undo();
+    store.getState().undo();
+    rename('six');
+    await auto.flush();
+    const rows = await db.history.toArray();
+    expect(rows.map((r) => [r.seq, r.label])).toEqual([
+      [1, 'one'],
+      [2, 'six'],
+    ]);
+    auto.stop();
+  });
+
+  it('writes no stale redo rows when the abandoned branch was never flushed', async () => {
+    const auto = startAutosave(store, db);
+    const rename = (name: string) => store.getState().commit(name, (d) => void (d.name = name));
+    rename('one');
+    rename('two');
+    store.getState().undo();
+    store.getState().undo();
+    rename('three');
+    await auto.flush();
+    expect((await db.history.toArray()).map((r) => [r.seq, r.label])).toEqual([[1, 'three']]);
+    auto.stop();
+  });
+
+  it('keeps the lowest truncation point when a flush fails while the history is rewound again', async () => {
+    const auto = startAutosave(store, db);
+    for (let i = 1; i <= 10; i++) drawWall({ x: 0, y: i * 1000 }, { x: 1000, y: i * 1000 }, 100);
+    await auto.flush();
+    expect(await db.history.count()).toBe(10);
+    for (let i = 0; i < 4; i++) store.getState().undo();
+    drawWall({ x: 5000, y: 0 }, { x: 6000, y: 0 }, 100);
+    const spy = vi.spyOn(db.projects, 'put').mockImplementationOnce(() => {
+      for (let i = 0; i < 3; i++) store.getState().undo();
+      drawWall({ x: 7000, y: 0 }, { x: 8000, y: 0 }, 100);
+      throw new Error('quota');
+    });
+    await auto.flush();
+    expect(store.getState().saveStatus).toBe('error');
+    spy.mockRestore();
+    await auto.flush();
+    const rows = await db.history.toArray();
+    expect(rows.map((r) => r.seq)).toEqual([1, 2, 3, 4, 5]);
+    expect(rows[4]!.targetKind).toBe(store.getState().history.entries[4]!.targetKind);
+    expect(rows[4]!.patches).toEqual(store.getState().history.entries[4]!.patches);
+    expect(Object.keys(store.getState().project.walls)).toHaveLength(5);
     auto.stop();
   });
 
@@ -175,5 +237,47 @@ describe('guarded', () => {
     expect(await guarded('Could not open', () => Promise.reject(new Error('blocked')))).toBeNull();
     expect(store.getState().saveStatus).toBe('error');
     expect(await guarded('ok', () => Promise.resolve(3))).toBe(3);
+  });
+});
+
+describe('bootstrap', () => {
+  const reload = () => {
+    store.setState(store.getInitialState(), true);
+    return bootstrap();
+  };
+
+  afterEach(() => setDbForTests(null));
+
+  it('reopens the last project on every reload without adding or replacing projects', async () => {
+    setDbForTests(db);
+    const seeded = await createProject(db, 'My home');
+    await setLastProject(db, seeded.id);
+
+    await reload();
+    expect(store.getState().project.id).toBe(seeded.id);
+    await reload();
+    expect(store.getState().project.id).toBe(seeded.id);
+
+    expect(await db.projects.count()).toBe(1);
+    expect(await lastProjectId(db)).toBe(seeded.id);
+  });
+
+  it('remembers a project opened from the list even if nothing is edited afterwards', async () => {
+    setDbForTests(db);
+    const a = await createProject(db, 'A');
+    const b = await createProject(db, 'B');
+    await setLastProject(db, a.id);
+    await reload();
+    await switchProject(b.id);
+    expect(await lastProjectId(db)).toBe(b.id);
+    await reload();
+    expect(store.getState().project.id).toBe(b.id);
+  });
+
+  it('creates and remembers a first project when nothing is stored', async () => {
+    setDbForTests(db);
+    await reload();
+    expect(await db.projects.count()).toBe(1);
+    expect(await lastProjectId(db)).toBe(store.getState().project.id);
   });
 });

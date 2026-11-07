@@ -4,10 +4,12 @@ import { createEmptyProject, type HistoryEntry, type Project } from '@rp/schema'
 import { allDirty, computeDirty, type DirtySet } from './dirty';
 import { derive, emptyDerived, type Derived } from './derived';
 import { HISTORY_CAP, describeEntry } from './history';
+import { freshJournal, mergeJournal, type Journal } from './journal';
 import { reconcile } from './reconcile';
 
 enablePatches();
 
+export type { Journal };
 export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
 
 export interface ChangeInfo {
@@ -17,13 +19,6 @@ export interface ChangeInfo {
   /** performance.now() when the change was applied; used for the wall-edit latency check. */
   at: number;
   kind: 'init' | 'commit' | 'undo' | 'redo' | 'load';
-}
-
-/** What still has to reach IndexedDB. Drained by autosave. */
-export interface Journal {
-  puts: HistoryEntry[];
-  /** Delete history rows with seq above this value (a commit after undo drops the redo branch). */
-  deleteAfter: number | null;
 }
 
 export interface ProjectState {
@@ -45,8 +40,6 @@ export interface ProjectState {
   drainJournal: () => Journal;
   setSaveStatus: (status: SaveStatus, message?: string) => void;
 }
-
-const freshJournal = (): Journal => ({ puts: [], deleteAfter: null });
 
 function initial(project: Project) {
   return {
@@ -86,12 +79,10 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
       project: next,
       derived: derive(next, s.derived, dirty),
       history: { entries, cursor: seq, lastSeq: seq },
-      journal: {
-        puts: [...s.journal.puts, entry],
-        deleteAfter: truncated
-          ? Math.min(s.journal.deleteAfter ?? Infinity, s.history.cursor)
-          : s.journal.deleteAfter,
-      },
+      journal: mergeJournal(s.journal, {
+        puts: [entry],
+        deleteAfter: truncated ? s.history.cursor : null,
+      }),
       change: { version: s.change.version + 1, dirty, at, kind: 'commit' },
       saveStatus: 'unsaved',
     });

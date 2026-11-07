@@ -9,7 +9,7 @@ import {
 } from '../persistence/projects';
 import { guarded } from '../persistence/storage';
 import { useProjectStore } from '../store/projectStore';
-import { switchProject } from './bootstrap';
+import { flushSave, switchProject } from './bootstrap';
 
 export function ProjectsDialog({ onClose }: { onClose: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -49,10 +49,17 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
               type="button"
               onClick={() => {
                 const next = window.prompt('Project name', p.name)?.trim();
-                if (next)
+                if (!next) return;
+                if (p.id === current) {
+                  useProjectStore.getState().commit('Rename project', (d) => {
+                    d.name = next;
+                  });
+                  void flushSave().then(refresh);
+                } else {
                   void guarded('Could not rename', () => renameProject(getDb(), p.id, next)).then(
                     refresh,
                   );
+                }
               }}
             >
               Rename

@@ -2,6 +2,7 @@ import Dexie from 'dexie';
 import type { StoreApi, UseBoundStore } from 'zustand';
 import type { ProjectState } from '../store/projectStore';
 import { HISTORY_CAP } from '../store/history';
+import { mergeJournal } from '../store/journal';
 import type { RoomPlannerDb } from './db';
 
 export const cursorKey = (projectId: string): string => `cursor:${projectId}`;
@@ -33,6 +34,8 @@ export function startAutosave(
 
   const flushNow = async (): Promise<void> => {
     const s = store.getState();
+    // Nothing is loaded yet: the placeholder project must never reach storage.
+    if (s.change.kind === 'init') return;
     const journal = store.getState().drainJournal();
     const { project, history } = s;
     store.getState().setSaveStatus('saving');
@@ -66,13 +69,7 @@ export function startAutosave(
         store.getState().setSaveStatus('saved');
     } catch (e) {
       // Put the rows back in front of anything committed meanwhile.
-      const current = store.getState().journal;
-      store.setState({
-        journal: {
-          puts: [...journal.puts, ...current.puts],
-          deleteAfter: journal.deleteAfter ?? current.deleteAfter,
-        },
-      });
+      store.setState({ journal: mergeJournal(journal, store.getState().journal) });
       store.getState().setSaveStatus('error', e instanceof Error ? e.message : 'Saving failed');
     }
   };

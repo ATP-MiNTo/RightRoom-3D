@@ -54,3 +54,7 @@ export async function lastProjectId(db: RoomPlannerDb): Promise<string | null> {
   const row = await db.meta.get('lastProject');
   return typeof row?.value === 'string' ? row.value : null;
 }
+
+export async function setLastProject(db: RoomPlannerDb, id: string): Promise<void> {
+  await db.meta.put({ key: 'lastProject', value: id });
+}
