@@ -72,7 +72,13 @@ async function waitReady(page: Page): Promise<void> {
   await expect(page.getByTestId('save-status')).toHaveText('Saved');
   // the lazy 3D panel changes the layout when it mounts; wait so screen mappings stay valid
   await expect(page.getByTestId('viewport3d').locator('canvas')).toBeVisible();
-  // the hooks exist before bootstrap finishes; ready() is true once shortcuts are listening
+  const hasReady = await page.evaluate(() => typeof window.__RP_TEST__?.ready === 'function');
+  if (!hasReady) {
+    throw new Error(
+      'The test hooks have no ready(), so the preview is serving a stale build. Run `pnpm build` and stop any preview already running on port 4173.',
+    );
+  }
+  // the hooks exist before bootstrap finishes; ready() is true once bootstrap is done and shortcuts are listening
   await page.waitForFunction(() => !!window.__RP_TEST__ && window.__RP_TEST__.ready());
 }
 

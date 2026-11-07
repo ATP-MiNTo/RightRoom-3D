@@ -17,8 +17,7 @@ Not built: a settings UI (site, north, storage, converter), export and import, a
 
 ## Data model
 
-- `UiState {tool, selection, helpers, planGrid, rotationStep, openingKind, ceilingHeight, wallThickness, message}` and its actions in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Only `helpers` is persisted (to `localStorage`, per device). The rest resets on reload. Pane sizes live in a separate store described in [layout.md](layout.md).
-- `saveStatus` and `saveMessage` in [projectStore.ts](../../apps/web/src/store/projectStore.ts).
+>>>>>>> feat/room-shell-and-objects
 - Local component state: the Projects and Library booleans in `Shell`, the name field in `ProjectsDialog`, the measured pane sizes in `PaneGrid`.
 
 ## Code map
@@ -32,7 +31,7 @@ Web UI:
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - selection routing to wall, opening, ceiling and object editors; the message banner; the empty-selection hint.
 - [SaveStatus.tsx](../../apps/web/src/app/SaveStatus.tsx), [ProjectsDialog.tsx](../../apps/web/src/app/ProjectsDialog.tsx), [bootstrap.ts](../../apps/web/src/app/bootstrap.ts).
 - [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField`.
-- [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `handleKey`, `installShortcuts`, `shortcutsInstalled`, `isTyping`, `stepBack`, `TOOL_KEYS`.
+- [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `handleKey`, `installShortcuts` (reference-counted: the listener is attached by the first owner and removed when the last cleanup runs; each cleanup is idempotent), `shortcutsInstalled` (true while any owner holds it), `isTyping`, `stepBack`, `TOOL_KEYS`.
 - [testHooks.ts](../../apps/web/src/app/testHooks.ts) - E2E hooks; see [testing.md](testing.md).
 
 Web store:

@@ -20,7 +20,7 @@ This matches the PRD. Wall drawing uses a separate snap, described in [plan-view
 - `HelperSettings {surfaceSnap, edgeSnap, alignGuides, gridSnap, gridStep (10|50|100), clearance, collision}`, `DEFAULT_HELPERS`, `ALL_HELPERS_OFF`, `EDGE_SNAP_MM` (20), `GUIDE_SNAP_MM` (5), `SnapSubject`, `SnapNeighbour`, `WallFaceLine`, `Guide`, `SnapResult` in [snap.ts](../../packages/geometry/src/snap.ts).
 - `OBB2`, `Clearance`, `PlacedItem`, `CollisionFlags`, `DOOR_HEIGHT` (2100) in [collision.ts](../../packages/geometry/src/collision.ts).
 - `AabbGridIndex` with 1 m cells in [aabbIndex.ts](../../packages/geometry/src/aabbIndex.ts).
-- Helper settings are persisted per device in `localStorage` under `rp.helpers` ([uiStore.ts](../../apps/web/src/store/uiStore.ts): `loadHelpers`, `saveHelpers`, `setHelper`, `setAllHelpers`). They are not in the project.
+- Helper settings are persisted per device in `localStorage` under `rp.helpers` ([uiStore.ts](../../apps/web/src/store/uiStore.ts): `loadHelpers`, `saveHelpers`, `setHelper`, `setAllHelpers`), read and written through [localPrefs.ts](../../apps/web/src/persistence/localPrefs.ts). They are not in the project.
 - `DragState {objectPositions, guides, flags}` in [dragStore.ts](../../apps/web/src/store/dragStore.ts).
 - Object `clearance {front, back, left, right}` is stored on the object (see [objects.md](objects.md)).
 
