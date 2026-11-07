@@ -1,6 +1,6 @@
 # Objects
 
-Status: Built. PRD: [Objects](../PRD.md#objects). Related: [object-snapping.md](object-snapping.md), [library.md](library.md), [glb-import.md](glb-import.md), [rooms.md](rooms.md), [viewport-3d.md](viewport-3d.md), [plan-view.md](plan-view.md).
+Status: Built. PRD: [Objects](../PRD.md#objects). Related: [object-snapping.md](object-snapping.md), [library.md](library.md), [glb-import.md](glb-import.md), [rooms.md](rooms.md), [viewport-3d.md](viewport-3d.md), [plan-view.md](plan-view.md), [items-panel.md](items-panel.md).
 
 ## Purpose
 

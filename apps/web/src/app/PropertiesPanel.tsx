@@ -44,6 +44,7 @@ import { gapsOf } from '../store/graph';
 import { endLabels, faceLabels } from '../store/wallRooms';
 import { LengthField } from './fields';
 import type { HintKey } from './hints';
+import { MessageBanner } from './MessageBanner';
 import { RoomPanel } from './RoomPanel';
 import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from './InfoHint';
 
@@ -468,19 +469,10 @@ const CeilingPanel = memo(function CeilingPanel({ id }: { id: Id }) {
 
 export function PropertiesPanel() {
   const selection = useUiStore((s) => s.selection);
-  const message = useUiStore((s) => s.message);
-  const clear = useUiStore((s) => s.setMessage);
   const first = selection.ids[0];
   return (
     <aside className="properties" aria-label="Properties" data-testid="properties">
-      {message && (
-        <div className="message" role="status" data-testid="message">
-          {message}
-          <button type="button" aria-label="Dismiss message" onClick={() => clear('')}>
-            ×
-          </button>
-        </div>
-      )}
+      <MessageBanner />
       {selection.kind === 'none' && (
         <p className="hint">Select a room, wall, opening, ceiling section or object to edit it.</p>
       )}

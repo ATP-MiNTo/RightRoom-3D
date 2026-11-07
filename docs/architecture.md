@@ -132,6 +132,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Plan view                 | [plan-view.md](features/plan-view.md)                                 | Built   | SVG plan, view transform, tools, selection, measure, wall-drawing snap.                  |
 | Objects                   | [objects.md](features/objects.md)                                     | Built   | Parametric parts, presets, resize rules, mirror, groups, lock, hide, clearance.          |
 | Object snapping           | [object-snapping.md](features/object-snapping.md)                     | Built   | Drag-time helpers: surface, edge, guides, grid, collision, clearance.                    |
+| Items panel               | [items-panel.md](features/items-panel.md)                             | Built   | Properties and Items tabs; every object as a row, with range selection.                 |
 | Library                   | [library.md](features/library.md)                                     | Partial | Custom items shared across projects, linked or detached copies.                          |
 | GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                          |
 | 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with fixed colours.                    |

@@ -7,6 +7,7 @@ import { readLocal, writeLocal } from '../persistence/localPrefs';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling' | 'measure';
 export type RotationStep = 1 | 15 | 90;
+export type PropsTab = 'properties' | 'items';
 
 export interface Selection {
   kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'room' | 'object';
@@ -44,6 +45,8 @@ export interface UiState {
    * saved. Any other selection, or a different tool, disarms it.
    */
   armedObject: Id | null;
+  /** Which tab of the side panel shows. UI only, never saved. */
+  propsTab: PropsTab;
   helpers: HelperSettings;
   /** Show the translucent door swing areas on the 3D floor (per device). */
   doorSwings: boolean;
@@ -63,11 +66,14 @@ export interface UiState {
   systemDark: boolean;
   setTool: (t: Tool) => void;
   select: (kind: Selection['kind'], ids: Id[], partId?: Id | null) => void;
+  /** Replaces the selection with all of `ids` in one update, for example a range of rows. */
+  selectMany: (kind: Selection['kind'], ids: readonly Id[]) => void;
   toggleSelect: (kind: Selection['kind'], id: Id) => void;
   clearSelection: () => void;
   /** Selects the object and arms it for moving in 3D. */
   armObject: (id: Id) => void;
   disarmObject: () => void;
+  setPropsTab: (tab: PropsTab) => void;
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
   setDoorSwings: (on: boolean) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
@@ -96,6 +102,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   tool: 'select',
   selection: none,
   armedObject: null,
+  propsTab: 'properties',
   helpers: loadHelpers(),
   doorSwings: loadDoorSwings(),
   planGrid: 10,
@@ -113,6 +120,10 @@ export const useUiStore = create<UiState>()((set, get) => ({
     const selection = ids.length ? { kind, ids, partId } : none;
     set({ selection, armedObject: armedAfter(get().armedObject, selection) });
   },
+  selectMany: (kind, ids) => {
+    const selection: Selection = ids.length ? { kind, ids: [...ids], partId: null } : none;
+    set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+  },
   toggleSelect: (kind, id) => {
     const cur = get().selection;
     if (cur.kind !== kind) {
@@ -127,6 +138,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   armObject: (id) =>
     set({ selection: { kind: 'object', ids: [id], partId: null }, armedObject: id }),
   disarmObject: () => set({ armedObject: null }),
+  setPropsTab: (propsTab) => set({ propsTab }),
   setHelper: (key, value) => {
     const helpers = { ...get().helpers, [key]: value };
     saveHelpers(helpers);

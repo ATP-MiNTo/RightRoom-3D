@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { LibraryPanel } from '../objects/library/LibraryPanel';
 import { PlanView } from '../plan2d/PlanView';
-import { PropertiesPanel } from './PropertiesPanel';
+import { PropsModule } from './PropsModule';
 import { ProjectsDialog } from './ProjectsDialog';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
@@ -75,8 +74,7 @@ export function Shell() {
         </ModuleFrame>
         <ModuleFrame id="props">
           <div className="module-body panel" data-testid="panel">
-            {library && <LibraryPanel />}
-            <PropertiesPanel />
+            <PropsModule library={library} />
           </div>
         </ModuleFrame>
       </PaneGrid>

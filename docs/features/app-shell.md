@@ -7,7 +7,7 @@ Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requi
 A single page. The window layout (four modes, module title bars, floating Properties, draggable dividers and their stored sizes) is described in [layout.md](layout.md). It is not responsive.
 
 - Toolbar (top): project name (opens the Projects dialog), Undo, the History menu (a clock button, see [history.md](history.md)), Redo, tool buttons, opening type (while the Door/window tool is active), section height (while the Ceiling tool is active), grid step, add-preset buttons, Import GLB, Library, a Snap menu (six helper checkboxes and a grid-step select, shown on hover, focus or click; the button reads "Snap (n/6)" for the helpers that are on), the rotation step, the Layout select, and the Theme buttons (Light, Auto, Dark; see [app-theme.md](app-theme.md)).
-- Work area (`main`): three module windows, each with a title bar: the plan, the 3D view, and Properties (the Library panel when open, then the selection editor and message banner). In the Default layout the plan is on the left and the 3D view is above Properties on the right, in any arrangement; the other modes and the floating Properties are in [layout.md](layout.md).
+- Work area (`main`): three module windows, each with a title bar: the plan, the 3D view, and Properties (the Library panel when open, then two tabs: Properties, the selection editor and message banner, and Items, the list of all objects; see [items-panel.md](items-panel.md)). In the Default layout the plan is on the left and the 3D view is above Properties on the right, in any arrangement; the other modes and the floating Properties are in [layout.md](layout.md).
 - Most property labels, and the toolbar's grid, rotation and helper controls, carry a circled "i" hint; see [property-hints.md](property-hints.md).
 - Footer: save status and a hint line that lists the plan tool keys and the Alt rule.
 - Shortcuts are global except while typing in an input.
@@ -18,7 +18,7 @@ Not built: a settings UI (site, north, storage, converter), export and import, a
 
 ## Data model
 
-- `UiState {tool, selection, armedObject, helpers, planGrid, rotationStep, openingKind, ceilingHeight, ceilingScope, ceilingSectionsOpen, wallThickness, message}` and its actions in [uiStore.ts](../../apps/web/src/store/uiStore.ts). `themePref` and `systemDark` are also in `UiState` (see [app-theme.md](app-theme.md)). Only `helpers` and `themePref` are persisted (to `localStorage`, per device, under `rp.helpers` and `rp.theme`, through [localPrefs.ts](../../apps/web/src/persistence/localPrefs.ts) `readLocal` and `writeLocal`). The rest resets on reload. The layout (mode, arrangement and sizes) lives in a separate store described in [layout.md](layout.md).
+- `UiState {tool, selection, armedObject, propsTab, helpers, planGrid, rotationStep, openingKind, ceilingHeight, ceilingScope, ceilingSectionsOpen, wallThickness, message}` and its actions in [uiStore.ts](../../apps/web/src/store/uiStore.ts). `themePref` and `systemDark` are also in `UiState` (see [app-theme.md](app-theme.md)). Only `helpers` and `themePref` are persisted (to `localStorage`, per device, under `rp.helpers` and `rp.theme`, through [localPrefs.ts](../../apps/web/src/persistence/localPrefs.ts) `readLocal` and `writeLocal`). The rest resets on reload. The layout (mode, arrangement and sizes) lives in a separate store described in [layout.md](layout.md).
 - `saveStatus` and `saveMessage` in [projectStore.ts](../../apps/web/src/store/projectStore.ts).
 - Local component state: the Projects and Library booleans in `Shell`, the name field in `ProjectsDialog`, the measured sizes in `PaneGrid`.
 
@@ -31,6 +31,7 @@ Web UI:
 - [Shell.tsx](../../apps/web/src/app/Shell.tsx) - toolbar, narrow note, footer, `installShortcuts`, the Projects and Library state, and the three `ModuleFrame` windows (`PlanView`, lazy `Viewport`, panels) that it passes to `PaneGrid`. See [layout.md](layout.md) for [PaneGrid.tsx](../../apps/web/src/app/PaneGrid.tsx), [ModuleFrame.tsx](../../apps/web/src/app/ModuleFrame.tsx), [Splitter.tsx](../../apps/web/src/app/Splitter.tsx), [layout.ts](../../apps/web/src/app/layout.ts) and [layoutStore.ts](../../apps/web/src/app/layoutStore.ts). The theme is wired up outside it, by `startThemeSync` in `main.tsx` (see [app-theme.md](app-theme.md)).
 - [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - `TOOLS`, `HELPERS`, `OPENING_KINDS`, `PRESETS`, the Snap menu, the Layout select and the Theme buttons. Helper checkboxes use `CheckWithHint`, and Grid and Rotate by use `FieldLabel`; see [property-hints.md](property-hints.md).
 - [HoverMenu.tsx](../../apps/web/src/app/HoverMenu.tsx) - `HoverMenu`, a button with a panel under it, and `useCloseMenu` for content inside it. The button has `aria-haspopup`, `aria-expanded` and `aria-controls`; the panel is a `role="group"` with an `aria-label` and its content is rendered only while open. It opens on pointer enter, on focus within and on click; a click pins it, so touch works. It closes `CLOSE_DELAY_MS` (150 ms) after the pointer leaves unless pinned or holding focus, on a press outside (a hint popover counts as inside) and on Escape, which stops there and returns focus to the button without reopening it. The panel is `position: fixed` under the button, kept inside the viewport, with `z-index: 30` and only theme tokens.
+- [PropsModule.tsx](../../apps/web/src/app/PropsModule.tsx) - the Properties module body: Library panel, then the Properties and Items tabs. [MessageBanner.tsx](../../apps/web/src/app/MessageBanner.tsx) - the message banner both tabs show.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - selection routing to room, wall, opening, ceiling and object editors; the message banner; the empty-selection hint ("Select a room, wall, opening, ceiling section or object to edit it.").
 - [SaveStatus.tsx](../../apps/web/src/app/SaveStatus.tsx), [ProjectsDialog.tsx](../../apps/web/src/app/ProjectsDialog.tsx), [bootstrap.ts](../../apps/web/src/app/bootstrap.ts).
 - [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField` (each takes an optional `hint`). [InfoHint.tsx](../../apps/web/src/app/InfoHint.tsx) and [hints.ts](../../apps/web/src/app/hints.ts) are described in [property-hints.md](property-hints.md).
@@ -43,8 +44,8 @@ Web store:
 
 ## Key flows
 
-1. `Shell` renders `Toolbar`, the narrow note, `PaneGrid` (which holds a `ModuleFrame` each for `PlanView`, `Viewport` (lazy) and `LibraryPanel` when toggled with `PropertiesPanel`), `SaveStatus` and `ProjectsDialog` (when toggled).
-2. Messages: store actions call `fail(message)` -> `uiStore.setMessage` -> the `PropertiesPanel` banner. Many actions return false with a message. The banner shows one message at a time.
+1. `Shell` renders `Toolbar`, the narrow note, `PaneGrid` (which holds a `ModuleFrame` each for `PlanView`, `Viewport` (lazy) and `PropsModule`: `LibraryPanel` when toggled, then the Properties and Items tabs), `SaveStatus` and `ProjectsDialog` (when toggled).
+2. Messages: store actions call `fail(message)` -> `uiStore.setMessage` -> the `MessageBanner` in the Properties and Items tabs. Many actions return false with a message. The banner shows one message at a time.
 3. Save status: `projectStore.saveStatus` -> `SaveStatus` (saved, saving, unsaved, error with message).
 4. Keys (`handleKey`): Ctrl/Cmd+Z, with Shift for redo, Ctrl+Y; Ctrl+G, Ctrl+Shift+G; Ctrl+D; Escape (`escapeKey`: abandons a drag, else abandons a 3D move drag or disarms the object armed for moving in 3D, else cancels the tool, else steps the selection back, and only then leaves Full screen); Delete or Backspace; R to rotate; arrow keys to nudge (10 mm, Shift 100 mm); V, W, D, C, B, S, M for tools; 1 to 6 toggle helpers.
 
@@ -61,7 +62,7 @@ Web store:
 - [fields.test.tsx](../../apps/web/src/app/fields.test.tsx), [ProjectsDialog.test.tsx](../../apps/web/src/app/ProjectsDialog.test.tsx), [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - fields, projects dialog, toolbar helper toggles.
 - Theme tests are listed in [app-theme.md](app-theme.md).
 - [HoverMenu.test.tsx](../../apps/web/src/app/HoverMenu.test.tsx) - hover opens, leaving closes after the delay, focus keeps it open, click pins, Escape closes and returns focus, a press outside closes. [components.test.tsx](../../apps/web/src/objects/components.test.tsx) also covers the Snap menu: its count, and the digit shortcuts with a menu checkbox focused.
-- Hint tests are listed in [property-hints.md](property-hints.md).
+- Hint tests are listed in [property-hints.md](property-hints.md). Tab tests are in [items-panel.md](items-panel.md).
 - Layout tests are listed in [layout.md](layout.md).
 - All e2e specs in [e2e](../../e2e) drive the toolbar and panels.
 
