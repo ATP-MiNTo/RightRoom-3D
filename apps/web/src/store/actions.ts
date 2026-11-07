@@ -8,7 +8,10 @@ import {
   type MoveResult,
 } from '@rp/geometry';
 import {
+  isDoorKind,
   newId,
+  openingHinge,
+  openingSwing,
   type Id,
   type Opening,
   type OpeningKind,
@@ -296,8 +299,11 @@ export function addOpening(
     height: def.height,
     sill: def.sill,
     frame: { depth: Math.min(wall.thickness, 100), width: 50 },
-    ...(kind === 'swingDoor' || kind === 'doubleDoor'
-      ? { hinge: 'left' as const, swing: side === 'left' ? ('in' as const) : ('out' as const) }
+    ...(isDoorKind(kind)
+      ? {
+          hinge: openingHinge({}),
+          swing: side === 'left' ? ('in' as const) : ('out' as const),
+        }
       : {}),
   };
   state().commit('Add opening', (d) => void (d.openings[id] = opening));
@@ -308,7 +314,16 @@ export function updateOpening(id: Id, patch: Partial<Omit<Opening, 'id' | 'wallI
   const p = state().project;
   const o = p.openings[id];
   if (!o) return false;
-  const next = { ...o, ...patch };
+  const next: Opening = { ...o, ...patch };
+  if (patch.kind !== undefined && patch.kind !== o.kind) {
+    if (isDoorKind(next.kind)) {
+      next.hinge = openingHinge(next);
+      next.swing = openingSwing(next);
+    } else {
+      delete next.hinge;
+      delete next.swing;
+    }
+  }
   const w = p.walls[o.wallId]!;
   const a = p.nodes[w.startNodeId]!.pos;
   const b = p.nodes[w.endNodeId]!.pos;

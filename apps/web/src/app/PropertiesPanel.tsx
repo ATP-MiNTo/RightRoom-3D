@@ -1,5 +1,12 @@
 import { formatLength } from '@rp/units';
-import type { Id, Opening, OpeningKind } from '@rp/schema';
+import {
+  isDoorKind,
+  openingHinge,
+  openingSwing,
+  type Id,
+  type Opening,
+  type OpeningKind,
+} from '@rp/schema';
 import { memo } from 'react';
 import { ObjectInspector } from '../objects/ObjectInspector';
 import { MultiSelectPanel } from '../objects/MultiSelectPanel';
@@ -187,13 +194,13 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
         value={o.frame.depth}
         onCommit={(mm) => set({ frame: { ...o.frame, depth: mm } })}
       />
-      {o.kind.endsWith('Door') && (
+      {isDoorKind(o.kind) && (
         <>
           <div className="field">
             <label htmlFor="opening-swing">Opens</label>
             <select
               id="opening-swing"
-              value={o.swing ?? 'in'}
+              value={openingSwing(o)}
               onChange={(e) => set({ swing: e.target.value as 'in' | 'out' })}
             >
               <option value="in">Towards the left face</option>
@@ -204,7 +211,7 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
             <label htmlFor="opening-hinge">Hinge</label>
             <select
               id="opening-hinge"
-              value={o.hinge ?? 'left'}
+              value={openingHinge(o)}
               onChange={(e) => set({ hinge: e.target.value as 'left' | 'right' })}
             >
               <option value="left">Left</option>

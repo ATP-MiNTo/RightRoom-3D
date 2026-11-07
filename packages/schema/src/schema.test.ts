@@ -3,6 +3,9 @@ import {
   NewerSchemaError,
   SchemaValidationError,
   checkIntegrity,
+  isDoorKind,
+  openingHinge,
+  openingSwing,
   createEmptyProject,
   migrateProject,
   newId,
@@ -249,5 +252,22 @@ describe('other parsers', () => {
     const a = newId();
     expect(a).toHaveLength(12);
     expect(newId()).not.toBe(a);
+  });
+});
+
+describe('opening helpers', () => {
+  it('treats every kind ending in Door as a door', () => {
+    expect(isDoorKind('swingDoor')).toBe(true);
+    expect(isDoorKind('slidingDoor')).toBe(true);
+    expect(isDoorKind('doubleDoor')).toBe(true);
+    expect(isDoorKind('fixedWindow')).toBe(false);
+    expect(isDoorKind('casementWindow')).toBe(false);
+  });
+
+  it('defaults a missing swing to in and a missing hinge to left', () => {
+    expect(openingSwing({})).toBe('in');
+    expect(openingSwing({ swing: 'out' })).toBe('out');
+    expect(openingHinge({})).toBe('left');
+    expect(openingHinge({ hinge: 'right' })).toBe('right');
   });
 });

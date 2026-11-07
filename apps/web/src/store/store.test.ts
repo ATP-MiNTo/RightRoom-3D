@@ -10,6 +10,7 @@ import {
   previewDeleteWalls,
   roomsOfWall,
   setWallInnerLength,
+  updateOpening,
 } from './actions';
 import { mergeJournal } from './journal';
 import { useProjectStore } from './projectStore';
@@ -320,6 +321,51 @@ describe('openings when a wall is split', () => {
     const moved = store().project.openings[id]!;
     expect(moved.wallId).not.toBe(top);
     expect(moved.offset).toBe(1050);
+  });
+});
+
+describe('opening kind changes', () => {
+  const topWall = () => {
+    drawRect(4100, 3600);
+    const room = Object.values(store().project.rooms)[0]!;
+    return room.wallIds.find((w) => {
+      const wall = store().project.walls[w]!;
+      const a = store().project.nodes[wall.startNodeId]!.pos;
+      const b = store().project.nodes[wall.endNodeId]!.pos;
+      return a.y === 0 && b.y === 0;
+    })!;
+  };
+
+  it('gives a window turned into a swing door the default swing and hinge', () => {
+    const id = addOpening(topWall(), 2000, 'casementWindow', 'left')!;
+    expect(store().project.openings[id]).not.toHaveProperty('swing');
+    expect(updateOpening(id, { kind: 'swingDoor' })).toBe(true);
+    const o = store().project.openings[id]!;
+    expect(o.swing).toBe('in');
+    expect(o.hinge).toBe('left');
+  });
+
+  it('keeps an explicit swing and hinge when the kind changes to a door', () => {
+    const id = addOpening(topWall(), 2000, 'fixedWindow', 'left')!;
+    updateOpening(id, { kind: 'doubleDoor', swing: 'out', hinge: 'right' });
+    const o = store().project.openings[id]!;
+    expect(o.swing).toBe('out');
+    expect(o.hinge).toBe('right');
+  });
+
+  it('removes both keys when a door becomes a window', () => {
+    const id = addOpening(topWall(), 2000, 'swingDoor', 'right')!;
+    expect(store().project.openings[id]!.swing).toBe('out');
+    expect(updateOpening(id, { kind: 'casementWindow' })).toBe(true);
+    const o = store().project.openings[id]!;
+    expect('swing' in o).toBe(false);
+    expect('hinge' in o).toBe(false);
+  });
+
+  it('leaves the swing alone when other fields change', () => {
+    const id = addOpening(topWall(), 2000, 'swingDoor', 'right')!;
+    updateOpening(id, { width: 800 });
+    expect(store().project.openings[id]!.swing).toBe('out');
   });
 });
 
