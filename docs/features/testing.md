@@ -26,14 +26,14 @@ Config:
 
 Test hooks:
 
-- [testHooks.ts](../../apps/web/src/app/testHooks.ts) - `installTestHooks` exposes `window.__RP_TEST__` only when `import.meta.env.VITE_E2E === '1'`: project, history cursor, UI state, render timings (`lastMeshUpdateMs`, `sceneVersion`), a geometry report (bulkheads, ceiling gap and overlap), object world boxes in mm, plan coordinate conversion (`toMm`, `toScreen`), plan scale and origin setters, the measure readout text, and `flushSave`.
+- [testHooks.ts](../../apps/web/src/app/testHooks.ts) - `installTestHooks` exposes `window.__RP_TEST__` only when `import.meta.env.VITE_E2E === '1'`: project, history cursor, UI state, render timings (`lastMeshUpdateMs`, `sceneVersion`), a geometry report (bulkheads, ceiling gap and overlap), object world boxes in mm, plan coordinate conversion (`toMm`, `toScreen`), plan scale and origin setters, the measure readout text, `flushSave`, and `ready()` (true once the keyboard shortcuts are installed, which happens after bootstrap and mount).
 - [bootstrap.ts](../../apps/web/src/app/bootstrap.ts) - `flushSave`.
 - [setDbForTests](../../apps/web/src/persistence/db.ts) in `db.ts` swaps the database in unit tests (uses fake-indexeddb).
 
 E2E:
 
 - [playwright.config.ts](../../e2e/playwright.config.ts) - Chromium, 1600 x 900, SwiftShader flags, web server `pnpm -F web preview` on port 4173.
-- [helpers.ts](../../e2e/helpers.ts) - `RpHooks`, `openApp`, `clickAt`, `dragMm`, `drawChain`, `drawStandardRoom`, `waitSaved`.
+- [helpers.ts](../../e2e/helpers.ts) - `RpHooks`, `openApp`, `reloadApp`, `clickAt`, `dragMm`, `drawChain`, `drawStandardRoom`, `waitSaved`.
 - Specs: [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts), [helpers-off.spec.ts](../../e2e/helpers-off.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts), [linked-library.spec.ts](../../e2e/linked-library.spec.ts), [persistence.spec.ts](../../e2e/persistence.spec.ts), [room-shell.spec.ts](../../e2e/room-shell.spec.ts), [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts), [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts), [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts).
 - Fixtures: [make-sofa-glb.mjs](../../e2e/fixtures/make-sofa-glb.mjs) builds `sofa.glb`.
 
@@ -48,6 +48,7 @@ Scripts:
 2. CI ([ci.yml](../../.github/workflows/ci.yml)) job `web` runs the same steps (docs check first), installs Chromium with `playwright install chromium --with-deps`, then runs `pnpm e2e`. It uploads `test-results/` on failure. Job `converter` is a no-op placeholder.
 3. Locally: run `pnpm build` before `pnpm e2e`, because preview serves `apps/web/dist`. Use the Chromium already on the machine; do not run `playwright install` locally.
 4. An e2e spec opens the app with `openApp`, drives it with plan-coordinate helpers, and reads state through `window.__RP_TEST__`.
+5. `openApp` and `reloadApp` share one readiness wait: plan visible, saved, 3D canvas visible, and `__RP_TEST__.ready()`. The hooks are installed before bootstrap, so their existence alone does not mean the app is listening for keys.
 
 ## Rules and invariants
 
@@ -55,6 +56,7 @@ Scripts:
 - Unit tests for `geometry`, `units` and `schema` keep 90% line coverage.
 - Component tests cover key UI; e2e tests cover the PRD acceptance checks.
 - E2E port note: Playwright serves the preview on port 4173 and reuses a server that is already listening there when not in CI. A stale preview from an older build, or another project on that port, makes specs run against the wrong build. Stop it before running `pnpm e2e` if results look wrong.
+- After any reload, use `reloadApp` before sending keys. A bare `page.reload()` can return while the store already holds the project but the shortcut listener is not attached yet.
 
 ## Tests
 

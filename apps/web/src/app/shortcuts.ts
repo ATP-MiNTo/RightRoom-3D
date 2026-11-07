@@ -137,7 +137,16 @@ export function handleKey(e: KeyboardEvent): void {
   if (helper) ui.setHelper(helper, !ui.helpers[helper]);
 }
 
+let installed = false;
+
+/** True while the global keydown listener is attached. Test hooks use it as a readiness signal. */
+export const shortcutsInstalled = (): boolean => installed;
+
 export function installShortcuts(): () => void {
   window.addEventListener('keydown', handleKey);
-  return () => window.removeEventListener('keydown', handleKey);
+  installed = true;
+  return () => {
+    window.removeEventListener('keydown', handleKey);
+    installed = false;
+  };
 }
