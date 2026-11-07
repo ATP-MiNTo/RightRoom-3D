@@ -23,7 +23,7 @@ Web viewport:
 - [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - `createSurfaces`, `setGeometry`, the swap effect, disposal.
 - [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) - `ObjectMesh`, `PartMesh`: position, yaw, mirror scale, part rotation and colour.
 - [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) - `partGeometry` for box, cylinder, L-shape and wedge.
-- [GlbPart.tsx](../../apps/web/src/viewport3d/GlbPart.tsx), [glbFit.ts](../../apps/web/src/viewport3d/glbFit.ts) - imported models.
+- [GlbPart.tsx](../../apps/web/src/viewport3d/GlbPart.tsx), [glbParse.ts](../../apps/web/src/viewport3d/glbParse.ts), [glbFit.ts](../../apps/web/src/viewport3d/glbFit.ts) - imported models.
 - [cameraRig.ts](../../apps/web/src/viewport3d/cameraRig.ts) - `frameCamera`.
 - [objectTransform.ts](../../apps/web/src/viewport3d/objectTransform.ts) - `objectMatrix`, `mirrorScale`. Tests only for `objectMatrix`; it duplicates the transform in `ObjectMesh`.
 - [geometryClient.ts](../../apps/web/src/viewport3d/geometryClient.ts), [meshCache.ts](../../apps/web/src/viewport3d/meshCache.ts) - worker client and cache; see [derived-state-and-workers.md](derived-state-and-workers.md).

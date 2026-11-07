@@ -33,7 +33,7 @@ Persistence:
 
 Viewport:
 
-- [GlbPart.tsx](../../apps/web/src/viewport3d/GlbPart.tsx) - parse cache, `parseGlb`, render. [glbFit.ts](../../apps/web/src/viewport3d/glbFit.ts) - per-axis scale and centring. [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) - mesh branch. [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) - mesh parts return no geometry.
+- [glbParse.ts](../../apps/web/src/viewport3d/glbParse.ts) - parse cache and `parseGlb`. [GlbPart.tsx](../../apps/web/src/viewport3d/GlbPart.tsx) - render. [glbFit.ts](../../apps/web/src/viewport3d/glbFit.ts) - per-axis scale and centring. [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) - mesh branch. [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) - mesh parts return no geometry.
 
 Web UI:
 
@@ -45,7 +45,7 @@ Web UI:
 1. `open(file)`: extension check -> `arrayBuffer` -> `inspectGlb` -> dialog seeded with bounds in cm.
 2. `edit(axis, text)`: with Keep proportions on, `scaleFromTarget(bounds, {axis: typed}, true)` fills the other fields.
 3. `confirm()`: parse the three fields -> `scaleFromTarget(bounds, {w, d, h}, false)`; a `RangeError` (a model with no size on a typed axis) is shown in the dialog's `role="alert"` error line and the dialog stays open, nothing is stored -> `putAsset` (SHA-256; `db.assets.put` if new; `cacheAsset`) -> a part with `shape: mesh` of size `{x: w, y: h, z: d}` at `{0, h/2, 0}` and stretch/min rules on every axis -> `addImported` -> `commit("Import model")` -> select the object.
-4. Render: `ObjectMesh` -> `PartMesh` -> `GlbPart`: `parseGlb(hash)` (`cachedAsset` -> `GLTFLoader.parseAsync` -> bounds), then `glbFit(bounds, size)`.
+4. Render: `ObjectMesh` -> `PartMesh` -> `GlbPart`: `parseGlb(hash)` (`cachedAsset`, else `loadAssets(getDb(), [hash])` -> `GLTFLoader.parseAsync` -> bounds; a rejected promise is dropped from the cache so a later render retries), then `glbFit(bounds, size)`.
 
 ## Rules and invariants
 
@@ -58,6 +58,7 @@ Web UI:
 ## Tests
 
 - [glbFit.test.ts](../../apps/web/src/viewport3d/glbFit.test.ts) - fit maths.
+- [glbParse.test.ts](../../apps/web/src/viewport3d/glbParse.test.ts) - an asset only in `db.assets` is loaded and parsed; a failed parse is retried.
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - "scaleFromTarget", including the zero-extent `RangeError`.
 - [ImportGlb.test.tsx](../../apps/web/src/objects/ImportGlb.test.tsx) - a flat model shows the alert and keeps the dialog open.
 - [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts) - 200 x 90 x 85 cm exact after typing; resized and rotated sofa stays in its footprint; Keep proportions.
@@ -67,7 +68,7 @@ Web UI:
 - Parsing runs on the main thread (TECH_SPEC says worker).
 - Simplify is a disabled button; the PRD asks for the option.
 - One mesh part per model. No KTX2 or texture compression.
-- `GlbPart`'s parsed cache is never evicted, and each part clones the scene.
+- The parsed cache in `glbParse.ts` is never evicted, and each part clones the scene.
 - Placement is at the first room's centre only. `addImported` needs at least one room; if that centre is outside every room (an L-shaped room) the object has no room.
 - `projectHasRoom` in `ImportGlb.tsx` is unused.
 - A library GLB item may lack bytes in another project (see [library.md](library.md)).
