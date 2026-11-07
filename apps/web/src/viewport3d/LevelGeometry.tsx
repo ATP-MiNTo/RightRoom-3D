@@ -4,7 +4,7 @@ import { DoubleSide, Group, Mesh, MeshStandardMaterial, type BufferGeometry } fr
 import { useSceneVersion } from './geometryClient';
 import { meshCache, toGeometry } from './meshCache';
 
-const SURFACES = {
+export const SURFACES = {
   wall: { name: 'walls', material: { color: '#e8e2d6', roughness: 0.9 } },
   trim: { name: 'trim', material: { color: '#f8f6f0', roughness: 0.6 } },
   glass: {
@@ -18,7 +18,7 @@ const SURFACES = {
       depthWrite: false,
     },
   },
-  floor: { name: 'floors', material: { color: '#b49a78', roughness: 0.8 } },
+  floor: { name: 'floors', material: { color: '#b49a78', roughness: 0.8, side: DoubleSide } },
   ceiling: { name: 'ceilings', material: { color: '#f4f4f2', roughness: 1 } },
   bulkhead: { name: 'bulkheads', material: { color: '#ece9e2', roughness: 1, side: DoubleSide } },
 } as const;
