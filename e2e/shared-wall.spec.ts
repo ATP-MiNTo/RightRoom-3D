@@ -6,9 +6,12 @@ test('two rooms sharing a wall both resize when that wall moves 20 cm', async ({
   await drawStandardRoom(page);
 
   // Dividing wall from the middle of the top wall to the middle of the bottom wall.
+  // Alt skips snapping, so the divider stays on x = 3000 instead of jumping to the wall midpoint.
   await tool(page, 'wall');
+  await page.keyboard.down('Alt');
   await clickAt(page, 3000, 1000);
   await clickAt(page, 3000, 4600);
+  await page.keyboard.up('Alt');
   await expect.poll(async () => Object.keys((await project(page)).rooms).length).toBe(2);
 
   const widths = async () => {
