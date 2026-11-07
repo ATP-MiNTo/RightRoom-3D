@@ -39,7 +39,7 @@ E2E:
 
 Scripts:
 
-- [check-bundle.mjs](../../scripts/check-bundle.mjs) - fails if the entry chunk (`index-*.js`) is over 800 kB gzipped, or if any `dist/assets/*.js` contains `__RP_TEST__` (the e2e hooks). `findTestHooks` is exported and covered by [check-bundle.test.mjs](../../scripts/check-bundle.test.mjs).
+- [check-bundle.mjs](../../scripts/check-bundle.mjs) - fails if the start-up JS is over 800 kB gzipped: the entry chunk (`index-*.js`) plus every chunk `dist/index.html` loads with it (the module script and the `modulepreload` links, such as the shared three and r3f chunks); lazy chunks (the 3D view, the maker, decoders) are not counted. `startupChunks` and `startupSize` are exported; or if any `dist/assets/*.js` contains `__RP_TEST__` (the e2e hooks). `findTestHooks` is exported too; all are covered by [check-bundle.test.mjs](../../scripts/check-bundle.test.mjs).
 - [check-docs.mjs](../../scripts/check-docs.mjs) - the docs drift guard; its unit test is [check-docs.test.mjs](../../scripts/check-docs.test.mjs). It strips fenced code (indented fences too, and a closing fence must repeat the opener's run) and inline code before checking links. Link targets lose `?query` and `#anchor`, are percent-decoded, and may be written as `<path with spaces>`. The index table's status is read from its `Status` column and must be exactly Built, Partial or Not built. A doc with two index rows is reported. The success line counts feature docs other than README.
 
 ## Key flows
@@ -62,7 +62,7 @@ Scripts:
 
 This doc is about the test setup itself. The checks for the setup are the CI run and:
 
-- [check-bundle.test.mjs](../../scripts/check-bundle.test.mjs) - `findTestHooks`: clean bundle, files that mention `__RP_TEST__`, non-JS files ignored.
+- [check-bundle.test.mjs](../../scripts/check-bundle.test.mjs) - `findTestHooks`: clean bundle, files that mention `__RP_TEST__`, non-JS files ignored; `startupChunks` and `startupSize`: entry plus preloaded chunks only, gzip sum, missing entry.
 - [check-docs.test.mjs](../../scripts/check-docs.test.mjs) - the docs checker's rules: link targets (query, `%20`, angle brackets), indented and 4-backtick fences, index status (`Biult`, `built`), duplicate index rows.
 - [shortcuts.test.ts](../../apps/web/src/app/shortcuts.test.ts) - the listener is reference-counted: two installs, one cleanup keeps the keys working; cleanups are idempotent.
 - [localPrefs.test.ts](../../apps/web/src/persistence/localPrefs.test.ts) - the localStorage helper.
