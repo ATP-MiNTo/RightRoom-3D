@@ -183,6 +183,13 @@ button[aria-pressed='true'] {
   width: 16px;
   height: 16px;
 }
+.theme-switch {
+  display: flex;
+  gap: 4px;
+}
+.theme-switch svg {
+  display: block;
+}
 main {
   position: relative;
   display: grid;

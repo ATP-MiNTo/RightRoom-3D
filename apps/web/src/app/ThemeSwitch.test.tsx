@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useUiStore } from '../store/uiStore';
 import { Toolbar } from './Toolbar';
 import { systemPrefersDark, THEME_KEY } from '../store/theme';
@@ -45,8 +45,7 @@ function stubMatchMedia(initialDark: boolean) {
   };
 }
 
-const choose = (v: string) =>
-  fireEvent.change(screen.getByTestId('theme-select'), { target: { value: v } });
+const choose = (v: string) => fireEvent.click(screen.getByTestId(`theme-${v}`));
 const theme = () => document.documentElement.dataset.theme;
 
 beforeEach(() => {
@@ -60,7 +59,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('theme select', () => {
+describe('theme buttons', () => {
+  it('shows Light, Auto and Dark as pressed-state buttons in a Theme group', () => {
+    stubMatchMedia(false);
+    mount();
+    const group = screen.getByRole('group', { name: 'Theme' });
+    expect(group).toBe(screen.getByTestId('theme-select'));
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('data-testid'))).toEqual([
+      'theme-light',
+      'theme-auto',
+      'theme-dark',
+    ]);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Light',
+      'Auto (follow system)',
+      'Dark',
+    ]);
+    expect(buttons.map((b) => b.getAttribute('title'))[0]).toBe('Light theme');
+    expect(buttons[2]).toHaveAttribute('title', 'Dark theme');
+    expect(buttons[1]).toHaveTextContent('Auto');
+    for (const i of [0, 2]) {
+      expect(buttons[i]!.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    }
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    choose('light');
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+  });
+
   it('Dark sets data-theme and persists the choice', () => {
     stubMatchMedia(false);
     mount();
@@ -118,7 +144,8 @@ describe('theme select', () => {
     });
     expect(theme()).toBe('dark');
     expect(useUiStore.getState().themePref).toBe('dark');
-    expect(screen.getByTestId('theme-select')).toHaveValue('dark');
+    expect(screen.getByTestId('theme-dark')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('theme-auto')).toHaveAttribute('aria-pressed', 'false');
     expect(set).not.toHaveBeenCalled();
     // key null (storage cleared) reads as auto
     localStorage.clear();

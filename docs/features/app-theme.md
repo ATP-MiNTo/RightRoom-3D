@@ -4,7 +4,7 @@ Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requi
 
 ## Purpose
 
-The app has a light and a dark colour theme, and the user picks one in the toolbar's Theme select: Auto (follow the system), Light or Dark. Auto follows `prefers-color-scheme` live, so a change in the operating system applies without a reload. The choice is stored per device, applied before the first paint (so a reload does not flash the wrong colours) and shared with other open tabs. With JavaScript off, a dark system still gets the dark colours from the stylesheet.
+The app has a light and a dark colour theme, and the user picks one with the toolbar's three Theme buttons, in the order Light (a sun icon), Auto (the text "Auto") and Dark (a moon icon); the pressed one is the current choice. Auto means follow the system. Auto follows `prefers-color-scheme` live, so a change in the operating system applies without a reload. The choice is stored per device, applied before the first paint (so a reload does not flash the wrong colours) and shared with other open tabs. With JavaScript off, a dark system still gets the dark colours from the stylesheet.
 
 The theme changes the toolbar, panels, dialogs, plan colours and the 3D view's background colour. It does not change the room lighting or the surface colours in the 3D scene: walls, floors, ceilings and objects look the same in both themes. The PRD does not ask for a theme. Before this feature the app already followed the system scheme through a CSS media query, with no way to override it.
 
@@ -22,7 +22,7 @@ Web UI:
 
 - [theme.ts](../../apps/web/src/store/theme.ts) - the pure parts, with no DOM writes: `ThemePref`, `Theme`, `THEME_KEY`, `DARK_QUERY`, `VIEWPORT_BG`, `isThemePref`, `loadThemePref` and `saveThemePref` (both through `readLocal` and `writeLocal` in [localPrefs.ts](../../apps/web/src/persistence/localPrefs.ts)), `resolveTheme`, `systemPrefersDark`, `selectTheme`.
 - [themeSync.ts](../../apps/web/src/app/themeSync.ts) - `applyTheme` and `startThemeSync()`, which returns one cleanup. It is called once from [main.tsx](../../apps/web/src/main.tsx), before `createRoot`. No component or hook is involved, so a theme change re-renders only the components that select it.
-- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - the Theme select (`theme-select`, in the "Appearance" group).
+- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - the Theme buttons, in the "Appearance" group: a `role="group"` named "Theme" (test id `theme-select`) holding three toggle buttons with `aria-pressed` (`theme-light`, `theme-auto`, `theme-dark`; the `THEMES` list). Sun and moon are inline SVGs with `aria-hidden`; the buttons are named "Light" and "Dark" (titles "Light theme" and "Dark theme"), and the middle one shows the text "Auto" with the name "Auto (follow system)". A click calls `setThemePref`.
 - [index.html](../../apps/web/index.html) - an inline script that reads `rp.theme` and the system query (each step in its own try block) and sets `data-theme` and `color-scheme` before the app loads, plus `<meta name="color-scheme">`.
 - [styles.css](../../apps/web/src/styles.css) - the theme variables and every colour that uses them.
 - [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Background`: sets the canvas background from `VIEWPORT_BG[selectTheme(s)]`; see [viewport-3d.md](viewport-3d.md).
@@ -31,7 +31,7 @@ Web UI:
 
 1. First paint: the inline script in `index.html` resolves the stored preference (or the system scheme for Auto or an unknown value) and sets `data-theme` and `color-scheme` on `<html>`.
 2. Startup: `uiStore` is created with `themePref` from `loadThemePref` and `systemDark` from `systemPrefersDark()`. `main.tsx` calls `startThemeSync`, which refreshes `systemDark`, applies the theme once and subscribes to the store.
-3. Change: the user picks a value in the Theme select -> `setThemePref` -> `saveThemePref` and a new `themePref` -> the `startThemeSync` subscription sees `selectTheme` change and calls `applyTheme` -> CSS variables switch -> `Background` in the 3D view gets a new colour and calls `invalidate`, because the canvas renders on demand.
+3. Change: the user presses a Theme button -> `setThemePref` -> `saveThemePref` and a new `themePref` -> the `startThemeSync` subscription sees `selectTheme` change and calls `applyTheme` -> CSS variables switch -> `Background` in the 3D view gets a new colour and calls `invalidate`, because the canvas renders on demand.
 4. System change: `startThemeSync` always listens to the `(prefers-color-scheme: dark)` media query and calls `setSystemDark`. The resolved theme changes only under Auto, so Light and Dark ignore it.
 5. Other tabs: `startThemeSync` listens to the window `storage` event. When `storageArea` is `localStorage` and the key is `rp.theme` (or null, for a clear), it sets `themePref` from `loadThemePref()`. It never writes back.
 
@@ -49,7 +49,7 @@ Web UI:
 ## Tests
 
 - [theme.test.ts](../../apps/web/src/store/theme.test.ts) - `resolveTheme`, `selectTheme`, preference storage fallbacks, `applyTheme`, `systemPrefersDark`, the viewport colours, the `index.html` inline script run as logic (storage ok or throwing, `matchMedia` dark, light, absent or throwing, stored value light, dark, auto, invalid or missing), and the stylesheet rules (variables, and the two dark blocks being identical, read with a balanced-brace reader), and the `--danger-strong` token and `.danger-button` rule.
-- [ThemeSwitch.test.tsx](../../apps/web/src/app/ThemeSwitch.test.tsx) - with `startThemeSync`: the Theme select sets `data-theme` and persists, Light beats a dark system and ignores system changes, Auto follows them, a `storage` event changes the theme without writing back, and no `matchMedia`.
+- [ThemeSwitch.test.tsx](../../apps/web/src/app/ThemeSwitch.test.tsx) - with `startThemeSync`: the Theme buttons set `data-theme` and persist (and the group, labels, titles, order and `aria-pressed` are checked), Light beats a dark system and ignores system changes, Auto follows them, a `storage` event changes the theme without writing back, and no `matchMedia`.
 - [theme.spec.ts](../../e2e/theme.spec.ts) - Dark survives a reload; the first `data-theme` write is `dark` while `readyState` is `loading`; blocked storage on a dark system is dark at first paint; with JavaScript off a dark system gets the dark background; a change in one page reaches another page in the same context; Auto follows the emulated scheme; Light stays light under a dark system; the variables resolve to the light and dark values.
 
 ## Known gaps and decisions
@@ -57,4 +57,4 @@ Web UI:
 - Only the 3D background follows the theme. Walls, floors, ceilings, objects and the lights are the same in both themes (a decision, see [environment-lighting.md](environment-lighting.md)).
 - Hard-coded colours remain in the 3D scene on purpose: the surface colours in `LevelGeometry.tsx` and `ObjectMesh.tsx`, and the light colours in `Lights.tsx`.
 - The inline script in `index.html` repeats the resolve logic of `theme.ts` in plain JavaScript. Keep the two in step by hand; the unit test guards the logic.
-- The select has no hint icon and no shortcut. The theme is not exported or shared between devices.
+- The Theme buttons have no hint icon and no shortcut. The theme is not exported or shared between devices.
