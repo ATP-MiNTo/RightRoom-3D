@@ -34,7 +34,7 @@ E2E:
 
 - [playwright.config.ts](../../e2e/playwright.config.ts) - Chromium, 1600 x 900, SwiftShader flags, web server `pnpm -F web preview` on port 4173.
 - [helpers.ts](../../e2e/helpers.ts) - `RpHooks`, `openApp`, `reloadApp`, `clickAt`, `dragMm`, `drawChain`, `drawStandardRoom`, `waitSaved`.
-- Specs: [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts), [helpers-off.spec.ts](../../e2e/helpers-off.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts), [linked-library.spec.ts](../../e2e/linked-library.spec.ts), [persistence.spec.ts](../../e2e/persistence.spec.ts), [room-shell.spec.ts](../../e2e/room-shell.spec.ts), [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts), [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts), [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [wall-snapping.spec.ts](../../e2e/wall-snapping.spec.ts).
+- Specs: [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts), [helpers-off.spec.ts](../../e2e/helpers-off.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts), [layout-resize.spec.ts](../../e2e/layout-resize.spec.ts), [linked-library.spec.ts](../../e2e/linked-library.spec.ts), [persistence.spec.ts](../../e2e/persistence.spec.ts), [room-shell.spec.ts](../../e2e/room-shell.spec.ts), [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts), [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts), [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [wall-snapping.spec.ts](../../e2e/wall-snapping.spec.ts).
 - Fixtures: [make-sofa-glb.mjs](../../e2e/fixtures/make-sofa-glb.mjs) builds `sofa.glb`.
 
 Scripts:
