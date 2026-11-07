@@ -1,6 +1,6 @@
 import { scaleFromTarget } from '@rp/geometry';
 import { newId, type Part } from '@rp/schema';
-import { roundMm, tryParseLength } from '@rp/units';
+import { formatLengthValue, roundMm, tryParseLength } from '@rp/units';
 import { useRef, useState } from 'react';
 import { cacheAsset, putAsset } from '../persistence/assets';
 import { getDb } from '../persistence/db';
@@ -9,8 +9,6 @@ import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { addImported } from './importObject';
 import { TRIANGLE_LIMIT, inspectGlb, type GlbInfo } from './glbImport';
-
-const cm = (mm: number) => String(mm / 10);
 
 interface Pending {
   name: string;
@@ -41,9 +39,9 @@ export function ImportGlb() {
       const info = await inspectGlb(data);
       setPending({ name: file.name.replace(/\.glb$/i, ''), data, info });
       setFields({
-        w: cm(roundMm(info.bounds.w * 1000)),
-        d: cm(roundMm(info.bounds.d * 1000)),
-        h: cm(roundMm(info.bounds.h * 1000)),
+        w: formatLengthValue(roundMm(info.bounds.w * 1000)),
+        d: formatLengthValue(roundMm(info.bounds.d * 1000)),
+        h: formatLengthValue(roundMm(info.bounds.h * 1000)),
       });
     } catch (e) {
       useUiStore
@@ -60,7 +58,12 @@ export function ImportGlb() {
     if (!keepRatio || typed === null) return setFields({ ...fields, [axis]: text });
     try {
       const s = scaleFromTarget(pending.info.bounds, { [axis]: typed }, true);
-      setFields({ w: cm(s.w), d: cm(s.d), h: cm(s.h), [axis]: text });
+      setFields({
+        w: formatLengthValue(s.w),
+        d: formatLengthValue(s.d),
+        h: formatLengthValue(s.h),
+        [axis]: text,
+      });
     } catch {
       setFields({ ...fields, [axis]: text });
     }

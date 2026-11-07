@@ -37,10 +37,15 @@ export function parseLength(input: string, defaultUnit: LengthUnit = 'cm'): Mm {
   return v;
 }
 
+/** Centimetres with at most one decimal and no unit, e.g. 3550 -> "355", 355 -> "35.5". */
+export function formatLengthValue(mm: Mm): string {
+  const cm = (Math.round(mm) / 10).toFixed(1).replace(/\.0$/, '');
+  return cm === '-0' ? '0' : cm;
+}
+
 /** Centimetres with at most one decimal, e.g. 3550 -> "355 cm", 355 -> "35.5 cm". */
 export function formatLength(mm: Mm): string {
-  const cm = (Math.round(mm) / 10).toFixed(1).replace(/\.0$/, '');
-  return `${cm === '-0' ? '0' : cm} cm`;
+  return `${formatLengthValue(mm)} cm`;
 }
 
 /** The only conversion to metres; use it at the three.js boundary. */

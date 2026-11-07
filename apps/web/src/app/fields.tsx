@@ -1,7 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { tryParseLength } from '@rp/units';
-
-const toCm = (mm: number): string => String(Math.round(mm) / 10);
+import { formatLengthValue, tryParseLength } from '@rp/units';
 
 interface LengthFieldProps {
   label: string;
@@ -28,7 +26,7 @@ export function LengthField({
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
   const cancelled = useRef(false);
-  const shown = draft ?? (clearOnCommit ? '' : toCm(value));
+  const shown = draft ?? (clearOnCommit ? '' : formatLengthValue(value));
 
   const commit = () => {
     if (cancelled.current) {

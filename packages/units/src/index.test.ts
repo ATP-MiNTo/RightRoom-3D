@@ -3,6 +3,7 @@ import {
   LengthParseError,
   assertMm,
   formatLength,
+  formatLengthValue,
   parseLength,
   roundMm,
   toMetres,
@@ -73,5 +74,21 @@ describe('formatLength', () => {
 describe('toMetres', () => {
   it('divides by 1000', () => {
     expect(toMetres(2500)).toBe(2.5);
+  });
+});
+
+describe('formatLengthValue', () => {
+  it('gives the centimetre number without a unit', () => {
+    expect(formatLengthValue(3550)).toBe('355');
+    expect(formatLengthValue(355)).toBe('35.5');
+    expect(formatLengthValue(-25)).toBe('-2.5');
+    expect(formatLengthValue(-0.4)).toBe('0');
+    expect(formatLengthValue(0)).toBe('0');
+  });
+  it('rounds fractional input the same way as formatLength', () => {
+    for (const mm of [354.6, 354.4, 0.4, -0.4, 1234.5, 99.95]) {
+      expect(formatLength(mm)).toBe(`${formatLengthValue(mm)} cm`);
+    }
+    expect(formatLengthValue(354.6)).toBe('35.5');
   });
 });
