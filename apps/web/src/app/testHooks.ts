@@ -1,5 +1,6 @@
 import { Box3 } from 'three';
 import { flushSave } from './bootstrap';
+import { shortcutsInstalled } from './shortcuts';
 import { objectGroups } from '../viewport3d/ObjectMesh';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
@@ -72,6 +73,8 @@ export function installTestHooks(): void {
     setPlanOrigin: (x: number, y: number) => usePlanView.setState({ originX: x, originY: y }),
     measureText: () =>
       document.querySelector('[data-testid="measure-readout"]')?.textContent ?? null,
+    /** True once the app has mounted and keyboard shortcuts are listening. */
+    ready: shortcutsInstalled,
     flushSave,
   };
   (window as unknown as { __RP_TEST__: typeof hooks }).__RP_TEST__ = hooks;

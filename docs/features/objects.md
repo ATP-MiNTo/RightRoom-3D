@@ -1,0 +1,90 @@
+# Objects
+
+Status: Built. PRD: [Objects](../PRD.md#objects). Related: [object-snapping.md](object-snapping.md), [library.md](library.md), [glb-import.md](glb-import.md), [rooms.md](rooms.md), [viewport-3d.md](viewport-3d.md), [plan-view.md](plan-view.md).
+
+## Purpose
+
+An object is a set of parts placed in a room. Its size is the union of its part boxes. Presets: Box, Cylinder, L-shape, Panel, Wedge (the PRD primitives), Cabinet (800 x 600 x 720 with carcass, two split doors, four legs and a top), Shelf, Column (300 x 2700) and Beam (200 x 200 x 3000). Typed W, D or H resizes each part through its per-axis rule. The parts tree lists parts with their extents, and a part inspector edits size, position and rules.
+
+Objects can be rotated (steps of 1, 15 or 90 degrees, or typed), mirrored, duplicated (+100 mm in x), grouped (Ctrl+G) and ungrouped (Ctrl+Shift+G), aligned (multi-select, min, centre or max on x or z), locked, hidden, renamed, and given a front clearance. "Include in plan export" is stored and tickable.
+
+Differences from the PRD: no part add, delete or reorder; no box selection; clearance has no UI for back, left and right; "Include in plan export" has no consumer.
+
+## Data model
+
+- `SceneObject {id, name, roomId, variantId, kind, position, rotation, partIds, groupId?, childObjectIds?, mirrorX?, libraryItemId?, linkMode?, clearance?, includeInPlanExport, locked, hidden}` in [types.ts](../../packages/schema/src/types.ts). `kind` is furniture, column, beam or platform (platform is never created). `position` is the bottom centre; y is the base height. `clearance` is `{front, back, left, right}`.
+- `PartShape` (box, cylinder, lshape, wedge, mesh), `AxisRule {mode: stretch|fixed, anchor: min|center|max}`, `Part {id, objectId, name, shape, position, rotation, materialId?, resize {x, y, z}, splitGroup?}`, `PartTemplate` in [types.ts](../../packages/schema/src/types.ts). `objectSchema` and `partSchema` in [zod.ts](../../packages/schema/src/zod.ts).
+- Store: `project.objects`, `project.parts`; selection and `rotationStep` (default 15) in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
+- `Box1`, `Box3`, `PartIn`, `ResizeResult` in [resize.ts](../../packages/geometry/src/resize.ts).
+
+## Code map
+
+Schema:
+
+- [types.ts](../../packages/schema/src/types.ts), [zod.ts](../../packages/schema/src/zod.ts), [integrity.ts](../../packages/schema/src/integrity.ts) - object to room, part to object, child ids.
+
+Geometry:
+
+- [resize.ts](../../packages/geometry/src/resize.ts) - `resolveResize`, `resolveAxis`: stretch, fixed, split groups, warnings, clamping.
+
+Web objects:
+
+- [presets.ts](../../apps/web/src/objects/presets.ts) - blueprints, `PRESET_LABELS`, `newObjectFrom`, `instantiatePreset`.
+- [actions.ts](../../apps/web/src/objects/actions.ts) - `addPreset`, `resizeObject`, `writeBoxes`, `updateObject`, `updatePart`, `deleteObjects`, `moveObjects`, `placeObjects`, `rotateObjects`, `alignObjects`, `mirrorObject`, `duplicateObjects`, `groupObjects`, `ungroupObjects`, `roomAt`, `reassignRooms`.
+- [partBox.ts](../../apps/web/src/objects/partBox.ts) - `partBox`, `unionBox`, `objectSize`, `fitShape`.
+- [selection.ts](../../apps/web/src/objects/selection.ts) - `expandToLeaves`, `clickTarget`, `canGroup`.
+- [transform.ts](../../apps/web/src/objects/transform.ts) - yaw and rotation helpers, `alignAxis`.
+- [clearance.ts](../../apps/web/src/objects/clearance.ts) - `planClearance`: clearance box with mirroring.
+- [defaultPlacement.ts](../../apps/web/src/objects/defaultPlacement.ts) - centre of the first room, rounded to 10 mm.
+- [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx), [PartsTree.tsx](../../apps/web/src/objects/PartsTree.tsx), [MultiSelectPanel.tsx](../../apps/web/src/objects/MultiSelectPanel.tsx) - inspectors and the read-only parts tree.
+
+Web UI:
+
+- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `ObjectRect`, `GroupOutline`. [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - part drill-in. [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - double-click.
+- [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx), [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts), [objectTransform.ts](../../apps/web/src/viewport3d/objectTransform.ts) - 3D parts and mirror.
+- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx), [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx), [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - routing, add-preset buttons, keys (Delete, Ctrl+G, Ctrl+D, R, arrow nudge 10 mm / Shift 100 mm).
+
+## Key flows
+
+1. Add preset: Toolbar `add-<preset>` -> `defaultPlacement` -> `addPreset` (`roomAt`; a beam is forced to y = 2500) -> `instantiatePreset` -> `commit("Add <name>")` -> select.
+2. Resize: `ObjectInspector` W/D/H -> `resizeObject` -> `resolveResize(part boxes, old size, new size)` -> warnings go to the message banner -> `commit("Resize object")` -> `writeBoxes` (`fitShape` per part, recentre part positions).
+3. Part edit: `PartInspector` -> `updatePart` (locked check) for size (via `fitShape`), name, position and the rule editor.
+4. Move and rotate: `moveObjects` and `rotateObjects` expand groups to leaves (`expandToLeaves`) and skip locked ones. Multi-object rotation pivots about the leaves' centroid.
+5. Group: `groupObjects` -> `canGroup` (at least 2 members, no groups, none already grouped, same room) -> a group object (no parts, `childObjectIds`); members get `groupId`.
+6. Duplicate: fresh part and object ids; copies keep `libraryItemId` and `linkMode`; `locked` is reset; groups duplicate their members.
+7. Mirror: `mirrorObject` toggles `mirrorX` on the object only. 3D (`ObjectMesh`), plan clearance (`planClearance`) and part drill-in (`partAtPoint`) read it.
+8. Lock: `updateObject` refuses position and rotation changes on locked objects; moves, rotates, resizes, part edits and deletes skip or refuse locked objects.
+9. Hide: hidden objects are not drawn in 2D or 3D, and not indexed for snapping.
+10. Delete: `deleteObjects` drops locked top-level ids; groups left with fewer than 2 members dissolve.
+
+## Rules and invariants
+
+- Origin is the bottom centre of the footprint. Part positions are part centres in object-local space. Object size is the union of part boxes, rounded to whole mm.
+- Minimum object size is 10 mm; part extents are at least 1 mm.
+- Resize: stretch parts scale about the box; fixed parts keep their size and anchor, clamped if wider than the new extent; split-group members share the stretched span equally and keep their gaps; a split group with a fixed member falls back to a plain resize with a warning.
+- Groups: one level only, plain members only, same room, at most one group per member. Groups have no parts and no rectangle of their own.
+- Mirror is object-level and never edits part data.
+- All edits go through `commit`. A drag commits once, on release.
+
+## Tests
+
+- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, rooms of moved objects, library items.
+- [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - presets, part boxes, transform helpers.
+- [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - `PartsTree` and toolbar placement helpers.
+- [objects.test.ts](../../packages/geometry/src/objects.test.ts) - `resolveResize` (cabinet 80 to 120 cm and edge cases).
+- [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts), [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts).
+- [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts) - widening keeps legs 5 cm; resize undoes in one step.
+- [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts) - a resized and rotated imported sofa stays within its footprint.
+
+## Known gaps and decisions
+
+- Left and right clearance have no UI: the inspector sets only the front value (and writes back, left and right as 0). All four sides are stored and drawn.
+- `includeInPlanExport` is stored and tickable but unused, because no plan export exists.
+- Part rotation is stored and applied in 3D, but `partBox` ignores it, so sizes, resize, drill-in and clearance ignore it.
+- Possible bug: deleting a group deletes its locked members, because `deleteObjects` checks the lock only on top-level ids.
+- Possible bug: `roomAt` falls back to the first room, so an object placed outside every room lands in room 1 (see [rooms.md](rooms.md)).
+- Kind "platform" is never created. Column and beam sizes and the beam height (2500) are fixed numbers, not the ceiling height.
+- `Part.materialId` only switches between two hard-coded colours. No material library.
+- No part add, delete or reorder; the parts tree is read-only.
+- Groups have no W/D/H inspector and no rotation pivot of their own.
+- No delete confirmation. Object sizes are not limited to the room.
