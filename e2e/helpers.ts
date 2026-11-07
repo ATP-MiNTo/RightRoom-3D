@@ -51,7 +51,12 @@ interface RpHooks {
     >;
     id: string;
   };
-  getUi: () => { select: (kind: string, ids: string[]) => void };
+  getUi: () => {
+    select: (kind: string, ids: string[]) => void;
+    armedObject: string | null;
+    selection: { kind: string; ids: string[] };
+  };
+  objectClientPoint: (id: string) => { x: number; y: number } | null;
   getHistory: () => { cursor: number; lastSeq: number };
   lastMeshUpdateMs: number;
   sceneVersion: number;

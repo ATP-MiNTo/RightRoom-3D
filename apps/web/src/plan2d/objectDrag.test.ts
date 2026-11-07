@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyProject } from '@rp/schema';
-import { obbBounds } from '@rp/geometry';
+import { ALL_HELPERS_OFF, DEFAULT_HELPERS, obbBounds } from '@rp/geometry';
 import { planClearance } from '../objects/clearance';
 import { addPreset, setLean, updateObject } from '../objects/actions';
 import { addOpening, drawWall, updateOpening } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
-import { infoOf, itemOf, swingZones } from './objectDrag';
+import { beginDrag, infoOf, itemOf, swingZones } from './objectDrag';
+import { useDragStore } from '../store/dragStore';
 
 const store = () => useProjectStore.getState();
 
@@ -74,6 +75,94 @@ describe('footprint of a leaning object', () => {
     const flat = itemOf(infoFor(0, 0), { x: 2000, y: 0, z: 1800 }, false);
     const pivoted = itemOf(infoFor(0, 25), { x: 2000, y: 0, z: 1800 }, false);
     expect(pivoted.obb.hx).toBeGreaterThan(flat.obb.hx);
+  });
+});
+
+describe('dragging for height', () => {
+  const begin = (ids: string[], grabbed: string, helpers = DEFAULT_HELPERS) => {
+    const o = store().project.objects[grabbed]!;
+    const start = { x: o.position.x, y: o.position.z };
+    return { start, c: beginDrag(store().project, store().derived, helpers, ids, grabbed, start)! };
+  };
+  const posOf = (id: string) => store().project.objects[id]!.position;
+
+  it('raises the object to the given elevation, keeping x and z, in one commit', () => {
+    const id = addPreset('cabinet', 2000, 1800)!;
+    const { start, c } = begin([id], id);
+    const before = store().history.cursor;
+    c.move(start, false, 1000);
+    expect(useDragStore.getState().objectPositions[id]).toMatchObject({
+      x: 2000,
+      y: 1000,
+      z: 1800,
+    });
+    expect(c.end()).toBe(true);
+    expect(posOf(id)).toEqual({ x: 2000, y: 1000, z: 1800 });
+    expect(store().history.cursor).toBe(before + 1);
+  });
+
+  it('snaps to the floor when released within 20 mm of it, so nothing changes', () => {
+    const id = addPreset('cabinet', 2000, 1800)!;
+    const { start, c } = begin([id], id);
+    c.move(start, false, 15);
+    expect(c.end()).toBe(false);
+    expect(posOf(id).y).toBe(0);
+  });
+
+  it('never lowers an upright object below the floor', () => {
+    const id = addPreset('cabinet', 2000, 1800)!;
+    const { start, c } = begin([id], id);
+    c.move(start, true, -400);
+    expect(useDragStore.getState().objectPositions[id]!.y).toBe(0);
+    c.cancel();
+  });
+
+  it('stacks on the top of an object below it within 20 mm', () => {
+    const lower = addPreset('cabinet', 2000, 1800)!;
+    const upper = addPreset('box', 2000, 1800)!;
+    const { start, c } = begin([upper], upper);
+    c.move(start, false, 735);
+    expect(c.end()).toBe(true);
+    expect(posOf(upper).y).toBe(720);
+    expect(posOf(lower).y).toBe(0);
+  });
+
+  it('lets a leaning object go below its origin height, but keeps its lowest point as the rest point', () => {
+    const id = addPreset('cabinet', 2000, 1800)!;
+    setLean(id, 'x', 30);
+    const lo = infoOf(store().project, id)!.lo;
+    expect(lo).toBeLessThan(-100);
+    const { start, c } = begin([id], id);
+    c.move(start, false, -lo - 10);
+    // the lowest point is 10 mm up, within the floor snap, so the origin sits where it rests
+    expect(c.end()).toBe(true);
+    expect(posOf(id).y).toBeCloseTo(-lo, 0);
+  });
+
+  it('moves the other members of a selection by the same height', () => {
+    const a = addPreset('box', 1000, 800)!;
+    const b = addPreset('box', 3000, 800)!;
+    store().commit('Raise b', (d) => void (d.objects[b]!.position.y = 200));
+    const { start, c } = begin([a, b], a, ALL_HELPERS_OFF);
+    c.move(start, false, 300);
+    expect(c.end()).toBe(true);
+    expect(posOf(a).y).toBe(300);
+    expect(posOf(b).y).toBe(500);
+  });
+
+  it('stops a selection at the floor when its lowest member reaches it', () => {
+    const a = addPreset('box', 1000, 800)!;
+    const b = addPreset('box', 3000, 800)!;
+    store().commit('Raise', (d) => {
+      d.objects[a]!.position.y = 400;
+      d.objects[b]!.position.y = 100;
+    });
+    const { start, c } = begin([a, b], a, ALL_HELPERS_OFF);
+    // b is 100 up, so 100 is the most the pair can drop
+    c.move(start, false, -500);
+    expect(c.end()).toBe(true);
+    expect(posOf(a).y).toBe(300);
+    expect(posOf(b).y).toBe(0);
   });
 });
 

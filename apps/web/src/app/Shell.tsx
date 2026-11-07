@@ -5,6 +5,7 @@ import { PropertiesPanel } from './PropertiesPanel';
 import { ProjectsDialog } from './ProjectsDialog';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
+import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { useLayoutStore } from './layoutStore';
 import { ModuleFrame } from './ModuleFrame';
@@ -24,6 +25,8 @@ function ViewportModule() {
   });
   const doorSwings = useUiStore((s) => s.doorSwings);
   const setDoorSwings = useUiStore((s) => s.setDoorSwings);
+  const armedId = useUiStore((s) => s.armedObject);
+  const armed = useProjectStore((s) => armedId !== null && !!s.project.objects[armedId]);
   return (
     <>
       <Suspense fallback={<p className="hint">Loading 3D view…</p>}>
@@ -39,6 +42,11 @@ function ViewportModule() {
       >
         Door swings
       </button>
+      {armed && (
+        <p className="viewport-hint" role="status" data-testid="move3d-hint">
+          Drag to move, Shift-drag for height, Esc to stop
+        </p>
+      )}
     </>
   );
 }

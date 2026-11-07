@@ -1,6 +1,7 @@
 import { Box3 } from 'three';
 import { flushSave, isBootstrapDone } from './bootstrap';
 import { shortcutsInstalled } from './shortcuts';
+import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
@@ -53,6 +54,8 @@ export function installTestHooks(): void {
         max: { x: b.max.x * 1000, y: b.max.y * 1000, z: b.max.z * 1000 },
       };
     },
+    /** Client coordinates of the centre of a rendered object in the 3D pane. */
+    objectClientPoint,
     /** Client coordinates -> plan mm. */
     toMm: (clientX: number, clientY: number) => {
       const r = planRect();

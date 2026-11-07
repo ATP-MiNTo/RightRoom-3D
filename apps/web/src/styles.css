@@ -228,6 +228,19 @@ main[data-layout-mode='split'] {
   font-size: 12px;
   padding: 2px 8px;
 }
+.viewport-hint {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  pointer-events: none;
+}
 .module-header {
   display: flex;
   align-items: center;

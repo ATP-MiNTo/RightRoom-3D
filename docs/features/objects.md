@@ -45,6 +45,7 @@ Web objects:
 Web UI:
 
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `ObjectRect` (one footprint shape per part), `GroupOutline`. [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - part drill-in. [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - double-click.
+- [MoveObject3d.tsx](../../apps/web/src/viewport3d/MoveObject3d.tsx), [moveMath.ts](../../apps/web/src/viewport3d/moveMath.ts) - moving an armed object in the 3D view (see [viewport-3d.md](viewport-3d.md)).
 - [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx), [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts), [objectTransform.ts](../../apps/web/src/viewport3d/objectTransform.ts) - 3D parts and mirror.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx), [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx), [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - routing, add-preset buttons, keys (Delete, Ctrl+G, Ctrl+D, R, arrow nudge 10 mm / Shift 100 mm).
 
@@ -60,7 +61,8 @@ Web UI:
 8. Lock: `updateObject` refuses position and rotation changes on locked objects; moves, rotates, resizes, part edits and deletes skip or refuse locked objects.
 9. Hide: hidden objects are not drawn in 2D or 3D, and not indexed for snapping.
 10. Delete: `deleteObjects` expands a group to its members and deletes only the unlocked ones; the group object itself is never deleted directly. Groups left with fewer than 2 members dissolve and the survivor loses its `groupId`. If nothing unlocked is left (including a group whose members are all locked) it returns false with the locked message and changes nothing.
-11. Lean and elevation: the inspector's Swivel, Tilt, Pivot and Elevation fields. `setLean(id, 'x'|'z', deg)` refuses a value outside [-90, 90] with a message; `setElevation(id, mm)` needs a whole number of mm, at most 10000 mm, and at least 0 unless the object leans (a group moves its members by the same amount and refuses to put one below the floor). "Rest on floor" (`restOnFloor`) sets the elevation so the lowest rotated point is at 0, in one commit. The inspector shows "Part of this object is below the floor" while `lowestPoint` is under -0.5 mm.
+11. Move in 3D: double-click an object in the 3D view to arm it, then drag it (see [viewport-3d.md](viewport-3d.md)); the plan drag controller does the work, so snapping, collisions and the single commit are the same as a drag on the plan.
+12. Lean and elevation: the inspector's Swivel, Tilt, Pivot and Elevation fields. `setLean(id, 'x'|'z', deg)` refuses a value outside [-90, 90] with a message; `setElevation(id, mm)` needs a whole number of mm, at most 10000 mm, and at least 0 unless the object leans (a group moves its members by the same amount and refuses to put one below the floor). "Rest on floor" (`restOnFloor`) sets the elevation so the lowest rotated point is at 0, in one commit. The inspector shows "Part of this object is below the floor" while `lowestPoint` is under -0.5 mm.
 
 ## Rules and invariants
 

@@ -10,6 +10,7 @@ import {
 import { deleteWalls, deleteOpening, previewDeleteWalls } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore, type Tool } from '../store/uiStore';
+import { escapeMove3d } from '../store/move3d';
 import { cancelActiveDrag } from './drag';
 import { useLayoutStore } from './layoutStore';
 
@@ -53,11 +54,13 @@ function stepBack(): boolean {
 }
 
 /**
- * What Escape does, in order: abandon a drag in progress, cancel the tool, step the selection back,
+ * What Escape does, in order: abandon a drag in progress, abandon a 3D move drag or else disarm the
+ * object armed for moving in 3D, cancel the tool, step the selection back,
  * and only when none of those had anything to do leave Full screen.
  */
 export function escapeKey(): void {
   if (cancelActiveDrag()) return;
+  if (escapeMove3d()) return;
   const scoped = useUiStore.getState().ceilingScope !== null;
   if (scoped) useUiStore.getState().setCeilingScope(null);
   const cancelled = cancelAllTools() || scoped;

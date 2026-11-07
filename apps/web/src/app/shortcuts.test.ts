@@ -3,7 +3,7 @@ import { createEmptyProject } from '@rp/schema';
 import { drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { installShortcuts, shortcutsInstalled } from './shortcuts';
+import { escapeKey, installShortcuts, shortcutsInstalled } from './shortcuts';
 
 const pressW = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
 
@@ -80,5 +80,17 @@ describe('a selected room', () => {
     press('Escape');
     expect(useUiStore.getState().ceilingScope).toBeNull();
     release();
+  });
+});
+
+describe('escapeKey and the object armed for moving in 3D', () => {
+  it('disarms the object first and keeps the selection, then steps the selection back', () => {
+    useProjectStore.getState().loadProject(createEmptyProject('Test'));
+    useUiStore.getState().armObject('o1');
+    escapeKey();
+    expect(useUiStore.getState().armedObject).toBeNull();
+    expect(useUiStore.getState().selection.ids).toEqual(['o1']);
+    escapeKey();
+    expect(useUiStore.getState().selection.ids).toEqual([]);
   });
 });

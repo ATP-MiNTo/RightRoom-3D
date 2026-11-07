@@ -34,7 +34,7 @@ Geometry:
 
 Web UI:
 
-- [objectDrag.ts](../../apps/web/src/plan2d/objectDrag.ts) - `beginDrag`, `DragController`, `wallFaceLines`, `swingZones`.
+- [objectDrag.ts](../../apps/web/src/plan2d/objectDrag.ts) - `beginDrag`, `DragController` (`move(mm, alt, elevation?)`), `wallFaceLines`, `swingZones`.
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - drag threshold, move and up wiring, guides overlay.
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `ObjectRect` clearance and collision styling.
 - [clearance.ts](../../apps/web/src/objects/clearance.ts) - `planClearance`.
@@ -47,7 +47,8 @@ Web UI:
 1. Drag start: `selectTool.down` -> after a 4 px move -> `beginDrag`: `expandToLeaves`, skip locked, index every other top-level object (oriented box and height range) and the wall footprints in `AabbGridIndex`, build wall face lines and swing zones.
 2. Each move: `want = start + delta`; query the index for neighbours inflated by 100 mm; `snapPosition` per axis (edge or surface target, then guide, then grid); then vertical snapping (stack on a neighbour top within 20 mm, else floor within 20 mm); flags from `collisionFlags` for each moving leaf when collision or clearance is on; `dragStore.setObjects(positions, guides, flags)`.
 3. Release: `controller.end()` -> `dragStore.clear` -> `placeObjects(latest)`: one commit, false if nothing moved. Escape or a tool switch calls `cancel()`.
-4. Alt held: `snapPosition` returns the rounded position and no guides, but flags are still computed.
+4. 3D drags use the same controller (see [viewport-3d.md](viewport-3d.md)): the pointer ray is mapped to the plan point on the horizontal plane at the object's elevation. A Shift-drag passes an elevation to `move(mm, alt, elevation)`: the dragged object's origin is raised to it (never below 0 for an upright one, and never lower than the lowest member of a selection allows), `snapPosition`'s floor and stacking snap apply to its lowest point, and the other members of a multi-object drag rise or fall by the same amount. Plan drags leave the other members' heights alone.
+5. Alt held: `snapPosition` returns the rounded position and no guides, but flags are still computed.
 
 ## Rules and invariants
 
@@ -61,7 +62,7 @@ Web UI:
 ## Tests
 
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - "AabbGridIndex", "collision", "snapPosition".
-- [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts) - clearance of a mirrored object.
+- [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts) - clearance of a mirrored object; the box of a leaning object; dragging for height (floor, stacking, groups).
 - [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - toolbar placement helpers.
 - [helpers-off.spec.ts](../../e2e/helpers-off.spec.ts) - free move with helpers off; grid landing and Alt for one drag; toggles persist per device.
 

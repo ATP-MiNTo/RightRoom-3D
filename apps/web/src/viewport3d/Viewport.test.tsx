@@ -16,6 +16,7 @@ vi.mock('@react-three/drei', () => ({ OrbitControls: () => null }));
 vi.mock('./LevelGeometry', () => ({ LevelGeometry: () => null }));
 vi.mock('./Lights', () => ({ Lights: () => null }));
 vi.mock('./ObjectMesh', () => ({ ObjectMesh: () => null }));
+vi.mock('./MoveObject3d', () => ({ MoveObject3d: () => null }));
 vi.mock('./geometryClient', () => ({ startGeometry: () => () => undefined }));
 vi.mock('./cameraRig', () => ({ frameCamera: vi.fn() }));
 vi.mock('../store/selectors', () => ({ useObjectIds: () => [] }));

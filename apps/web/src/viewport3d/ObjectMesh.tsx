@@ -1,18 +1,22 @@
 import { useThree } from '@react-three/fiber';
 import { memo, useEffect, useMemo } from 'react';
-import { MathUtils, type Object3D } from 'three';
+import { BoxGeometry, EdgesGeometry, MathUtils, type Object3D } from 'three';
 import type { Id } from '@rp/schema';
 import { toMetres } from '@rp/units';
+import { unionBox } from '../objects/partBox';
 import { useDragStore } from '../store/dragStore';
+import { useProjectStore } from '../store/projectStore';
 import { useObject, usePart } from '../store/selectors';
+import { useUiStore } from '../store/uiStore';
 import { GlbPart } from './GlbPart';
+import { HIGHLIGHT_COLOURS, HIGHLIGHT_EMISSIVE, highlightOf, type Highlight } from './highlight';
 import { mirrorScale, objectEuler } from './objectTransform';
 import { partGeometry } from './partGeometry';
 
 /** Live three.js groups by object id, so tests and tools can measure rendered bounds. */
 export const objectGroups = new Map<Id, Object3D>();
 
-const PartMesh = memo(function PartMesh({ id }: { id: Id }) {
+const PartMesh = memo(function PartMesh({ id, highlight }: { id: Id; highlight: Highlight }) {
   const part = usePart(id);
   const shapeKey = part ? JSON.stringify(part.shape) : '';
   const geometry = useMemo(
@@ -34,7 +38,12 @@ const PartMesh = memo(function PartMesh({ id }: { id: Id }) {
       ) : (
         geometry && (
           <mesh geometry={geometry}>
-            <meshStandardMaterial color={part.materialId ? '#c0a080' : '#b9a58a'} roughness={0.7} />
+            <meshStandardMaterial
+              color={part.materialId ? '#c0a080' : '#b9a58a'}
+              roughness={0.7}
+              emissive={highlight ? HIGHLIGHT_COLOURS[highlight] : '#000000'}
+              emissiveIntensity={HIGHLIGHT_EMISSIVE[highlight]}
+            />
           </mesh>
         )
       )}
@@ -42,11 +51,50 @@ const PartMesh = memo(function PartMesh({ id }: { id: Id }) {
   );
 });
 
+/** Outline of an object's box in its own space, drawn for selected and armed objects. */
+function Outline({ id, highlight }: { id: Id; highlight: 1 | 2 }) {
+  // a string, so a change to anything but the box does not re-render
+  const key = useProjectStore((s) => {
+    const o = s.project.objects[id];
+    const u = o
+      ? unionBox(o.partIds.flatMap((p) => (s.project.parts[p] ? [s.project.parts[p]] : [])))
+      : null;
+    return u
+      ? [
+          (u.x.min + u.x.max) / 2,
+          (u.y.min + u.y.max) / 2,
+          (u.z.min + u.z.max) / 2,
+          u.x.max - u.x.min,
+          u.y.max - u.y.min,
+          u.z.max - u.z.min,
+        ].join(',')
+      : '';
+  });
+  const geometry = useMemo(() => {
+    if (!key) return null;
+    const [, , , w, h, d] = key.split(',').map((n) => toMetres(Number(n)));
+    const box = new BoxGeometry(w, h, d);
+    const edges = new EdgesGeometry(box);
+    box.dispose();
+    return edges;
+  }, [key]);
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+  if (!geometry) return null;
+  const [cx, cy, cz] = key.split(',').map((n) => toMetres(Number(n)));
+  return (
+    <lineSegments geometry={geometry} position={[cx!, cy!, cz!]} raycast={() => undefined}>
+      <lineBasicMaterial color={HIGHLIGHT_COLOURS[highlight]} />
+    </lineSegments>
+  );
+}
+
 /** Subscribes to one object by id; dragging reads the transient preview position instead. */
 export const ObjectMesh = memo(function ObjectMesh({ id }: { id: Id }) {
   const obj = useObject(id);
   const preview = useDragStore((s) => s.objectPositions[id]);
   const invalidate = useThree((s) => s.invalidate);
+  const groupId = obj?.groupId;
+  const highlight = useUiStore((s) => highlightOf(s, id, groupId));
   useEffect(() => () => void objectGroups.delete(id), [id]);
   useEffect(() => invalidate());
   if (!obj || obj.hidden) return null;
@@ -61,8 +109,9 @@ export const ObjectMesh = memo(function ObjectMesh({ id }: { id: Id }) {
     >
       <group scale={mirrorScale(obj.mirrorX === true)}>
         {obj.partIds.map((pid) => (
-          <PartMesh key={pid} id={pid} />
+          <PartMesh key={pid} id={pid} highlight={highlight} />
         ))}
+        {highlight !== 0 && <Outline id={id} highlight={highlight} />}
       </group>
     </group>
   );

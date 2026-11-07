@@ -18,7 +18,7 @@ import { hasLeaves, hasSwing, openingSwing, type Id, type Project, type Vec3 } f
 import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
 import { expandToLeaves } from '../objects/selection';
-import { extentOf } from '../objects/transform';
+import { extentOf, isLeaning } from '../objects/transform';
 import { placeObjects } from '../objects/actions';
 import { useDragStore } from '../store/dragStore';
 import type { Derived } from '../store/derived';
@@ -32,6 +32,8 @@ interface Info {
   /** Lowest and highest point above the origin (0 and the height when upright). */
   lo: number;
   hi: number;
+  /** True when tilt or pivot is set, so the origin is not its lowest point. */
+  leaning: boolean;
   yaw: number;
   clearance?: { front: number; back: number; left: number; right: number };
 }
@@ -50,6 +52,7 @@ export const infoOf = (p: Project, id: Id): Info | null => {
     d: ext.d,
     lo: ext.lo,
     hi: ext.hi,
+    leaning: isLeaning(o.rotation),
     yaw: o.rotation.y,
     ...(o.clearance ? { clearance: planClearance(o.clearance, o.mirrorX) } : {}),
   };
@@ -128,7 +131,12 @@ const inflate = (b: Aabb, by: number): Aabb => ({
 });
 
 export interface DragController {
-  move: (mm: { x: number; y: number }, alt: boolean) => void;
+  /**
+   * Moves the dragged object to the plan point `mm` (the pointer, in mm). With `elevation`, the
+   * dragged object's origin is raised to that height instead of being held at its start height,
+   * and the other members of a multi-object drag rise or fall by the same amount.
+   */
+  move: (mm: { x: number; y: number }, alt: boolean, elevation?: number) => void;
   /** Commits the final positions as one history entry. Returns false if nothing moved. */
   end: () => boolean;
   cancel: () => void;
@@ -191,15 +199,28 @@ export function beginDrag(
   };
   const h = half(grabbed);
 
+  // an upright object cannot be lowered through the floor: the lowest of them limits the drop
+  const minDy = -Math.min(
+    Infinity,
+    ...[...infos.values()].filter((i) => !i.leaning).map((i) => i.start.y),
+  );
+
   let latest: Record<Id, Vec3> = {};
   let didMove = false;
 
   return {
     moved: () => didMove,
-    move: (mm, alt) => {
+    move: (mm, alt, elevation) => {
       const dx = mm.x - startMm.x;
       const dz = mm.y - startMm.y;
-      const want = { x: grabbed.start.x + dx, z: grabbed.start.z + dz, y: grabbed.start.y };
+      const lifting = elevation !== undefined;
+      const want = {
+        x: grabbed.start.x + dx,
+        z: grabbed.start.z + dz,
+        y: lifting
+          ? grabbed.start.y + Math.max(elevation - grabbed.start.y, minDy)
+          : grabbed.start.y,
+      };
       const box: Aabb = {
         minX: want.x - h.x,
         maxX: want.x + h.x,
@@ -221,13 +242,15 @@ export function beginDrag(
       );
       const sx = snapped.position.x - grabbed.start.x;
       const sz = snapped.position.z - grabbed.start.z;
-      const sy = snapped.position.y - grabbed.lo - grabbed.start.y;
+      const sy = lifting
+        ? Math.max(snapped.position.y - grabbed.lo - grabbed.start.y, minDy)
+        : snapped.position.y - grabbed.lo - grabbed.start.y;
       const positions: Record<Id, Vec3> = {};
       for (const [id, info] of infos) {
         positions[id] =
           id === grabbedId
             ? { x: snapped.position.x, y: grabbed.start.y + sy, z: snapped.position.z }
-            : { x: info.start.x + sx, y: info.start.y, z: info.start.z + sz };
+            : { x: info.start.x + sx, y: info.start.y + (lifting ? sy : 0), z: info.start.z + sz };
       }
       const flags: Record<Id, { collides: boolean; clearance: boolean }> = {};
       if (helpers.collision || helpers.clearance) {

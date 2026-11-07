@@ -39,6 +39,11 @@ function loadDoorSwings(): boolean {
 export interface UiState {
   tool: Tool;
   selection: Selection;
+  /**
+   * The object (or group) armed for moving in the 3D view by a double-click. UI only, never
+   * saved. Any other selection, or a different tool, disarms it.
+   */
+  armedObject: Id | null;
   helpers: HelperSettings;
   /** Show the translucent door swing areas on the 3D floor (per device). */
   doorSwings: boolean;
@@ -60,6 +65,9 @@ export interface UiState {
   select: (kind: Selection['kind'], ids: Id[], partId?: Id | null) => void;
   toggleSelect: (kind: Selection['kind'], id: Id) => void;
   clearSelection: () => void;
+  /** Selects the object and arms it for moving in 3D. */
+  armObject: (id: Id) => void;
+  disarmObject: () => void;
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
   setDoorSwings: (on: boolean) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
@@ -75,9 +83,19 @@ export interface UiState {
 
 const none: Selection = { kind: 'none', ids: [], partId: null };
 
+/** The armed object stays armed only while it is the one selected object. */
+const armedAfter = (armed: Id | null, selection: Selection): Id | null =>
+  armed !== null &&
+  selection.kind === 'object' &&
+  selection.ids.length === 1 &&
+  selection.ids[0] === armed
+    ? armed
+    : null;
+
 export const useUiStore = create<UiState>()((set, get) => ({
   tool: 'select',
   selection: none,
+  armedObject: null,
   helpers: loadHelpers(),
   doorSwings: loadDoorSwings(),
   planGrid: 10,
@@ -90,16 +108,25 @@ export const useUiStore = create<UiState>()((set, get) => ({
   message: '',
   themePref: loadThemePref(),
   systemDark: systemPrefersDark(),
-  setTool: (tool) => set({ tool, ceilingScope: null }),
-  select: (kind, ids, partId = null) =>
-    set({ selection: ids.length ? { kind, ids, partId } : none }),
+  setTool: (tool) => set({ tool, ceilingScope: null, armedObject: null }),
+  select: (kind, ids, partId = null) => {
+    const selection = ids.length ? { kind, ids, partId } : none;
+    set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+  },
   toggleSelect: (kind, id) => {
     const cur = get().selection;
-    if (cur.kind !== kind) return set({ selection: { kind, ids: [id], partId: null } });
+    if (cur.kind !== kind) {
+      const selection: Selection = { kind, ids: [id], partId: null };
+      return set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+    }
     const ids = cur.ids.includes(id) ? cur.ids.filter((x) => x !== id) : [...cur.ids, id];
-    set({ selection: ids.length ? { kind, ids, partId: null } : none });
+    const selection = ids.length ? { kind, ids, partId: null } : none;
+    set({ selection, armedObject: armedAfter(get().armedObject, selection) });
   },
-  clearSelection: () => set({ selection: none }),
+  clearSelection: () => set({ selection: none, armedObject: null }),
+  armObject: (id) =>
+    set({ selection: { kind: 'object', ids: [id], partId: null }, armedObject: id }),
+  disarmObject: () => set({ armedObject: null }),
   setHelper: (key, value) => {
     const helpers = { ...get().helpers, [key]: value };
     saveHelpers(helpers);
