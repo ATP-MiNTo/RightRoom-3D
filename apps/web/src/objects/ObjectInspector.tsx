@@ -1,6 +1,8 @@
 import { memo } from 'react';
 import type { AxisRule, Id, Part } from '@rp/schema';
 import { LengthField, NumberField, TextField } from '../app/fields';
+import type { HintKey } from '../app/hints';
+import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from '../app/InfoHint';
 import { useProjectStore } from '../store/projectStore';
 import { useObject, usePart } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
@@ -20,17 +22,34 @@ import { LibraryActions } from './library/LibraryPanel';
 
 const AXES = ['x', 'y', 'z'] as const;
 
+const POSITION_HINTS: Record<(typeof AXES)[number], HintKey> = {
+  x: 'part-position-x',
+  y: 'part-position-y',
+  z: 'part-position-z',
+};
+
+const RESIZE_HINTS: Record<(typeof AXES)[number], HintKey> = {
+  x: 'resize-x',
+  y: 'resize-y',
+  z: 'resize-z',
+};
+
 function RuleEditor({ part }: { part: Part }) {
   const set = (axis: (typeof AXES)[number], rule: AxisRule) =>
     updatePart(part.id, { resize: { ...part.resize, [axis]: rule } });
   return (
     <fieldset>
-      <legend>Resize rules</legend>
+      <legend>
+        Resize rules <InfoHint hint="resize-rules" label="resize rules" />
+      </legend>
       {AXES.map((axis) => (
         <div className="field" key={axis}>
-          <label htmlFor={`rule-${axis}`}>{axis.toUpperCase()}</label>
+          <FieldLabel htmlFor={`rule-${axis}`} hint={RESIZE_HINTS[axis]}>
+            {axis.toUpperCase()}
+          </FieldLabel>
           <select
             id={`rule-${axis}`}
+            aria-describedby={hintIdFor(`rule-${axis}`)}
             data-testid={`rule-mode-${axis}`}
             value={part.resize[axis].mode}
             onChange={(e) =>
@@ -70,18 +89,21 @@ const PartInspector = memo(function PartInspector({ id }: { id: Id }) {
       <TextField label="Name" value={part.name} onCommit={(name) => updatePart(id, { name })} />
       <LengthField
         label="Width (x)"
+        hint="part-width"
         value={e.x}
         testId="part-w"
         onCommit={(mm) => resizePart('x', mm)}
       />
       <LengthField
         label="Depth (z)"
+        hint="part-depth"
         value={e.z}
         testId="part-d"
         onCommit={(mm) => resizePart('z', mm)}
       />
       <LengthField
         label="Height (y)"
+        hint="part-height"
         value={e.y}
         testId="part-h"
         onCommit={(mm) => resizePart('y', mm)}
@@ -90,6 +112,7 @@ const PartInspector = memo(function PartInspector({ id }: { id: Id }) {
         <LengthField
           key={axis}
           label={`Position ${axis}`}
+          hint={POSITION_HINTS[axis]}
           value={part.position[axis]}
           onCommit={(mm) => updatePart(id, { position: { ...part.position, [axis]: mm } })}
         />
@@ -123,6 +146,7 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
         <>
           <LengthField
             label="Width (W)"
+            hint="object-width"
             value={w}
             testId="object-w"
             disabled={obj.locked}
@@ -130,6 +154,7 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
           />
           <LengthField
             label="Depth (D)"
+            hint="object-depth"
             value={d}
             testId="object-d"
             disabled={obj.locked}
@@ -137,6 +162,7 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
           />
           <LengthField
             label="Height (H)"
+            hint="object-height"
             value={h}
             testId="object-h"
             disabled={obj.locked}
@@ -146,18 +172,21 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
       )}
       <LengthField
         label="Position x"
+        hint="object-x"
         value={obj.position.x}
         testId="object-x"
         onCommit={(mm) => updateObject(id, { position: { ...obj.position, x: mm } }, 'Move object')}
       />
       <LengthField
         label="Position z"
+        hint="object-z"
         value={obj.position.z}
         testId="object-z"
         onCommit={(mm) => updateObject(id, { position: { ...obj.position, z: mm } }, 'Move object')}
       />
       <NumberField
         label="Rotation"
+        hint="object-rotation"
         suffix="°"
         value={obj.rotation.y}
         testId="object-rotation"
@@ -175,6 +204,7 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
       {!isGroup && (
         <LengthField
           label="Clearance in front"
+          hint="object-clearance"
           value={obj.clearance?.front ?? 0}
           testId="object-clearance"
           onCommit={(mm) =>
@@ -188,47 +218,53 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
           }
         />
       )}
-      <label className="check">
-        <input
-          type="checkbox"
-          data-testid="object-locked"
-          checked={obj.locked}
-          onChange={(e) =>
-            updateObject(
-              id,
-              { locked: e.target.checked },
-              e.target.checked ? 'Lock object' : 'Unlock object',
-            )
-          }
-        />
-        Locked
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          data-testid="object-hidden"
-          checked={obj.hidden}
-          onChange={(e) =>
-            updateObject(
-              id,
-              { hidden: e.target.checked },
-              e.target.checked ? 'Hide object' : 'Show object',
-            )
-          }
-        />
-        Hidden
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          data-testid="object-plan-export"
-          checked={obj.includeInPlanExport}
-          onChange={(e) =>
-            updateObject(id, { includeInPlanExport: e.target.checked }, 'Plan export')
-          }
-        />
-        Include in plan export
-      </label>
+      <CheckWithHint hint="object-locked" label="locked">
+        <label className="check">
+          <input
+            type="checkbox"
+            data-testid="object-locked"
+            checked={obj.locked}
+            onChange={(e) =>
+              updateObject(
+                id,
+                { locked: e.target.checked },
+                e.target.checked ? 'Lock object' : 'Unlock object',
+              )
+            }
+          />
+          Locked
+        </label>
+      </CheckWithHint>
+      <CheckWithHint hint="object-hidden" label="hidden">
+        <label className="check">
+          <input
+            type="checkbox"
+            data-testid="object-hidden"
+            checked={obj.hidden}
+            onChange={(e) =>
+              updateObject(
+                id,
+                { hidden: e.target.checked },
+                e.target.checked ? 'Hide object' : 'Show object',
+              )
+            }
+          />
+          Hidden
+        </label>
+      </CheckWithHint>
+      <CheckWithHint hint="object-plan-export" label="plan export">
+        <label className="check">
+          <input
+            type="checkbox"
+            data-testid="object-plan-export"
+            checked={obj.includeInPlanExport}
+            onChange={(e) =>
+              updateObject(id, { includeInPlanExport: e.target.checked }, 'Plan export')
+            }
+          />
+          Include in plan export
+        </label>
+      </CheckWithHint>
       <div className="row">
         <button
           type="button"

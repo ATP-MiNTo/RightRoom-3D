@@ -1,4 +1,5 @@
 import type { Id } from '@rp/schema';
+import { InfoHint } from '../app/InfoHint';
 import { useUiStore } from '../store/uiStore';
 import {
   alignObjects,
@@ -46,7 +47,9 @@ export function MultiSelectPanel({ ids }: { ids: readonly Id[] }) {
         </button>
       </div>
       <fieldset>
-        <legend>Align</legend>
+        <legend>
+          Align <InfoHint hint="multi-align" label="align" />
+        </legend>
         {(['x', 'z'] as const).map((axis) => (
           <div className="row" key={axis}>
             {(['min', 'center', 'max'] as const).map((mode) => (

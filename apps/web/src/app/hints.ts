@@ -1,0 +1,107 @@
+/** Plain-language explanations shown by the info icons next to property labels. */
+export const HINTS = {
+  'wall-length':
+    "How long the wall is along its room-side face, like measuring with a tape; changing it moves the wall's far end.",
+  'wall-thickness':
+    'How thick the wall is; it grows or shrinks equally on both sides of the drawn line, so the room-side face moves too.',
+  'wall-offset':
+    'Slides the whole wall sideways by this distance (right or down on the plan if positive) and resizes the rooms on either side.',
+  'wall-face-left':
+    'The side on your left as you walk along the wall from its start point to its end point.',
+  'wall-face-right':
+    'The side on your right as you walk along the wall from its start point to its end point.',
+  'wall-skirting':
+    'Adds a baseboard strip along the floor on this side, shown only where a room is on that side; the number is its height.',
+  'wall-crown':
+    'Adds trim where this side of the wall meets the ceiling, shown only where a room is on that side; the number is its height.',
+
+  'opening-type': 'Whether this is a door or a window, and how it opens or slides.',
+  'opening-width': 'How wide the opening is along the wall; it has to fit inside the wall.',
+  'opening-height': 'How tall the opening is, from its bottom edge to its top edge.',
+  'opening-sill':
+    'How far the bottom edge of the opening is above the floor, which is 0 for most doors.',
+  'opening-offset':
+    "How far along the wall, measured from the wall's start point, the opening's nearest edge sits.",
+  'opening-frame-width': 'How wide the visible frame is around the opening.',
+  'opening-frame-depth':
+    'How far the frame reaches through the wall, which can never be more than the wall is thick.',
+  'opening-opens':
+    'Which side of the wall a swing or double door opens towards; sliding doors ignore this.',
+  'opening-hinge':
+    "Whether the hinge is on the end of the door nearer the wall's start (Left) or its end (Right); sliding doors ignore this.",
+
+  'ceiling-height': 'How high this ceiling section is above the floor, from 150 to 600 cm.',
+  'ceiling-new-height':
+    'The height given to each new ceiling section you draw, from 150 to 600 cm.',
+
+  'object-width':
+    'The overall left-to-right size of the object; its parts follow their resize rules.',
+  'object-depth':
+    'The overall front-to-back size of the object; its parts follow their resize rules.',
+  'object-height':
+    'The overall bottom-to-top size of the object; its parts follow their resize rules.',
+  'object-x':
+    "Where the centre of the object's footprint sits across the plan, from left to right.",
+  'object-z':
+    "Where the centre of the object's footprint sits on the plan from top to bottom, with larger numbers further down.",
+  'object-rotation': 'Turns the object around its vertical axis, in degrees.',
+  'object-clearance':
+    'Space to keep empty in front of the object, flagged on the plan when something enters it and Clearance zones is on.',
+  'object-locked': 'Stops the object from being moved, resized, rotated, mirrored or deleted.',
+  'object-hidden':
+    'Hides the object in the plan and the 3D view, and it no longer counts for collision warnings.',
+  'object-plan-export':
+    'Marks the object for the plan export, which is not available yet, so this has no effect for now.',
+
+  'part-width': "The part's left-to-right size.",
+  'part-depth': "The part's front-to-back size.",
+  'part-height': "The part's bottom-to-top size.",
+  'part-position-x':
+    "How far the part's centre is to the right (or left if negative) of the object's centre.",
+  'part-position-y': "How high the part's centre is above the bottom of the object.",
+  'part-position-z':
+    "How far the part's centre is towards the front (or back if negative) of the object's centre.",
+  'resize-rules':
+    'Decides whether this part stretches or keeps its own size when the object is resized.',
+  'resize-x':
+    "Left to right: a part set to Keep size stays as wide as it is and holds to the object's left side, centre or right side.",
+  'resize-y':
+    "Bottom to top: a part set to Keep size stays as tall as it is and holds to the object's bottom, centre or top.",
+  'resize-z':
+    "Back to front: a part set to Keep size stays as deep as it is and holds to the object's back, centre or front.",
+
+  'glb-width': 'The real left-to-right size of the model, which it is scaled to.',
+  'glb-depth': 'The real front-to-back size of the model, which it is scaled to.',
+  'glb-height': 'The real bottom-to-top size of the model, which it is scaled to.',
+  'glb-keep-ratio':
+    'When on, changing one size changes the other two so the model keeps its shape.',
+
+  'library-name':
+    "The name the library item is saved under; leave it blank to use the object's name.",
+  'library-category': 'The group the library item is filed under, such as furniture.',
+  'library-linked':
+    'When on, this object follows changes made to its library item; turn it off to keep it as an independent copy.',
+
+  'multi-align':
+    'Lines the selected objects up by their left, middle or right edges (X) or their top, middle or bottom edges on the plan (Z).',
+
+  grid: 'The spacing that points snap to when you draw or measure on the plan; Off lets you place them freely.',
+  'opening-tool-type': 'The kind of door or window you will place next.',
+  'rotate-by':
+    'How many degrees the rotate buttons and the R key turn the selected objects each time.',
+  'helper-surface-snap':
+    'While dragging an object, its sides snap flush against nearby walls (key 1).',
+  'helper-edge-snap':
+    'While dragging an object, its sides snap to the sides of nearby objects (key 2).',
+  'helper-align-guides':
+    "While dragging an object, shows guide lines and snaps when its edges or centre line up with another object's (key 3).",
+  'helper-grid-snap':
+    'While dragging an object, rounds its position to the grid snap step when nothing else is snapping it (key 4).',
+  'helper-clearance':
+    "Shows each object's clearance zone on the plan and flags it when another object overlaps it (key 5).",
+  'helper-collision':
+    "Warns on the plan when a dragged object would overlap another object, a wall or a door's swing area (key 6).",
+  'helper-grid-step': 'The spacing that Grid snap rounds object positions to.',
+} as const;
+
+export type HintKey = keyof typeof HINTS;

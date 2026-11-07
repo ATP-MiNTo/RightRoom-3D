@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Id } from '@rp/schema';
+import { CheckWithHint, FieldLabel, hintIdFor } from '../../app/InfoHint';
 import { getDb } from '../../persistence/db';
 import { putLibraryItem } from '../../persistence/library';
 import { guarded } from '../../persistence/storage';
@@ -28,9 +29,12 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
     <fieldset aria-label="Library">
       <legend>Library</legend>
       <div className="field">
-        <label htmlFor="item-name">Item name</label>
+        <FieldLabel htmlFor="item-name" hint="library-name">
+          Item name
+        </FieldLabel>
         <input
           id="item-name"
+          aria-describedby={hintIdFor('item-name')}
           data-testid="library-name"
           value={name}
           placeholder={obj.name}
@@ -38,8 +42,15 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
         />
       </div>
       <div className="field">
-        <label htmlFor="item-category">Category</label>
-        <input id="item-category" value={category} onChange={(e) => setCategory(e.target.value)} />
+        <FieldLabel htmlFor="item-category" hint="library-category">
+          Category
+        </FieldLabel>
+        <input
+          id="item-category"
+          aria-describedby={hintIdFor('item-category')}
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+        />
       </div>
       <button
         type="button"
@@ -83,21 +94,23 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
         </button>
       )}
       {obj.libraryItemId && (
-        <label className="check">
-          <input
-            type="checkbox"
-            data-testid="library-linked"
-            checked={obj.linkMode === 'linked'}
-            onChange={(e) =>
-              useProjectStore
-                .getState()
-                .commit(e.target.checked ? 'Link to library' : 'Detach from library', (d) => {
-                  d.objects[objectId]!.linkMode = e.target.checked ? 'linked' : 'detached';
-                })
-            }
-          />
-          Linked to library item
-        </label>
+        <CheckWithHint hint="library-linked" label="linked to library item">
+          <label className="check">
+            <input
+              type="checkbox"
+              data-testid="library-linked"
+              checked={obj.linkMode === 'linked'}
+              onChange={(e) =>
+                useProjectStore
+                  .getState()
+                  .commit(e.target.checked ? 'Link to library' : 'Detach from library', (d) => {
+                    d.objects[objectId]!.linkMode = e.target.checked ? 'linked' : 'detached';
+                  })
+              }
+            />
+            Linked to library item
+          </label>
+        </CheckWithHint>
       )}
     </fieldset>
   );
