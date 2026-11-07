@@ -17,7 +17,8 @@ Not built: a settings UI (site, north, storage, converter), export and import, a
 
 ## Data model
 
->>>>>>> feat/room-shell-and-objects
+- `UiState {tool, selection, helpers, planGrid, rotationStep, openingKind, ceilingHeight, wallThickness, message}` and its actions in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Only `helpers` is persisted (to `localStorage`, per device, through [localPrefs.ts](../../apps/web/src/persistence/localPrefs.ts) `readLocal` and `writeLocal`). The rest resets on reload. Pane sizes live in a separate store described in [layout.md](layout.md).
+- `saveStatus` and `saveMessage` in [projectStore.ts](../../apps/web/src/store/projectStore.ts).
 - Local component state: the Projects and Library booleans in `Shell`, the name field in `ProjectsDialog`, the measured pane sizes in `PaneGrid`.
 
 ## Code map
