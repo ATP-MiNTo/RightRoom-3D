@@ -11,6 +11,7 @@ import {
   setWallTrim,
   previewDeleteWalls,
   roomsOfWall,
+  setCeilingHeight,
   setWallInnerLength,
 } from './actions';
 import { mergeJournal } from './journal';
@@ -379,6 +380,34 @@ describe('ceiling sections', () => {
 
   it('refuses tiny sections', () => {
     expect(addCeilingRect({ x: 0, y: 0 }, { x: 10, y: 10 }, 2400)).toBe(false);
+  });
+
+  it('rejects a ceiling height outside 150 to 600 cm with the same message', () => {
+    drawRect(4100, 3600);
+    const id = Object.keys(store().project.ceilings)[0]!;
+    const message = 'Ceiling height must be between 150 cm and 600 cm';
+    expect(setCeilingHeight(id, 1000)).toBe(false);
+    expect(useUiStore.getState().message).toBe(message);
+    useUiStore.getState().setMessage('');
+    expect(setCeilingHeight(id, 6500)).toBe(false);
+    expect(useUiStore.getState().message).toBe(message);
+    expect(setCeilingHeight(id, 1500)).toBe(true);
+    expect(setCeilingHeight(id, 6000)).toBe(true);
+  });
+
+  it('keeps the new-section height when a value outside the range is rejected', () => {
+    useUiStore.getState().setCeilingHeight(3000);
+    expect(useUiStore.getState().ceilingHeight).toBe(3000);
+    useUiStore.getState().setMessage('');
+    useUiStore.getState().setCeilingHeight(1000);
+    expect(useUiStore.getState().ceilingHeight).toBe(3000);
+    expect(useUiStore.getState().message).toBe('Ceiling height must be between 150 cm and 600 cm');
+    useUiStore.getState().setMessage('');
+    useUiStore.getState().setCeilingHeight(7000);
+    expect(useUiStore.getState().ceilingHeight).toBe(3000);
+    useUiStore.getState().setCeilingHeight(1500);
+    expect(useUiStore.getState().ceilingHeight).toBe(1500);
+    useUiStore.getState().setCeilingHeight(2400);
   });
 
   it('refills a room that grows with the default height', () => {

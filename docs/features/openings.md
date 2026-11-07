@@ -57,7 +57,7 @@ Workers:
 
 - Openings stay inside their wall at creation and on edit. They follow wall splits and node moves, or are removed.
 - Schema: sill >= 0, width and height > 0. `updateOpening` also requires width and height >= 100 mm.
-- Frame depth is clamped to the wall thickness in geometry.
+- Frame depth is clamped to the wall thickness in 3D geometry only. The field and the stored value accept any depth, and the hint says so.
 
 ## Tests
 
