@@ -1,5 +1,5 @@
 import { Box3 } from 'three';
-import { flushSave } from './bootstrap';
+import { flushSave, isBootstrapDone } from './bootstrap';
 import { shortcutsInstalled } from './shortcuts';
 import { objectGroups } from '../viewport3d/ObjectMesh';
 import { meshCache } from '../viewport3d/meshCache';
@@ -74,7 +74,7 @@ export function installTestHooks(): void {
     measureText: () =>
       document.querySelector('[data-testid="measure-readout"]')?.textContent ?? null,
     /** True once the app has mounted and keyboard shortcuts are listening. */
-    ready: shortcutsInstalled,
+    ready: () => isBootstrapDone() && shortcutsInstalled(),
     flushSave,
   };
   (window as unknown as { __RP_TEST__: typeof hooks }).__RP_TEST__ = hooks;

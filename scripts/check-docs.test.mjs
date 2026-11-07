@@ -33,6 +33,20 @@ describe('relativeLinks', () => {
     ].join('\n');
     expect(relativeLinks(text)).toEqual(['../x.md', 'y.md']);
   });
+
+  it('does not check links inside indented or longer code fences', () => {
+    const indented = ['- item', '', '  ```md', '  [a](gone.md)', '  ```'].join('\n');
+    expect(relativeLinks(indented)).toEqual([]);
+    const outer = ['````md', '```', '[b](gone.md)', '```', '````', '[c](real.md)'].join('\n');
+    expect(relativeLinks(outer)).toEqual(['real.md']);
+  });
+
+  it('strips query strings, decodes escapes and reads angle-bracket targets', () => {
+    expect(
+      relativeLinks('[a](walls.md?plain=1) [b](my%20doc.md) [c](<features/my doc.md>)'),
+    ).toEqual(['walls.md', 'my doc.md', 'features/my doc.md']);
+    expect(relativeLinks('[bad](100%.md)')).toEqual(['100%.md']);
+  });
 });
 
 describe('checkFeatureDoc', () => {
@@ -71,6 +85,16 @@ describe('indexRows', () => {
   it('reads the doc and status of each table row', () => {
     const rows = indexRows(arch(['| Walls | [walls.md](features/walls.md) | Built | x |']));
     expect(rows).toEqual([{ doc: 'features/walls.md', status: 'Built' }]);
+  });
+
+  it('gives a null status when the status cell is missing or misspelled', () => {
+    const rows = indexRows(
+      arch([
+        '| A | [a.md](features/a.md) | Biult | x |',
+        '| B | [b.md](features/b.md) | built | x |',
+      ]),
+    );
+    expect(rows.map((r) => r.status)).toEqual([null, null]);
   });
 });
 
@@ -131,5 +155,34 @@ describe('checkDocs', () => {
     expect(out.join()).toContain(
       'index says features/walls.md is "Partial" but the doc says "Built"',
     );
+  });
+
+  it('reports an index row with a misspelled or lower-case status', () => {
+    const architecture = arch([
+      '| A | [a.md](features/a.md) | Biult | x |',
+      '| B | [b.md](features/b.md) | built | x |',
+    ]);
+    const features = { 'features/a.md': doc('Built'), 'features/b.md': doc('Built') };
+    const out = checkDocs({
+      architecture,
+      features,
+      exists: exists(['features/a.md', 'features/b.md']),
+    });
+    const msg = (d) =>
+      `architecture.md: index row for features/${d}.md has no valid status (expected Built, Partial or Not built)`;
+    expect(out).toEqual([msg('a'), msg('b')]);
+  });
+
+  it('reports a doc that has more than one index row', () => {
+    const architecture = arch([
+      '| Walls | [walls.md](features/walls.md) | Built | x |',
+      '| Walls again | [walls.md](features/walls.md) | Built | y |',
+    ]);
+    const out = checkDocs({
+      ...base,
+      architecture,
+      exists: exists(['features/walls.md', 'features/README.md']),
+    });
+    expect(out).toEqual(['architecture.md: more than one index row for features/walls.md']);
   });
 });

@@ -95,7 +95,9 @@ consumed as TypeScript source. `packages/geometry` depends on schema types, unit
 - Validate with zod on every read and on import. There is no validation on write.
 - Helper toggles (placement snapping) and the colour theme choice (see
   [app-theme.md](features/app-theme.md)) live in `localStorage` as per-device settings, not in the
-  project.
+  project. `localStorage` is reached only through
+  [localPrefs.ts](../apps/web/src/persistence/localPrefs.ts) (`readLocal`, `writeLocal`), for per-device
+  UI preferences.
 
 See [projects-and-persistence.md](features/projects-and-persistence.md).
 
