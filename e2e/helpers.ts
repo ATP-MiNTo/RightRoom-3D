@@ -59,6 +59,7 @@ interface RpHooks {
   setPlanOrigin: (x: number, y: number) => void;
   getWallSnap: () => { kind: string; point: { x: number; y: number }; targetId?: string } | null;
   flushSave: () => Promise<void>;
+  ready: () => boolean;
 }
 
 declare global {
@@ -67,13 +68,24 @@ declare global {
   }
 }
 
-export async function openApp(page: Page): Promise<void> {
-  await page.goto('/');
+async function waitReady(page: Page): Promise<void> {
   await expect(page.getByTestId('plan')).toBeVisible();
   await expect(page.getByTestId('save-status')).toHaveText('Saved');
   // the lazy 3D panel changes the layout when it mounts; wait so screen mappings stay valid
   await expect(page.getByTestId('viewport3d').locator('canvas')).toBeVisible();
-  await page.waitForFunction(() => !!window.__RP_TEST__);
+  // the hooks exist before bootstrap finishes; ready() is true once shortcuts are listening
+  await page.waitForFunction(() => !!window.__RP_TEST__ && window.__RP_TEST__.ready());
+}
+
+export async function openApp(page: Page): Promise<void> {
+  await page.goto('/');
+  await waitReady(page);
+}
+
+/** Reload and wait until the app is usable again. Use this, not page.reload(), before sending keys. */
+export async function reloadApp(page: Page): Promise<void> {
+  await page.reload();
+  await waitReady(page);
 }
 
 export const project = (page: Page) => page.evaluate(() => window.__RP_TEST__.getProject());

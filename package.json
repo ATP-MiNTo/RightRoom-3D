@@ -19,7 +19,8 @@
     "build:app": "pnpm -F web build",
     "bundle-check": "node scripts/check-bundle.mjs",
     "e2e": "playwright test -c e2e/playwright.config.ts --trace off",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build && pnpm bundle-check && pnpm e2e"
+    "docs-check": "node scripts/check-docs.mjs",
+    "check": "pnpm docs-check && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build && pnpm bundle-check && pnpm e2e"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,0 +1,74 @@
+# Testing
+
+Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [app-shell.md](app-shell.md), [derived-state-and-workers.md](derived-state-and-workers.md). Dev infrastructure, not user-facing.
+
+## Purpose
+
+How the code is checked. Three layers plus build gates, all run by `pnpm check` and by CI on every pull request.
+
+- Unit tests (Vitest, node) for `packages/geometry`, `packages/units` and `packages/schema`, with a 90% line coverage gate.
+- Component and store tests (Vitest, jsdom, Testing Library) in `apps/web/src`. Web code is not in the coverage gate.
+- Playwright e2e for the acceptance checks in the PRD.
+- A docs check and a bundle size gate.
+
+## Data model
+
+None persisted. Test hooks expose app state to Playwright (see Code map).
+
+## Code map
+
+Config:
+
+- [vitest.config.ts](../../vitest.config.ts) - two projects, `packages` (node, `packages/*/src/**/*.test.ts`) and `web` (jsdom, `apps/web/src/**/*.test.{ts,tsx}`, setup file); coverage over geometry, units and schema with a 90% line threshold.
+- [setup.ts](../../apps/web/src/test/setup.ts) - jsdom setup. [package.json](../../package.json) - root scripts.
+- [eslint.config.js](../../eslint.config.js) - lint, including the package-boundary rule.
+- [ci.yml](../../.github/workflows/ci.yml) - the pipeline.
+
+Test hooks:
+
+- [testHooks.ts](../../apps/web/src/app/testHooks.ts) - `installTestHooks` exposes `window.__RP_TEST__` only when `import.meta.env.VITE_E2E === '1'`: project, history cursor, UI state, render timings (`lastMeshUpdateMs`, `sceneVersion`), a geometry report (bulkheads, ceiling gap and overlap), object world boxes in mm, plan coordinate conversion (`toMm`, `toScreen`), plan scale and origin setters, the measure readout text, `flushSave`, and `ready()` (true once the keyboard shortcuts are installed, which happens after bootstrap and mount).
+- [bootstrap.ts](../../apps/web/src/app/bootstrap.ts) - `flushSave`.
+- [setDbForTests](../../apps/web/src/persistence/db.ts) in `db.ts` swaps the database in unit tests (uses fake-indexeddb).
+
+E2E:
+
+- [playwright.config.ts](../../e2e/playwright.config.ts) - Chromium, 1600 x 900, SwiftShader flags, web server `pnpm -F web preview` on port 4173.
+- [helpers.ts](../../e2e/helpers.ts) - `RpHooks`, `openApp`, `reloadApp`, `clickAt`, `dragMm`, `drawChain`, `drawStandardRoom`, `waitSaved`.
+- Specs: [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts), [helpers-off.spec.ts](../../e2e/helpers-off.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts), [linked-library.spec.ts](../../e2e/linked-library.spec.ts), [persistence.spec.ts](../../e2e/persistence.spec.ts), [room-shell.spec.ts](../../e2e/room-shell.spec.ts), [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts), [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts), [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts).
+- Fixtures: [make-sofa-glb.mjs](../../e2e/fixtures/make-sofa-glb.mjs) builds `sofa.glb`.
+
+Scripts:
+
+- [check-bundle.mjs](../../scripts/check-bundle.mjs) - fails if the entry chunk (`index-*.js`) is over 800 kB gzipped.
+- [check-docs.mjs](../../scripts/check-docs.mjs) - the docs drift guard; its unit test is [check-docs.test.mjs](../../scripts/check-docs.test.mjs).
+
+## Key flows
+
+1. `pnpm check` runs, in order: `docs-check`, `typecheck`, `lint`, `format:check`, `test:coverage`, `build`, `bundle-check`, `e2e`.
+2. CI ([ci.yml](../../.github/workflows/ci.yml)) job `web` runs the same steps (docs check first), installs Chromium with `playwright install chromium --with-deps`, then runs `pnpm e2e`. It uploads `test-results/` on failure. Job `converter` is a no-op placeholder.
+3. Locally: run `pnpm build` before `pnpm e2e`, because preview serves `apps/web/dist`. Use the Chromium already on the machine; do not run `playwright install` locally.
+4. An e2e spec opens the app with `openApp`, drives it with plan-coordinate helpers, and reads state through `window.__RP_TEST__`.
+5. `openApp` and `reloadApp` share one readiness wait: plan visible, saved, 3D canvas visible, and `__RP_TEST__.ready()`. The hooks are installed before bootstrap, so their existence alone does not mean the app is listening for keys.
+
+## Rules and invariants
+
+- Test hooks exist only in builds made with `VITE_E2E=1`. The root `build` script sets it, so `pnpm build` includes the hooks; `build:app` does not.
+- Unit tests for `geometry`, `units` and `schema` keep 90% line coverage.
+- Component tests cover key UI; e2e tests cover the PRD acceptance checks.
+- E2E port note: Playwright serves the preview on port 4173 and reuses a server that is already listening there when not in CI. A stale preview from an older build, or another project on that port, makes specs run against the wrong build. Stop it before running `pnpm e2e` if results look wrong.
+- After any reload, use `reloadApp` before sending keys. A bare `page.reload()` can return while the store already holds the project but the shortcut listener is not attached yet.
+
+## Tests
+
+This doc is about the test setup itself. The checks for the setup are the CI run and:
+
+- [check-docs.test.mjs](../../scripts/check-docs.test.mjs) - the docs checker's rules.
+- [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - shows the fake-indexeddb pattern.
+
+## Known gaps and decisions
+
+- Possible issue: `pnpm build` (root) builds with `VITE_E2E=1`, so if a deploy uses it, test hooks would ship to production. No deploy job exists in the repo yet.
+- Web code is not in the coverage gate.
+- No visual screenshot diff, performance tracing or device checklist (TECH_SPEC testing table).
+- `test-results/` and `coverage/` are generated and ignored by git.
+- No direct unit tests for the derived-state and worker pipeline (see [derived-state-and-workers.md](derived-state-and-workers.md)).

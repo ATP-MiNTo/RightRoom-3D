@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { drawStandardRoom, openApp, project, waitSaved } from './helpers';
+import { drawStandardRoom, openApp, project, reloadApp, waitSaved } from './helpers';
 
 const legWidths = async (page: Page, mode: 'linked' | 'detached') => {
   const p = await project(page);
@@ -117,8 +117,7 @@ test('a mirrored linked copy stays mirrored after a reload and after the item is
   await expect.poll(extent).toEqual(size);
   await waitSaved(page);
 
-  await page.reload();
-  await page.waitForFunction(() => !!window.__RP_TEST__);
+  await reloadApp(page);
   await expect.poll(mirrored).toBe(true);
   expect((await project(page)).objects[id]!.partIds).toEqual(partsBefore);
   await expect.poll(extent).toEqual(size);
