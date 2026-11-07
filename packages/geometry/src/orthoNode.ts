@@ -1,8 +1,8 @@
-import type { Id, Vec2 } from '@rp/schema';
+import type { GrowSide, Id, Vec2 } from '@rp/schema';
 import { MIN_WALL_LENGTH } from './constants';
 import { wallAxis } from './graph';
 import { innerLength } from './measure';
-import type { DetectedRoom } from './rooms';
+import type { DetectedRoom, RoomSides } from './rooms';
 import type { GraphIn } from './types';
 
 export type MoveResult = { moved: Record<Id, Vec2> } | { error: string };
@@ -107,6 +107,84 @@ export function moveWallPerpendicular(g: GraphIn, wallId: Id, offset: number): M
   if (!w) return { error: `unknown wall ${wallId}` };
   const { horizontal } = wallAxis(g, w);
   return moveNodeOrtho(g, w.a, horizontal ? { x: 0, y: offset } : { x: offset, y: 0 });
+}
+
+/**
+ * The straight line a wall belongs to: the wall plus every wall connected to it through
+ * collinear walls. These are exactly the walls that `moveWallPerpendicular` carries sideways.
+ */
+export function collinearWallIds(g: GraphIn, wallId: Id): Id[] {
+  const w = g.walls[wallId];
+  if (!w) return [];
+  const { horizontal } = wallAxis(g, w);
+  const { x, y } = classes(g);
+  const cls = horizontal ? y : x;
+  const root = cls.find(w.a);
+  return Object.values(g.walls)
+    .filter((o) => wallAxis(g, o).horizontal === horizontal && cls.find(o.a) === root)
+    .map((o) => o.id);
+}
+
+const normalOf = (d: Vec2, face: 'left' | 'right'): Vec2 =>
+  face === 'left' ? { x: d.y, y: -d.x } : { x: -d.y, y: d.x };
+
+export interface OneSidedInput {
+  wallId: Id;
+  /** The face of `wallId` that moves outward; the opposite face stays put. */
+  growing: 'left' | 'right';
+  /** New thickness minus old thickness (an even integer). */
+  delta: number;
+  roomSides: (wallId: Id) => RoomSides | undefined;
+  storedGrow: (wallId: Id) => GrowSide | undefined;
+}
+
+export type OneSidedResult =
+  | { moved: Record<Id, Vec2>; line: Id[] }
+  | { error: 'room'; wallId: Id; face: 'left' | 'right' }
+  | { error: 'too-thin'; wallId: Id }
+  | { error: 'move'; message: string };
+
+/**
+ * The first other wall on the line whose face on the growing world side has a room, unless that
+ * wall's own stored grow already points to the same world side. The selected wall itself never
+ * blocks. Returns the wall and which of its own faces it is.
+ */
+export function lineBlocker(
+  g: GraphIn,
+  input: Pick<OneSidedInput, 'wallId' | 'growing' | 'roomSides' | 'storedGrow'>,
+): { wallId: Id; face: 'left' | 'right' } | null {
+  const w = g.walls[input.wallId];
+  if (!w) return null;
+  const n = normalOf(wallAxis(g, w).d, input.growing);
+  for (const id of collinearWallIds(g, input.wallId)) {
+    if (id === input.wallId) continue;
+    const ln = normalOf(wallAxis(g, g.walls[id]!).d, 'left');
+    const face = ln.x === n.x && ln.y === n.y ? 'left' : 'right';
+    if (!input.roomSides(id)?.[face]) continue;
+    if (input.storedGrow(id) === face) continue;
+    return { wallId: id, face };
+  }
+  return null;
+}
+
+/**
+ * Thickens (or thins) a whole straight line on one side: every wall of the line changes by
+ * `delta` and the line shifts delta / 2 towards the growing face, so the opposite face stays
+ * put. Checks, in order: a room on another wall's growing face, the 20 mm floor on every wall of
+ * the line, then the validity of the sideways move.
+ */
+export function oneSidedThickness(g: GraphIn, input: OneSidedInput): OneSidedResult {
+  const w = g.walls[input.wallId];
+  if (!w) return { error: 'move', message: `unknown wall ${input.wallId}` };
+  const blocker = lineBlocker(g, input);
+  if (blocker) return { error: 'room', ...blocker };
+  const line = collinearWallIds(g, input.wallId);
+  const tooThin = line.find((id) => g.walls[id]!.thickness + input.delta < 20);
+  if (tooThin) return { error: 'too-thin', wallId: tooThin };
+  const n = normalOf(wallAxis(g, w).d, input.growing);
+  const result = moveWallPerpendicular(g, input.wallId, ((n.x + n.y) * input.delta) / 2);
+  if ('error' in result) return { error: 'move', message: result.error };
+  return { moved: result.moved, line };
 }
 
 /**

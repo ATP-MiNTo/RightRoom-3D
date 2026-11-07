@@ -5,6 +5,7 @@ import { objectGroups } from '../viewport3d/ObjectMesh';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
 import { screenToMm, mmToScreen, usePlanView } from '../plan2d/viewStore';
+import { useWallTool } from '../plan2d/tools/wall';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 
@@ -71,6 +72,8 @@ export function installTestHooks(): void {
     },
     setPlanScale: (scale: number) => usePlanView.getState().setScale(scale, { x: 0, y: 0 }),
     setPlanOrigin: (x: number, y: number) => usePlanView.setState({ originX: x, originY: y }),
+    /** The wall tool's last snap result, or null while the tool is idle. */
+    getWallSnap: () => useWallTool.getState().snap,
     measureText: () =>
       document.querySelector('[data-testid="measure-readout"]')?.textContent ?? null,
     /** True once the app has mounted and keyboard shortcuts are listening. */

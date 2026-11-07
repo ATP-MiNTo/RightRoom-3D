@@ -1,16 +1,17 @@
 # 3D viewport
 
-Status: Partial. PRD: [Lighting](../PRD.md#lighting), [Room builder](../PRD.md#room-builder), [Textures and calibration](../PRD.md#textures-and-calibration). Related: [environment-lighting.md](environment-lighting.md), [derived-state-and-workers.md](derived-state-and-workers.md), [objects.md](objects.md), [glb-import.md](glb-import.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md).
+Status: Partial. PRD: [Lighting](../PRD.md#lighting), [Room builder](../PRD.md#room-builder), [Textures and calibration](../PRD.md#textures-and-calibration). Related: [app-theme.md](app-theme.md), [environment-lighting.md](environment-lighting.md), [derived-state-and-workers.md](derived-state-and-workers.md), [objects.md](objects.md), [glb-import.md](glb-import.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md).
 
 ## Purpose
 
 The 3D pane is lazy-loaded by the shell. It renders the level as one mesh per surface type (walls, trim, glass, floors, ceilings, bulkheads) plus every visible object's parts, with orbit controls and on-demand rendering (`frameloop="demand"`). The camera frames the plan when a project loads. Object drags show a transient preview position. Lights and tone mapping are described in [environment-lighting.md](environment-lighting.md).
 
-Not built (PRD): textures and the material library, walk and top-down cameras, render quality levels, compare overlay, ceiling height gauge. Surfaces use fixed colours.
+Not built (PRD): textures and the material library, walk and top-down cameras, render quality levels, compare overlay, ceiling height gauge. Surfaces use fixed colours. The canvas background follows the app theme (see [app-theme.md](app-theme.md)).
 
 ## Data model
 
 - No persisted 3D settings. Camera and view state are not saved.
+- The canvas background colour comes from `VIEWPORT_BG[selectTheme(s)]` in [theme.ts](../../apps/web/src/store/theme.ts), read from `themePref` and `systemDark` in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Surfaces and lights do not depend on the theme.
 - Surface colours and material options are constants in `SURFACES` in [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx).
 - `Part.materialId` only picks one of two hard-coded colours in [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx). There is no `Material` type.
 - `useSceneVersion {version, lastMeshUpdateMs}` in [geometryClient.ts](../../apps/web/src/viewport3d/geometryClient.ts); the `meshCache` singleton in [meshCache.ts](../../apps/web/src/viewport3d/meshCache.ts); the `objectGroups` map in ObjectMesh.tsx.
@@ -19,7 +20,7 @@ Not built (PRD): textures and the material library, walk and top-down cameras, r
 
 Web viewport:
 
-- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props), `Scene`, `CameraFit`.
+- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props), `Scene`, `CameraFit`, `Background` (theme-dependent clear colour; it calls `invalidate` when the colour changes because rendering is on demand).
 - [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - `createSurfaces`, `setGeometry`, the swap effect, disposal.
 - [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) - `ObjectMesh`, `PartMesh`: position, yaw, mirror scale, part rotation and colour.
 - [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) - `partGeometry` for box, cylinder, L-shape and wedge.

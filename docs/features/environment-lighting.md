@@ -1,6 +1,6 @@
 # Environment lighting
 
-Status: Partial. PRD: [Lighting](../PRD.md#lighting). Related: [viewport-3d.md](viewport-3d.md), [derived-state-and-workers.md](derived-state-and-workers.md), [rooms.md](rooms.md). This is separate from the app's colour theme, which arrives in a later PR as `app-theme.md`.
+Status: Partial. PRD: [Lighting](../PRD.md#lighting). Related: [viewport-3d.md](viewport-3d.md), [derived-state-and-workers.md](derived-state-and-workers.md), [rooms.md](rooms.md). This is separate from the app's colour theme, described in [app-theme.md](app-theme.md).
 
 ## Purpose
 
@@ -9,7 +9,7 @@ This doc covers the light in the 3D scene: what lights the room the user sees, a
 What is built:
 
 - A hemisphere light (sky white, ground `#8a8378`, intensity 1.1) and one directional light (position 6, 10, 4; intensity 1.6), in `Lights`.
-- ACES filmic tone mapping on the canvas, and a flat `#dfe3e8` scene background.
+- ACES filmic tone mapping on the canvas, and a flat scene background that follows the app theme: `#dfe3e8` in the light theme and `#2b3139` in the dark one (`VIEWPORT_BG` in [theme.ts](../../apps/web/src/store/theme.ts)). The theme changes only this background; the lights and tone mapping are the same in both themes.
 - No shadows.
 
 What the PRD asks for that is not built:
@@ -45,7 +45,7 @@ Web store:
 Web viewport:
 
 - [Lights.tsx](../../apps/web/src/viewport3d/Lights.tsx) - `Lights`: the hemisphere and directional lights.
-- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Canvas` props: `toneMapping: ACESFilmicToneMapping`, `antialias`, the background colour.
+- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Canvas` props: `toneMapping: ACESFilmicToneMapping`, `antialias`, and `Background`, which sets the clear colour from the app theme.
 - [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - surface material colours and roughness (these shape how the fixed light looks).
 
 ## Key flows
@@ -69,5 +69,5 @@ Web viewport:
 
 - Everything in the PRD Lighting section is unbuilt except a fixed rig and tone mapping (milestone M4).
 - The schema's `kind` and `preset` on `LightSource` are free strings, and the mood values (`day`, `evening`, `night`) do not match the PRD names (Day, Evening, Dim/Night). Tighten both before the first writer exists.
-- No lighting-specific colour theme: the app theme (toolbar, panels) is a separate later feature, `app-theme.md`.
+- The app theme ([app-theme.md](app-theme.md)) changes the 3D background colour only. The lights and tone mapping do not follow it, so a dark theme does not dim the room. There is no lighting-specific colour theme.
 - The fixed rig has no test and no control; any change is a code change.

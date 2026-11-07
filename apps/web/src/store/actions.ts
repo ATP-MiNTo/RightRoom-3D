@@ -3,7 +3,10 @@ import {
   MIN_WALL_LENGTH,
   applyNewSection,
   detectRooms,
+  growSideOf,
+  lineBlocker,
   moveWallPerpendicular,
+  oneSidedThickness,
   setInnerLength,
   type MoveResult,
 } from '@rp/geometry';
@@ -12,6 +15,7 @@ import {
   newId,
   openingHinge,
   openingSwing,
+  type GrowSide,
   type Id,
   type Opening,
   type OpeningKind,
@@ -21,10 +25,12 @@ import {
   type WallFace,
 } from '@rp/schema';
 import { roundMm } from '@rp/units';
+import { ceilingHeightError } from './ceilingHeight';
 import { graphOf } from './graph';
 import { useProjectStore } from './projectStore';
 import { roomsAtRisk, type RoomLoss } from './reconcile';
 import { useUiStore } from './uiStore';
+import { wallPhrase } from './wallRooms';
 
 export const DEFAULT_SKIRTING = { height: 80, depth: 15 };
 
@@ -69,6 +75,7 @@ function nodeAt(draft: Draft<Project>, p: Vec2): Id {
       endNodeId: w.endNodeId,
       thickness: w.thickness,
       faces: JSON.parse(JSON.stringify(w.faces)) as Wall['faces'],
+      ...(w.grow ? { grow: w.grow } : {}),
     };
     w.endNodeId = nodeId;
     // Openings follow the part of the wall they sit on; one that straddles the cut is removed.
@@ -127,12 +134,17 @@ export function drawWall(from: Vec2, to: Vec2, thickness: number): boolean {
   );
 }
 
-function applyMove(label: string, result: MoveResult): boolean {
+function applyMove(
+  label: string,
+  result: MoveResult,
+  alsoChange?: (draft: Draft<Project>) => void,
+): boolean {
   if ('error' in result) return fail(result.error);
   if (Object.keys(result.moved).length === 0) return false;
   return state().commit(
     label,
     (draft) => {
+      alsoChange?.(draft);
       const before = Object.fromEntries(
         Object.keys(result.moved).map((id) => [id, { ...draft.nodes[id]!.pos }]),
       );
@@ -205,11 +217,67 @@ export function moveWall(wallId: Id, offset: number): boolean {
   );
 }
 
+/**
+ * Changes a wall's thickness. With grow side "both" only this wall changes and the centre line
+ * stays. With "left" or "right" the opposite face stays put: every wall on the same straight line
+ * gets the same change and the line shifts half of it towards the growing side, in one commit.
+ */
 export function setWallThickness(wallId: Id, thickness: number): boolean {
   const t = Math.round(thickness / 2) * 2;
   if (t < 20) return fail('Wall thickness must be at least 20 mm');
-  return state().commit('Change wall thickness', (d) => void (d.walls[wallId]!.thickness = t), {
-    structural: true,
+  const p = state().project;
+  const wall = p.walls[wallId];
+  if (!wall) return false;
+  const delta = t - wall.thickness;
+  if (delta === 0) return false;
+  const side = growSideOf(wall, state().derived.roomSides.get(wallId));
+  if (side === 'both') {
+    return state().commit('Change wall thickness', (d) => void (d.walls[wallId]!.thickness = t), {
+      structural: true,
+    });
+  }
+
+  const g = graphOf(p);
+  const derived = state().derived;
+  const check = {
+    wallId,
+    growing: side,
+    roomSides: (id: Id) => derived.roomSides.get(id),
+    storedGrow: (id: Id) => p.walls[id]?.grow,
+  };
+  const result = oneSidedThickness(g, { ...check, delta });
+  if ('error' in result) {
+    if (result.error === 'room') {
+      const roomId = derived.faceRooms.get(result.wallId)?.[result.face];
+      const name = (roomId && p.rooms[roomId]?.name) || 'an unnamed room';
+      const other = lineBlocker(g, { ...check, growing: side === 'left' ? 'right' : 'left' })
+        ? ''
+        : ' or the other side';
+      return fail(`This wall line also borders ${name} on that side. Choose Both sides${other}.`);
+    }
+    if (result.error === 'too-thin') {
+      return fail(
+        `Wall thickness must be at least 20 mm on every wall of this line, and ${wallPhrase(
+          p,
+          derived,
+          result.wallId,
+        )} would be thinner`,
+      );
+    }
+    return fail(`Cannot grow the wall on that side: ${result.message}`);
+  }
+  return applyMove('Change wall thickness', result, (draft) => {
+    for (const id of result.line) draft.walls[id]!.thickness += delta;
+  });
+}
+
+/** Picks the side a wall grows on when its thickness changes; null goes back to automatic. */
+export function setWallGrow(wallId: Id, side: GrowSide | null): boolean {
+  return state().commit('Change wall grow side', (d) => {
+    const w = d.walls[wallId];
+    if (!w) return;
+    if (side) w.grow = side;
+    else delete w.grow;
   });
 }
 
@@ -384,7 +452,8 @@ export function addCeilingRect(a: Vec2, b: Vec2, height: number): boolean {
 }
 
 export function setCeilingHeight(id: Id, height: number): boolean {
-  if (height < 1500 || height > 6000) return fail('Ceiling height must be between 150 and 600 cm');
+  const bad = ceilingHeightError(height);
+  if (bad) return fail(bad);
   return state().commit('Change ceiling height', (d) => {
     const c = d.ceilings[id];
     if (c) c.shape = { kind: 'flat', height };
