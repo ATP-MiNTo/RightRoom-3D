@@ -28,7 +28,8 @@ const isTyping = (t: EventTarget | null): boolean => {
     (el.tagName === 'INPUT' ||
       el.tagName === 'TEXTAREA' ||
       el.tagName === 'SELECT' ||
-      el.isContentEditable)
+      el.isContentEditable ||
+      el.getAttribute?.('role') === 'separator')
   );
 };
 

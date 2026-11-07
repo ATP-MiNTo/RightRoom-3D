@@ -91,25 +91,79 @@ button[aria-pressed='true'] {
 }
 main {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr);
+  grid-template-columns: minmax(0, 1.25fr) var(--side-w, minmax(320px, 1fr));
   min-height: 0;
 }
 .plan-pane {
+  grid-area: 1 / 1;
   position: relative;
   min-height: 0;
   border-right: 1px solid var(--line);
 }
 .side {
   display: grid;
-  grid-template-rows: minmax(200px, 1fr) minmax(200px, 1fr);
+  grid-area: 1 / 2;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--vp-h, minmax(200px, 1fr)) minmax(200px, 1fr);
   min-height: 0;
 }
 .viewport {
+  grid-area: 1 / 1;
   position: relative;
   min-height: 0;
   border-bottom: 1px solid var(--line);
 }
+.splitter {
+  position: relative;
+  z-index: 10;
+  touch-action: none;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.splitter:hover::after,
+.splitter:focus-visible::after,
+body.resizing-col .splitter-vertical::after,
+body.resizing-row .splitter-horizontal::after {
+  opacity: 0.6;
+}
+.splitter:focus-visible {
+  outline: none;
+}
+.splitter-vertical {
+  grid-area: 1 / 1;
+  justify-self: end;
+  width: 6px;
+  margin-right: -3px;
+  cursor: col-resize;
+}
+.splitter-vertical::after {
+  inset: 0 2px;
+}
+.splitter-horizontal {
+  grid-area: 1 / 1;
+  align-self: end;
+  height: 6px;
+  margin-bottom: -3px;
+  cursor: row-resize;
+}
+.splitter-horizontal::after {
+  inset: 2px 0;
+}
+body.resizing-col {
+  cursor: col-resize;
+  user-select: none;
+}
+body.resizing-row {
+  cursor: row-resize;
+  user-select: none;
+}
 .panel {
+  grid-area: 2 / 1;
   overflow: auto;
   padding: 8px 12px;
   background: var(--panel);
