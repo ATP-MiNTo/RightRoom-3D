@@ -166,17 +166,18 @@ function deleteLeaf(draft: Draft<Project>, id: Id): void {
 
 export function deleteObjects(ids: readonly Id[]): boolean {
   const p = state().project;
-  const doomed = ids.filter((id) => !p.objects[id]?.locked);
-  if (doomed.length === 0) return say('Nothing to delete: locked objects stay');
-  return state().commit('Delete objects', (d) => {
-    for (const id of doomed) {
-      const o = d.objects[id];
-      if (!o) continue;
-      if (o.childObjectIds) {
-        for (const c of [...o.childObjectIds]) deleteLeaf(d, c);
-        delete d.objects[id];
-      } else deleteLeaf(d, id);
+  // a group deletes only its unlocked members; it dissolves below if fewer than two remain
+  const doomed = new Set<Id>();
+  for (const id of ids) {
+    const o = p.objects[id];
+    if (!o || o.locked) continue;
+    for (const leaf of o.childObjectIds ?? [id]) {
+      if (!p.objects[leaf]?.locked) doomed.add(leaf);
     }
+  }
+  if (doomed.size === 0) return say('Nothing to delete: locked objects stay');
+  return state().commit('Delete objects', (d) => {
+    for (const id of doomed) deleteLeaf(d, id);
     // groups left with fewer than two members dissolve
     for (const g of Object.values(d.objects)) {
       if (g.childObjectIds && g.childObjectIds.length < 2) dissolve(d, g.id);

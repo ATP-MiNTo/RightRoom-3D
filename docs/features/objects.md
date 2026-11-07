@@ -55,7 +55,7 @@ Web UI:
 7. Mirror: `mirrorObject` toggles `mirrorX` on the object only. 3D (`ObjectMesh`), plan clearance (`planClearance`) and part drill-in (`partAtPoint`) read it.
 8. Lock: `updateObject` refuses position and rotation changes on locked objects; moves, rotates, resizes, part edits and deletes skip or refuse locked objects.
 9. Hide: hidden objects are not drawn in 2D or 3D, and not indexed for snapping.
-10. Delete: `deleteObjects` drops locked top-level ids; groups left with fewer than 2 members dissolve.
+10. Delete: `deleteObjects` expands a group to its members and deletes only the unlocked ones; the group object itself is never deleted directly. Groups left with fewer than 2 members dissolve and the survivor loses its `groupId`. If nothing unlocked is left (including a group whose members are all locked) it returns false with the locked message and changes nothing.
 
 ## Rules and invariants
 
@@ -68,7 +68,7 @@ Web UI:
 
 ## Tests
 
-- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, rooms of moved objects, library items.
+- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, deleting groups with locked members, rooms of moved objects, library items.
 - [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - presets, part boxes, transform helpers.
 - [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - `PartsTree` and toolbar placement helpers.
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - `resolveResize` (cabinet 80 to 120 cm and edge cases).
@@ -81,7 +81,6 @@ Web UI:
 - Left and right clearance have no UI: the inspector sets only the front value (and writes back, left and right as 0). All four sides are stored and drawn.
 - `includeInPlanExport` is stored and tickable but unused, because no plan export exists.
 - Part rotation is stored and applied in 3D, but `partBox` ignores it, so sizes, resize, drill-in and clearance ignore it.
-- Possible bug: deleting a group deletes its locked members, because `deleteObjects` checks the lock only on top-level ids.
 - Possible bug: `roomAt` falls back to the first room, so an object placed outside every room lands in room 1 (see [rooms.md](rooms.md)).
 - Kind "platform" is never created. Column and beam sizes and the beam height (2500) are fixed numbers, not the ceiling height.
 - `Part.materialId` only switches between two hard-coded colours. No material library.

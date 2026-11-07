@@ -207,6 +207,46 @@ describe('duplicate and groups', () => {
   });
 });
 
+describe('deleting groups with locked members', () => {
+  it('keeps the locked member of a pair and dissolves the group', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    updateObject(b, { locked: true });
+    expect(deleteObjects([g])).toBe(true);
+    expect(project().objects[a]).toBeUndefined();
+    expect(project().objects[b]).toBeDefined();
+    expect(project().objects[b]!.groupId).toBeUndefined();
+    expect(project().objects[g]).toBeUndefined();
+  });
+
+  it('deletes the unlocked members of a trio and leaves the locked one ungrouped', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const c = add('box', 3000, 1000);
+    const g = groupObjects([a, b, c])!;
+    updateObject(c, { locked: true });
+    expect(deleteObjects([g])).toBe(true);
+    expect(project().objects[a]).toBeUndefined();
+    expect(project().objects[b]).toBeUndefined();
+    expect(project().objects[c]).toBeDefined();
+    expect('groupId' in project().objects[c]!).toBe(false);
+    expect(project().objects[g]).toBeUndefined();
+  });
+
+  it('refuses when every member is locked and changes nothing', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    updateObject(a, { locked: true });
+    updateObject(b, { locked: true });
+    const before = project();
+    expect(deleteObjects([g])).toBe(false);
+    expect(project()).toBe(before);
+    expect(useUiStore.getState().message).toMatch(/locked/i);
+  });
+});
+
 describe('rooms of moved objects and groups', () => {
   /** A second 4000 x 3500 room to the right of the one drawn in beforeEach. */
   function secondRoom() {
