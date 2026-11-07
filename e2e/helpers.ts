@@ -75,7 +75,7 @@ async function waitReady(page: Page): Promise<void> {
   const hasReady = await page.evaluate(() => typeof window.__RP_TEST__?.ready === 'function');
   if (!hasReady) {
     throw new Error(
-      'The test hooks have no ready(), so the preview is serving a stale build. Run `pnpm build` and stop any preview already running on port 4173.',
+      'The test hooks have no ready(), so the preview is serving a stale build. Run `pnpm build:e2e` and stop any preview already running on port 4173.',
     );
   }
   // the hooks exist before bootstrap finishes; ready() is true once bootstrap is done and shortcuts are listening

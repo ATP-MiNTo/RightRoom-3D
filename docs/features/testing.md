@@ -39,20 +39,20 @@ E2E:
 
 Scripts:
 
-- [check-bundle.mjs](../../scripts/check-bundle.mjs) - fails if the entry chunk (`index-*.js`) is over 800 kB gzipped.
+- [check-bundle.mjs](../../scripts/check-bundle.mjs) - fails if the entry chunk (`index-*.js`) is over 800 kB gzipped, or if any `dist/assets/*.js` contains `__RP_TEST__` (the e2e hooks). `findTestHooks` is exported and covered by [check-bundle.test.mjs](../../scripts/check-bundle.test.mjs).
 - [check-docs.mjs](../../scripts/check-docs.mjs) - the docs drift guard; its unit test is [check-docs.test.mjs](../../scripts/check-docs.test.mjs). It strips fenced code (indented fences too, and a closing fence must repeat the opener's run) and inline code before checking links. Link targets lose `?query` and `#anchor`, are percent-decoded, and may be written as `<path with spaces>`. The index table's status is read from its `Status` column and must be exactly Built, Partial or Not built. A doc with two index rows is reported. The success line counts feature docs other than README.
 
 ## Key flows
 
-1. `pnpm check` runs, in order: `docs-check`, `typecheck`, `lint`, `format:check`, `test:coverage`, `build`, `bundle-check`, `e2e`.
-2. CI ([ci.yml](../../.github/workflows/ci.yml)) job `web` runs the same steps (docs check first), installs Chromium with `playwright install chromium --with-deps`, then runs `pnpm e2e`. It uploads `test-results/` on failure. Job `converter` is a no-op placeholder.
-3. Locally: run `pnpm build` before `pnpm e2e`, because preview serves `apps/web/dist`. Use the Chromium already on the machine; do not run `playwright install` locally.
+1. `pnpm check` runs, in order: `docs-check`, `typecheck`, `lint`, `format:check`, `test:coverage`, `build` (production), `bundle-check`, `build:e2e` (rebuilds `dist` with the test hooks), `e2e`.
+2. CI ([ci.yml](../../.github/workflows/ci.yml)) job `web` runs the same steps (docs check first), installs Chromium with `playwright install chromium --with-deps`, then runs `pnpm e2e`. After `bundle-check` it runs `pnpm build:e2e`, which replaces the production `dist` with the hooks build that the specs need. It uploads `test-results/` on failure. Job `converter` is a no-op placeholder.
+3. Locally: run `pnpm build:e2e` before `pnpm e2e`, because preview serves `apps/web/dist`. Use the Chromium already on the machine; do not run `playwright install` locally.
 4. An e2e spec opens the app with `openApp`, drives it with plan-coordinate helpers, and reads state through `window.__RP_TEST__`.
-5. `openApp` and `reloadApp` share one readiness wait: plan visible, saved, 3D canvas visible, and `__RP_TEST__.ready()`. The hooks are installed before bootstrap, so their existence alone does not mean the app is ready; `ready()` means bootstrap is done and shortcuts are installed. Before waiting, `waitReady` checks that `ready` is a function and throws a clear error if not, which means the preview is a stale build: run `pnpm build` and stop any preview on port 4173.
+5. `openApp` and `reloadApp` share one readiness wait: plan visible, saved, 3D canvas visible, and `__RP_TEST__.ready()`. The hooks are installed before bootstrap, so their existence alone does not mean the app is ready; `ready()` means bootstrap is done and shortcuts are installed. Before waiting, `waitReady` checks that `ready` is a function and throws a clear error if not, which means the preview is a stale build: run `pnpm build:e2e` and stop any preview on port 4173.
 
 ## Rules and invariants
 
-- Test hooks exist only in builds made with `VITE_E2E=1`. The root `build` script sets it, so `pnpm build` includes the hooks; `build:app` does not.
+- Test hooks exist only in builds made with `VITE_E2E=1`, which only `pnpm build:e2e` sets. `pnpm build` is the production build and drops them. `scripts/check-bundle.mjs` (`pnpm bundle-check`) fails if `__RP_TEST__` appears in any `dist/assets/*.js`, so run it right after `pnpm build`; CI and `pnpm check` build the e2e variant only afterwards.
 - Unit tests for `geometry`, `units` and `schema` keep 90% line coverage.
 - Component tests cover key UI; e2e tests cover the PRD acceptance checks.
 - E2E port note: Playwright serves the preview on port 4173 and reuses a server that is already listening there when not in CI. A stale preview from an older build, or another project on that port, makes specs run against the wrong build. Stop it before running `pnpm e2e` if results look wrong.
@@ -62,6 +62,7 @@ Scripts:
 
 This doc is about the test setup itself. The checks for the setup are the CI run and:
 
+- [check-bundle.test.mjs](../../scripts/check-bundle.test.mjs) - `findTestHooks`: clean bundle, files that mention `__RP_TEST__`, non-JS files ignored.
 - [check-docs.test.mjs](../../scripts/check-docs.test.mjs) - the docs checker's rules: link targets (query, `%20`, angle brackets), indented and 4-backtick fences, index status (`Biult`, `built`), duplicate index rows.
 - [shortcuts.test.ts](../../apps/web/src/app/shortcuts.test.ts) - the listener is reference-counted: two installs, one cleanup keeps the keys working; cleanups are idempotent.
 - [localPrefs.test.ts](../../apps/web/src/persistence/localPrefs.test.ts) - the localStorage helper.
@@ -70,7 +71,6 @@ This doc is about the test setup itself. The checks for the setup are the CI run
 
 ## Known gaps and decisions
 
-- Possible issue: `pnpm build` (root) builds with `VITE_E2E=1`, so if a deploy uses it, test hooks would ship to production. No deploy job exists in the repo yet.
 - Web code is not in the coverage gate.
 - No visual screenshot diff, performance tracing or device checklist (TECH_SPEC testing table).
 - `test-results/` and `coverage/` are generated and ignored by git.

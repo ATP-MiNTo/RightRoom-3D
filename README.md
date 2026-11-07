@@ -27,9 +27,10 @@ pnpm lint
 pnpm format:check
 pnpm test                # unit and component tests
 pnpm test:coverage       # same, with the coverage gate (90% lines on geometry, units, schema)
-pnpm build               # build with the e2e test hooks enabled
-pnpm bundle-check        # fails if the entry chunk is above 800 kB gzipped
-pnpm e2e                 # Playwright, runs against `vite preview` of that build
+pnpm build               # production build, without the e2e test hooks
+pnpm bundle-check        # fails if the entry chunk is above 800 kB gzipped or the build contains the test hooks
+pnpm build:e2e           # rebuilds with the e2e test hooks enabled (VITE_E2E=1)
+pnpm e2e                 # Playwright, runs against `vite preview` of the build:e2e output
 pnpm check               # everything above in CI order
 ```
 
@@ -37,7 +38,7 @@ The e2e suite needs a Chromium that Playwright can find. On a fresh machine run
 `pnpm exec playwright install chromium --with-deps` once; elsewhere set
 `PLAYWRIGHT_BROWSERS_PATH` to an existing install.
 
-`pnpm build:app` makes a release build without the test hooks.
+`pnpm build` is the release build and never contains the test hooks. `pnpm e2e` needs `pnpm build:e2e` first, because the specs use the hooks and `vite preview` serves `apps/web/dist`.
 
 ## Layout
 

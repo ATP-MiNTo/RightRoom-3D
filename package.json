@@ -15,12 +15,12 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "build": "VITE_E2E=1 pnpm -F web build",
-    "build:app": "pnpm -F web build",
+    "build": "pnpm -F web build",
+    "build:e2e": "VITE_E2E=1 pnpm -F web build",
     "bundle-check": "node scripts/check-bundle.mjs",
     "e2e": "playwright test -c e2e/playwright.config.ts --trace off",
     "docs-check": "node scripts/check-docs.mjs",
-    "check": "pnpm docs-check && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build && pnpm bundle-check && pnpm e2e"
+    "check": "pnpm docs-check && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build && pnpm bundle-check && pnpm build:e2e && pnpm e2e"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -33,8 +33,8 @@ furnished with parametric objects and GLB models. Background: [docs/PRD.md](docs
 ```sh
 pnpm install
 pnpm dev
-pnpm check      # docs-check, typecheck, lint, format:check, test:coverage, build, bundle-check, e2e
-pnpm e2e        # needs `pnpm build` first (preview serves apps/web/dist)
+pnpm check      # docs-check, typecheck, lint, format:check, test:coverage, build, bundle-check, build:e2e, e2e
+pnpm e2e        # needs `pnpm build:e2e` first (preview serves apps/web/dist)
 ```
 
 Run Playwright with the browsers already on the machine; do not run `playwright install` locally.
