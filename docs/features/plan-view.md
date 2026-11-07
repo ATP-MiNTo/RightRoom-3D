@@ -4,7 +4,7 @@ Status: Built. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md](
 
 ## Purpose
 
-The 2D plan is an SVG whose user units are mm with y down. It draws a grid, room fills, wall footprints, openings, ceiling labels, object rectangles (with a front line, clearance zone and group outline), inner-length labels on each room wall, and tool overlays.
+The 2D plan is an SVG whose user units are mm with y down. It draws a grid, room fills, wall footprints, openings, ceiling labels, object footprints (one shape per part: a rectangle for a box, a circle for a cylinder, the L polygon for an L-shape; with a front line, clearance zone and group outline), inner-length labels on each room wall, and tool overlays.
 
 - Pan: drag on empty space or on a room. Zoom: mouse wheel in steps of 1.15 around the pointer. The scale is clamped to 0.02 to 2 px/mm. The view fits the project on load.
 - Seven tools: Select (V), Wall (W), Door/window (D), Column (C), Beam (B), Ceiling (S), Measure (M). Escape cancels the tool and then steps the selection back. Switching tools cancels work in progress.
@@ -50,7 +50,7 @@ Web UI:
 - One active tool. A tool's `cancel` runs on a tool switch and on Escape.
 - Cursor: the plan's `tool-<name>` class (set in `PlanView`) scopes the cursor. Over every plan element, all tools but Select show a crosshair. Select shows move over objects and pointer over walls, openings and ceiling labels; those rules sit under `.plan-svg.tool-select` in [styles.css](../../apps/web/src/styles.css).
 - Pointer-to-mm conversion goes only through `viewStore` (`screenToMm`).
-- Plan units are mm, y down. Object rectangles use `rotate(-yaw)`.
+- Plan units are mm, y down. Object footprints use `rotate(-yaw)`, and `scale(-1 1)` for the parts of a mirrored object. Selection, dragging and the label work on the whole object: the object group carries `data-kind`, and only the drawn footprints are hit, so a click in the corner of a cylinder's bounding square misses it.
 - Hit testing is DOM-based: the nearest element with `data-kind` and `data-id` (`targetOf`), not geometric. Keep those attributes on selectable shapes.
 - The wall tool's snap radii are screen pixels ([wall-snapping.md](wall-snapping.md)). The 100 mm radius in `snapPlanPoint` applies to the other placement tools. Both are separate from the object-drag snap distances (see [object-snapping.md](object-snapping.md)).
 
@@ -60,6 +60,7 @@ Web UI:
 - [measure.test.ts](../../apps/web/src/plan2d/tools/measure.test.ts) - `snapMeasure` with the grid Off and on.
 - [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts), [snapping.test.ts](../../apps/web/src/plan2d/snapping.test.ts), [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts).
 - [plan-cursor.spec.ts](../../e2e/plan-cursor.spec.ts) - computed cursor over objects and walls in each tool.
+- [plan-footprints.spec.ts](../../e2e/plan-footprints.spec.ts) - circle and L polygon on the plan, and hit testing inside a circle.
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - plan coordinates, the measure readout (400 x 350 cm) and dragging a door along its wall.
 - [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - plan tools in use.
 

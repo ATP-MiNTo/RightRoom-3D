@@ -23,3 +23,4 @@ export * from './glbScale';
 export * from './interiorPoint';
 export * from './wallSnap';
 export * from './openingDrag';
+export * from './partFootprint';

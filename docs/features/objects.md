@@ -32,6 +32,7 @@ Web objects:
 
 - [presets.ts](../../apps/web/src/objects/presets.ts) - blueprints, `PRESET_LABELS`, `newObjectFrom`, `instantiatePreset`.
 - [actions.ts](../../apps/web/src/objects/actions.ts) - `addPreset`, `resizeObject`, `writeBoxes`, `updateObject`, `updatePart`, `deleteObjects`, `moveObjects`, `placeObjects`, `rotateObjects`, `alignObjects`, `mirrorObject`, `duplicateObjects`, `groupObjects`, `ungroupObjects`, `roomAt`, `hasRooms`, `reassignRooms`.
+- [partFootprint.ts](../../packages/geometry/src/partFootprint.ts) - `partFootprint` and `shapeFootprint`: a circle for a cylinder, the L polygon for an L-shape, the bounding rectangle for everything else; also the source of the 3D L outline.
 - [partBox.ts](../../apps/web/src/objects/partBox.ts) - `partBox`, `unionBox`, `objectSize`, `fitShape`.
 - [selection.ts](../../apps/web/src/objects/selection.ts) - `expandToLeaves`, `clickTarget`, `canGroup`.
 - [transform.ts](../../apps/web/src/objects/transform.ts) - yaw and rotation helpers, `alignAxis`.
@@ -41,7 +42,7 @@ Web objects:
 
 Web UI:
 
-- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `ObjectRect`, `GroupOutline`. [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - part drill-in. [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - double-click.
+- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `ObjectRect` (one footprint shape per part), `GroupOutline`. [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - part drill-in. [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - double-click.
 - [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx), [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts), [objectTransform.ts](../../apps/web/src/viewport3d/objectTransform.ts) - 3D parts and mirror.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx), [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx), [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - routing, add-preset buttons, keys (Delete, Ctrl+G, Ctrl+D, R, arrow nudge 10 mm / Shift 100 mm).
 
@@ -64,7 +65,7 @@ Web UI:
 - Minimum object size is 10 mm; part extents are at least 1 mm.
 - Resize: stretch parts scale about the box; fixed parts keep their size and anchor, clamped if wider than the new extent; split-group members share the stretched span equally and keep their gaps; a split group with a fixed member falls back to a plain resize with a warning.
 - An object whose point is outside every room has no `roomId` or `variantId` key (both deleted, never undefined). `roomAt` returns null there; there is no first-room fallback. `reassignRooms` sets the room when a moved object or group centre lands in a room and deletes it when it lands outside every room.
-- Groups: one level only, plain members only, same room (or all without a room), at most one group per member. Groups have no parts and no rectangle of their own.
+- Groups: one level only, plain members only, same room (or all without a room), at most one group per member. Groups have no parts and draw no footprint of their own.
 - Mirror is object-level and never edits part data.
 - All edits go through `commit`. A drag commits once, on release.
 
@@ -76,6 +77,7 @@ Web UI:
 - [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - `PartsTree` and toolbar placement helpers.
 - [interiorPoint.test.ts](../../packages/geometry/src/interiorPoint.test.ts) - bbox centre, L shapes in every orientation, degenerate input.
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - `resolveResize` (cabinet 80 to 120 cm and edge cases).
+- [partFootprint.test.ts](../../packages/geometry/src/partFootprint.test.ts), [plan-footprints.spec.ts](../../e2e/plan-footprints.spec.ts) - the plan draws a cylinder as a circle and an L-shape as a polygon.
 - [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts), [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts).
 - [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts) - widening keeps legs 5 cm; resize undoes in one step.
 - [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts) - a resized and rotated imported sofa stays within its footprint.

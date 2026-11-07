@@ -1,4 +1,5 @@
-import { memo, type ReactElement } from 'react';
+import { memo, useMemo, type ReactElement } from 'react';
+import { partFootprint, type PartFootprint } from '@rp/geometry';
 import { formatLength } from '@rp/units';
 import { isDoorKind, openingHinge, openingSwing, type Id, type Part } from '@rp/schema';
 import { useDragStore } from '../store/dragStore';
@@ -205,6 +206,18 @@ export const ObjectRect = memo(function ObjectRect({ id }: { id: Id }) {
     const sz = objectSize(o.partIds.map((p) => s.project.parts[p]).filter((p): p is Part => !!p));
     return `${sz.w}x${sz.d}`;
   });
+  // a string, so the object re-renders only when a footprint changes
+  const footprintJson = useProjectStore((s) => {
+    const o = s.project.objects[id];
+    if (!o || o.childObjectIds) return '[]';
+    return JSON.stringify(
+      o.partIds.flatMap((p) => {
+        const part = s.project.parts[p];
+        return part ? [partFootprint(part)] : [];
+      }),
+    );
+  });
+  const footprints = useMemo(() => JSON.parse(footprintJson) as PartFootprint[], [footprintJson]);
   const preview = useDragStore((s) => s.objectPositions[id]);
   const flags = useDragStore((s) => s.flags[id]);
   const selected = useSelected('object', id);
@@ -240,7 +253,20 @@ export const ObjectRect = memo(function ObjectRect({ id }: { id: Id }) {
           pointerEvents="none"
         />
       )}
-      <rect x={-w / 2} y={-d / 2} width={w} height={d} className={cls} />
+      <g transform={obj.mirrorX ? 'scale(-1 1)' : undefined}>
+        {footprints.map((f, i) =>
+          f.kind === 'circle' ? (
+            <circle key={i} cx={f.cx} cy={f.cy} r={f.r} className={cls} data-footprint="circle" />
+          ) : (
+            <polygon
+              key={i}
+              points={f.points.map((q) => `${q.x},${q.y}`).join(' ')}
+              className={cls}
+              data-footprint="polygon"
+            />
+          ),
+        )}
+      </g>
       <line
         x1={-w / 2}
         y1={d / 2}

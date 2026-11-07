@@ -1,4 +1,5 @@
 import type { PartShape } from '@rp/schema';
+import { shapeFootprint } from '@rp/geometry';
 import { toMetres } from '@rp/units';
 import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, Shape, type BufferGeometry } from 'three';
 
@@ -32,19 +33,10 @@ export function partGeometry(shape: PartShape): BufferGeometry | null {
         32,
       );
     case 'lshape': {
-      const sx = toMetres(shape.size.x);
-      const sz = toMetres(shape.size.z);
-      const cx = toMetres(shape.cut.x);
-      const cz = toMetres(shape.cut.y);
+      const f = shapeFootprint(shape);
+      if (f.kind !== 'polygon') return null;
       return prism(
-        [
-          [-sx / 2, -sz / 2],
-          [sx / 2, -sz / 2],
-          [sx / 2, sz / 2 - cz],
-          [sx / 2 - cx, sz / 2 - cz],
-          [sx / 2 - cx, sz / 2],
-          [-sx / 2, sz / 2],
-        ],
+        f.points.map((q): [number, number] => [toMetres(q.x), toMetres(q.y)]),
         toMetres(shape.size.y),
       );
     }
