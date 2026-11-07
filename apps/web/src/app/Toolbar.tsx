@@ -7,6 +7,7 @@ import { PRESET_LABELS, type PresetId } from '../objects/presets';
 import type { OpeningKind } from '@rp/schema';
 import type { HelperSettings } from '@rp/geometry';
 import { LengthField } from './fields';
+import { isThemePref } from '../store/theme';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
 
@@ -57,6 +58,7 @@ export function Toolbar({
   const planGrid = useUiStore((s) => s.planGrid);
   const helpers = useUiStore((s) => s.helpers);
   const rotationStep = useUiStore((s) => s.rotationStep);
+  const themePref = useUiStore((s) => s.themePref);
   const canUndo = useProjectStore((s) => s.history.cursor > 0);
   const canRedo = useProjectStore((s) => s.history.cursor < s.history.lastSeq);
   const name = useProjectStore((s) => s.project.name);
@@ -239,6 +241,21 @@ export function Toolbar({
           <option value={1}>1°</option>
           <option value={15}>15°</option>
           <option value={90}>90°</option>
+        </select>
+      </div>
+      <div className="group" role="group" aria-label="Appearance">
+        <label htmlFor="theme-select">Theme</label>
+        <select
+          id="theme-select"
+          data-testid="theme-select"
+          value={themePref}
+          onChange={(e) => {
+            if (isThemePref(e.target.value)) useUiStore.getState().setThemePref(e.target.value);
+          }}
+        >
+          <option value="auto">Auto (follow system)</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
         </select>
       </div>
     </header>

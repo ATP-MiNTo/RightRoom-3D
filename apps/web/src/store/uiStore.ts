@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { DEFAULT_HELPERS, type HelperSettings } from '@rp/geometry';
 import type { Id, OpeningKind } from '@rp/schema';
+import { loadThemePref, saveThemePref, systemPrefersDark, type ThemePref } from './theme';
 import { ceilingHeightError } from './ceilingHeight';
 import { readLocal, writeLocal } from '../persistence/localPrefs';
 
@@ -39,6 +40,9 @@ export interface UiState {
   ceilingHeight: number;
   wallThickness: number;
   message: string;
+  /** App colour preference (per device) and the system scheme. The theme is `selectTheme`. */
+  themePref: ThemePref;
+  systemDark: boolean;
   setTool: (t: Tool) => void;
   select: (kind: Selection['kind'], ids: Id[], partId?: Id | null) => void;
   toggleSelect: (kind: Selection['kind'], id: Id) => void;
@@ -50,6 +54,8 @@ export interface UiState {
   setOpeningKind: (k: OpeningKind) => void;
   setCeilingHeight: (h: number) => void;
   setMessage: (m: string) => void;
+  setThemePref: (p: ThemePref) => void;
+  setSystemDark: (dark: boolean) => void;
 }
 
 const none: Selection = { kind: 'none', ids: [], partId: null };
@@ -64,6 +70,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   ceilingHeight: 2400,
   wallThickness: 100,
   message: '',
+  themePref: loadThemePref(),
+  systemDark: systemPrefersDark(),
   setTool: (tool) => set({ tool }),
   select: (kind, ids, partId = null) =>
     set({ selection: ids.length ? { kind, ids, partId } : none }),
@@ -102,4 +110,9 @@ export const useUiStore = create<UiState>()((set, get) => ({
     else set({ ceilingHeight });
   },
   setMessage: (message) => set({ message }),
+  setThemePref: (themePref) => {
+    saveThemePref(themePref);
+    set({ themePref });
+  },
+  setSystemDark: (systemDark) => set({ systemDark }),
 }));

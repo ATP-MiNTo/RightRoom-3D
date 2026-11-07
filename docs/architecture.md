@@ -93,7 +93,8 @@ consumed as TypeScript source. `packages/geometry` depends on schema types, unit
   database through Dexie. Only `apps/web/src/persistence` talks to it.
 - Batch reads and writes in one transaction. No per-item loops against the database.
 - Validate with zod on every read and on import. There is no validation on write.
-- Helper toggles (placement snapping) and pane sizes live in `localStorage` as per-device settings, not in the
+- Helper toggles (placement snapping), pane sizes and the colour theme choice (see
+  [app-theme.md](features/app-theme.md)) live in `localStorage` as per-device settings, not in the
   project. `localStorage` is reached only through
   [localPrefs.ts](../apps/web/src/persistence/localPrefs.ts) (`readLocal`, `writeLocal`), for per-device
   UI preferences.
@@ -137,10 +138,11 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, and the geometry worker pipeline.                                |
 | Layout                    | [layout.md](features/layout.md)                                       | Partial | Draggable dividers for the plan, 3D view and panel. Sizes stored per device.    |
 | Property hints            | [property-hints.md](features/property-hints.md)                       | Built   | Circled "i" beside property labels explains each in one sentence.               |
+| App theme                 | [app-theme.md](features/app-theme.md)                                 | Built   | Light, Dark or Auto colour theme; the 3D background follows it, the lights do not. |
 | App shell                 | [app-shell.md](features/app-shell.md)                                 | Built   | Toolbar, panels, shortcuts, save status, fixed layout.                                   |
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 
 Not built yet, with no doc until work starts: textures and material calibration, lighting sources
 and moods, render quality levels, walk and top-down cameras, variants UI and compare, history
 panel, project zip export and import, PNG and PDF export, storage warnings, offline install, and
-the phase 2 converter. The app colour theme arrives later as `app-theme.md`.
+the phase 2 converter.

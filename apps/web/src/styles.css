@@ -1,3 +1,5 @@
+/* Light values live in :root. Dark values appear twice: under the system query (no JS needed) and
+   under data-theme='dark'. theme.test.ts keeps the two blocks identical. */
 :root {
   --bg: #f4f5f7;
   --panel: #ffffff;
@@ -7,10 +9,35 @@
   --accent: #1f6feb;
   --danger: #c62828;
   --wall: #4a5360;
-  color-scheme: light dark;
+  --on-accent: #fff;
+  --warn-bg: #fff3cd;
+  --warn-ink: #5b4a00;
+  --warn-text: #8a5a00;
+  --guide: #d81b60;
+  --object-tint: #c89b5c;
+  --shadow: rgb(0 0 0 / 0.25);
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #14181d;
+  --panel: #1c2128;
+  --ink: #e6eaf0;
+  --muted: #9aa5b3;
+  --line: #333b46;
+  --accent: #5b9dff;
+  --danger: #ff6b6b;
+  --wall: #b5bfcc;
+  --on-accent: #0b1220;
+  --warn-bg: #3d3310;
+  --warn-ink: #f3dd8a;
+  --warn-text: #e0b04a;
+  --guide: #ff5c9a;
+  --object-tint: #b8884a;
+  --shadow: rgb(0 0 0 / 0.6);
+  color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #14181d;
     --panel: #1c2128;
     --ink: #e6eaf0;
@@ -19,6 +46,14 @@
     --accent: #5b9dff;
     --danger: #ff6b6b;
     --wall: #b5bfcc;
+    --on-accent: #0b1220;
+    --warn-bg: #3d3310;
+    --warn-ink: #f3dd8a;
+    --warn-text: #e0b04a;
+    --guide: #ff5c9a;
+    --object-tint: #b8884a;
+    --shadow: rgb(0 0 0 / 0.6);
+    color-scheme: dark;
   }
 }
 * {
@@ -63,7 +98,7 @@ button:disabled {
 button.active,
 button[aria-pressed='true'] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .app {
@@ -184,8 +219,8 @@ footer {
   display: none;
   margin: 0;
   padding: 6px 10px;
-  background: #fff3cd;
-  color: #5b4a00;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 @media (max-width: 1023px) {
   .narrow-note {
@@ -303,7 +338,7 @@ footer {
   stroke-width: calc(var(--px) * 3px);
 }
 .object {
-  fill: color-mix(in srgb, #c89b5c 40%, var(--panel));
+  fill: color-mix(in srgb, var(--object-tint) 40%, var(--panel));
   stroke: var(--ink);
   stroke-width: calc(var(--px) * 1px);
   cursor: move;
@@ -341,12 +376,12 @@ footer {
   stroke-width: calc(var(--px) * 1.5px);
 }
 .guide {
-  stroke: #d81b60;
+  stroke: var(--guide);
   stroke-width: calc(var(--px) * 1px);
   stroke-dasharray: calc(var(--px) * 4px);
 }
 .measure-line {
-  stroke: #d81b60;
+  stroke: var(--guide);
   stroke-width: calc(var(--px) * 2px);
 }
 .measure-readout {
@@ -482,8 +517,8 @@ fieldset {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  background: #fff3cd;
-  color: #5b4a00;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
   padding: 6px 10px;
   border-radius: 4px;
   margin-bottom: 8px;
@@ -517,7 +552,7 @@ fieldset {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 12px 16px;
-  box-shadow: 0 8px 28px rgb(0 0 0 / 0.25);
+  box-shadow: 0 8px 28px var(--shadow);
 }
 .dialog ul {
   list-style: none;
@@ -533,5 +568,5 @@ fieldset {
   flex: 1;
 }
 .warn {
-  color: #8a5a00;
+  color: var(--warn-text);
 }
