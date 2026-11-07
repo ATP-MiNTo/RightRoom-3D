@@ -41,19 +41,20 @@ Web UI:
 
 1. Save: "Save as library item" -> `makeLibraryItem` -> `putLibraryItem` -> `useLibrary.upsert` -> `commit("Link to library item")` sets `libraryItemId` and `linkMode: linked`.
 2. Update: "Update library item from this object" -> `makeLibraryItem` with the existing id -> save -> `propagateLibraryItem`: targets linked copies whose part signature differs (the signature drops ids); one commit "Update <name>" rewrites their parts, reusing part ids by index.
-3. Place: "Place linked" or "Place detached" -> `placeLibraryItem` (`roomAt`, which falls back to the first room) -> `newObjectFrom` -> `commit("Place <name>")`.
-4. Open a project: `syncLinkedItems` propagates stale linked copies, one commit per changed item.
+3. Place: "Place linked" or "Place detached" -> `placeLibraryItem` (needs at least one room; `roomAt` gives the room under the point, and outside every room the copy gets no `roomId` or `variantId`) -> `newObjectFrom` -> `commit("Place <name>")`.
+4. Open a project: `syncLinkedItems` finds every stale linked copy across all items and rewrites them in one commit, "Sync library items", with `record: false`: it updates the project, derived state and `change` and marks the project unsaved, but writes no history entry or journal row and leaves the cursor and redo branch alone. Autosave then saves the document and the cursor only. `propagateLibraryItem` (a user edit of an item) stays a normal recorded commit.
 
 ## Rules and invariants
 
-- Detached copies are never touched by `propagateLibraryItem`.
+- Detached copies are never touched by `propagateLibraryItem` or `syncLinkedItems`.
+- Opening a project never changes the undo log.
 - Mirror is not part of item parts; the signature ignores it. Placed copies take `mirrorX` from the item.
 - Item `dims` come from the object's part union at save time. The item id is kept on update.
 - Library data is global. Reads are zod-validated.
 
 ## Tests
 
-- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - "library items": linked copy follows the item; a mirrored linked copy stays mirrored after reopen and update.
+- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - "library items": linked copy follows the item; a mirrored linked copy stays mirrored after reopen and update. "syncing on open": cursor and redo kept, two stale items in one commit; "objects outside every room": a library item placed outside has no room.
 - [linked-library.spec.ts](../../e2e/linked-library.spec.ts) - a linked copy updates in two projects; mirror survives reload and update.
 - [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - library rows.
 - No tests for `LibraryPanel` or `libraryStore`.
@@ -62,6 +63,6 @@ Web UI:
 
 - Groups cannot be saved: `makeLibraryItem` returns null for groups, and `LibraryPanel` ignores the null silently. The inspector hides the actions for groups.
 - No thumbnails, tags, rename, delete or search. Category is free text. `dims` is stored but unused.
-- GLB library items need asset bytes that are in memory only for the project being opened (see [projects-and-persistence.md](projects-and-persistence.md), [glb-import.md](glb-import.md)).
-- Placement is always at the first room's centre, not at a click.
-- Opening a project can write history entries through `syncLinkedItems`.
+- A GLB library item placed in another project loads its bytes from IndexedDB on first render (see [glb-import.md](glb-import.md)); if the asset row is missing the part stays empty and an error is logged until the asset exists.
+- Placement is always at a point inside the first room (its centre when that is inside), not at a click.
+- Because the open-time sync is not recorded, an older undo entry can bring back stale part data for a linked copy until the next open re-syncs it.

@@ -49,7 +49,8 @@ export function checkIntegrity(p: Project): string[] {
     if (!p.levels[c.levelId]) problems.push(`ceiling ${c.id}: unknown level ${c.levelId}`);
   }
   for (const o of Object.values(p.objects)) {
-    if (!p.rooms[o.roomId]) problems.push(`object ${o.id}: unknown room ${o.roomId}`);
+    if (o.roomId !== undefined && !p.rooms[o.roomId])
+      problems.push(`object ${o.id}: unknown room ${o.roomId}`);
     for (const pid of o.partIds) {
       const part = p.parts[pid];
       if (!part) problems.push(`object ${o.id}: unknown part ${pid}`);

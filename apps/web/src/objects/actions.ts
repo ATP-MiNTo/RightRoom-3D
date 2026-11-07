@@ -30,13 +30,12 @@ export const partsOf = (p: Project, objectId: Id): Part[] =>
 
 export const sizeOfObject = (p: Project, objectId: Id): Size => objectSize(partsOf(p, objectId));
 
-/** The room whose inner polygon holds the plan point, or the first room as a fallback. */
+/** The room whose inner polygon holds the plan point, or null when the point is outside every room. */
 export function roomAt(
   p: Project,
   derived: ReturnType<typeof state>['derived'],
   x: number,
   z: number,
-  fallback = true,
 ): { roomId: Id; variantId: Id } | null {
   const inside = (poly: { x: number; y: number }[]) => {
     let hit = false;
@@ -47,12 +46,14 @@ export function roomAt(
     }
     return hit;
   };
-  const rooms = Object.values(p.rooms);
-  const found =
-    rooms.find((r) => derived.rooms[r.id] && inside(derived.rooms[r.id]!.inner)) ??
-    (fallback ? rooms[0] : undefined);
+  const found = Object.values(p.rooms).find(
+    (r) => derived.rooms[r.id] && inside(derived.rooms[r.id]!.inner),
+  );
   return found ? { roomId: found.id, variantId: found.activeVariantId } : null;
 }
+
+/** Placing needs at least one room; a point outside every room is fine and leaves the object roomless. */
+export const hasRooms = (p: Project): boolean => Object.keys(p.rooms).length > 0;
 
 function insertObject(draft: Draft<Project>, object: SceneObject, parts: Part[]): void {
   draft.objects[object.id] = object;
@@ -61,11 +62,11 @@ function insertObject(draft: Draft<Project>, object: SceneObject, parts: Part[])
 
 export function addPreset(preset: PresetId, x: number, z: number, y = 0): Id | null {
   const s = state();
-  const room = roomAt(s.project, s.derived, x, z);
-  if (!room) {
+  if (!hasRooms(s.project)) {
     say('Draw a room first, then add objects to it');
     return null;
   }
+  const room = roomAt(s.project, s.derived, x, z);
   const at: Placement = { ...room, position: { x: roundMm(x), y, z: roundMm(z) } };
   const { object, parts } = instantiatePreset(preset, at);
   if (preset === 'beam') object.position.y = Math.max(0, 2700 - 200);
@@ -166,17 +167,18 @@ function deleteLeaf(draft: Draft<Project>, id: Id): void {
 
 export function deleteObjects(ids: readonly Id[]): boolean {
   const p = state().project;
-  const doomed = ids.filter((id) => !p.objects[id]?.locked);
-  if (doomed.length === 0) return say('Nothing to delete: locked objects stay');
-  return state().commit('Delete objects', (d) => {
-    for (const id of doomed) {
-      const o = d.objects[id];
-      if (!o) continue;
-      if (o.childObjectIds) {
-        for (const c of [...o.childObjectIds]) deleteLeaf(d, c);
-        delete d.objects[id];
-      } else deleteLeaf(d, id);
+  // a group deletes only its unlocked members; it dissolves below if fewer than two remain
+  const doomed = new Set<Id>();
+  for (const id of ids) {
+    const o = p.objects[id];
+    if (!o || o.locked) continue;
+    for (const leaf of o.childObjectIds ?? [id]) {
+      if (!p.objects[leaf]?.locked) doomed.add(leaf);
     }
+  }
+  if (doomed.size === 0) return say('Nothing to delete: locked objects stay');
+  return state().commit('Delete objects', (d) => {
+    for (const id of doomed) deleteLeaf(d, id);
     // groups left with fewer than two members dissolve
     for (const g of Object.values(d.objects)) {
       if (g.childObjectIds && g.childObjectIds.length < 2) dissolve(d, g.id);
@@ -197,7 +199,7 @@ function dissolve(draft: Draft<Project>, groupId: Id): void {
 /**
  * After objects moved: each moved leaf joins the room it now stands in, and every group that
  * lost or gained a member re-centres on its members and takes the room under that centre.
- * An object standing outside every room keeps its room.
+ * An object standing outside every room drops its room and variant.
  */
 function reassignRooms(draft: Draft<Project>, moved: Iterable<Id>): void {
   const s = state();
@@ -208,11 +210,7 @@ function reassignRooms(draft: Draft<Project>, moved: Iterable<Id>): void {
     if (o.childObjectIds) groups.add(id);
     else {
       if (o.groupId) groups.add(o.groupId);
-      const room = roomAt(s.project, s.derived, o.position.x, o.position.z, false);
-      if (room) {
-        o.roomId = room.roomId;
-        o.variantId = room.variantId;
-      }
+      setRoom(o, roomAt(s.project, s.derived, o.position.x, o.position.z));
     }
   }
   for (const gid of groups) {
@@ -225,11 +223,18 @@ function reassignRooms(draft: Draft<Project>, moved: Iterable<Id>): void {
     const zs = members.map((m) => m.position.z);
     g.position.x = roundMm((Math.min(...xs) + Math.max(...xs)) / 2);
     g.position.z = roundMm((Math.min(...zs) + Math.max(...zs)) / 2);
-    const room = roomAt(s.project, s.derived, g.position.x, g.position.z, false);
-    if (room) {
-      g.roomId = room.roomId;
-      g.variantId = room.variantId;
-    }
+    setRoom(g, roomAt(s.project, s.derived, g.position.x, g.position.z));
+  }
+}
+
+/** Sets or deletes the room fields; an optional field is never left as undefined. */
+function setRoom(o: Draft<SceneObject>, room: { roomId: Id; variantId: Id } | null): void {
+  if (room) {
+    o.roomId = room.roomId;
+    o.variantId = room.variantId;
+  } else {
+    delete o.roomId;
+    delete o.variantId;
   }
 }
 
@@ -403,8 +408,8 @@ export function groupObjects(ids: readonly Id[]): Id | null {
     d.objects[gid] = {
       id: gid,
       name: 'Group',
-      roomId: members[0]!.roomId,
-      variantId: members[0]!.variantId,
+      ...(members[0]!.roomId !== undefined ? { roomId: members[0]!.roomId } : {}),
+      ...(members[0]!.variantId !== undefined ? { variantId: members[0]!.variantId } : {}),
       kind: 'furniture',
       position: {
         x: roundMm((Math.min(...xs) + Math.max(...xs)) / 2),
@@ -483,11 +488,11 @@ export function placeLibraryItem(
   mode: 'linked' | 'detached',
 ): Id | null {
   const s = state();
-  const room = roomAt(s.project, s.derived, x, z);
-  if (!room) {
+  if (!hasRooms(s.project)) {
     say('Draw a room first, then add objects to it');
     return null;
   }
+  const room = roomAt(s.project, s.derived, x, z);
   const { object, parts } = newObjectFrom(item.name, 'furniture', item.parts, {
     ...room,
     position: { x: roundMm(x), y: 0, z: roundMm(z) },
@@ -497,6 +502,19 @@ export function placeLibraryItem(
   if (item.mirrorX) object.mirrorX = true;
   s.commit(`Place ${item.name}`, (d) => insertObject(d, object, parts));
   return object.id;
+}
+
+/** Replaces the parts of one linked copy with the item's templates, reusing part ids by index. */
+function rewriteFromItem(d: Draft<Project>, objectId: Id, item: LibraryItem): void {
+  const obj = d.objects[objectId]!;
+  const old = obj.partIds;
+  const next = item.parts.map((tpl, i) => {
+    const id = old[i] ?? newId();
+    return { ...structuredClone(tpl), id, objectId };
+  });
+  for (const id of old.slice(item.parts.length)) delete d.parts[id];
+  for (const part of next) d.parts[part.id] = part;
+  obj.partIds = next.map((x) => x.id);
 }
 
 /**
@@ -512,32 +530,31 @@ export function propagateLibraryItem(item: LibraryItem): number {
   const stale = targets.filter((o) => signature(partsOf(p, o.id)) !== signature(item.parts));
   if (stale.length === 0) return 0;
   state().commit(`Update ${item.name}`, (d) => {
-    for (const o of stale) {
-      const obj = d.objects[o.id]!;
-      const old = obj.partIds;
-      const next = item.parts.map((tpl, i) => {
-        const id = old[i] ?? newId();
-        return { ...structuredClone(tpl), id, objectId: o.id };
-      });
-      for (const id of old.slice(item.parts.length)) delete d.parts[id];
-      for (const part of next) d.parts[part.id] = part;
-      obj.partIds = next.map((x) => x.id);
-    }
+    for (const o of stale) rewriteFromItem(d, o.id, item);
   });
   return stale.length;
 }
 
-/** After opening a project: bring linked copies up to date with the shared library, one commit per changed item. */
+/**
+ * After opening a project: brings every stale linked copy up to date with the shared library in
+ * one commit that is not recorded in the history. Returns the number of objects updated.
+ */
 export function syncLinkedItems(library: readonly LibraryItem[]): number {
   const p = state().project;
   const byId = new Map(library.map((l) => [l.id, l]));
-  const stale = Object.values(p.objects).filter((o) => {
+  const stale: { id: Id; item: LibraryItem }[] = [];
+  for (const o of Object.values(p.objects)) {
     const item = o.libraryItemId ? byId.get(o.libraryItemId) : undefined;
-    return item && o.linkMode === 'linked' && signature(partsOf(p, o.id)) !== signature(item.parts);
-  });
+    if (item && o.linkMode === 'linked' && signature(partsOf(p, o.id)) !== signature(item.parts))
+      stale.push({ id: o.id, item });
+  }
   if (stale.length === 0) return 0;
-  const touched = new Set(stale.map((o) => o.libraryItemId!));
-  let count = 0;
-  for (const id of touched) count += propagateLibraryItem(byId.get(id)!);
-  return count;
+  state().commit(
+    'Sync library items',
+    (d) => {
+      for (const { id, item } of stale) rewriteFromItem(d, id, item);
+    },
+    { record: false },
+  );
+  return stale.length;
 }

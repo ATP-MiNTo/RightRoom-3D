@@ -7,6 +7,8 @@ export interface SizeMetres {
   h: number;
 }
 
+const AXIS_NAME = { w: 'width', d: 'depth', h: 'height' } as const;
+
 export type Target = { w?: Mm; d?: Mm; h?: Mm };
 
 /**
@@ -17,8 +19,8 @@ export type Target = { w?: Mm; d?: Mm; h?: Mm };
 export function scaleFromTarget(bounds: SizeMetres, target: Target, keepRatio: boolean): Size {
   const natural = { w: bounds.w * 1000, d: bounds.d * 1000, h: bounds.h * 1000 };
   const typed = (['w', 'd', 'h'] as const).filter((k) => target[k] !== undefined);
-  if (typed.some((k) => natural[k] <= 0))
-    throw new RangeError('The model has no extent on a typed axis');
+  const flat = typed.find((k) => natural[k] <= 0);
+  if (flat) throw new RangeError(`The model has no size along its ${AXIS_NAME[flat]}`);
   let factor = 1;
   if (keepRatio && typed.length > 0) {
     const k = typed[0]!;

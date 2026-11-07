@@ -167,6 +167,23 @@ describe('selection', () => {
     return r.ok ? '' : r.reason;
   };
 
+  it('groups objects that stand outside every room with each other, not with roomed ones', () => {
+    const loose = {
+      x: obj('x'),
+      y: obj('y'),
+      z: obj('z'),
+    };
+    for (const o of [loose.x, loose.y, loose.z]) {
+      delete o.roomId;
+      delete o.variantId;
+    }
+    const all = { ...objects, ...loose };
+    expect(canGroup(all, ['x', 'y', 'z'])).toEqual({ ok: true });
+    const mixed = canGroup(all, ['x', 'c']);
+    expect(mixed).toMatchObject({ ok: false });
+    expect(mixed.ok ? '' : mixed.reason).toContain('rooms');
+  });
+
   it('only groups two or more free objects of one room', () => {
     expect(canGroup(objects, ['c'])).toMatchObject({ ok: false });
     expect(why(['c', 'g'])).toContain('group');

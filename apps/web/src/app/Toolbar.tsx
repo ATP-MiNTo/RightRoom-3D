@@ -10,6 +10,9 @@ import { LengthField } from './fields';
 import { MODES, MODE_NAMES, type LayoutMode } from './layout';
 import { useLayoutStore } from './layoutStore';
 import { escapeKey } from './shortcuts';
+import { isThemePref } from '../store/theme';
+import type { HintKey } from './hints';
+import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
 
 const TOOLS: { tool: Tool; label: string; key: string }[] = [
   { tool: 'select', label: 'Select', key: 'V' },
@@ -24,14 +27,14 @@ const TOOLS: { tool: Tool; label: string; key: string }[] = [
 const HELPERS: {
   key: Exclude<keyof HelperSettings, 'gridStep'>;
   label: string;
-  shortcut: string;
+  hint: HintKey;
 }[] = [
-  { key: 'surfaceSnap', label: 'Surface snap', shortcut: '1' },
-  { key: 'edgeSnap', label: 'Edge snap', shortcut: '2' },
-  { key: 'alignGuides', label: 'Alignment guides', shortcut: '3' },
-  { key: 'gridSnap', label: 'Grid snap', shortcut: '4' },
-  { key: 'clearance', label: 'Clearance zones', shortcut: '5' },
-  { key: 'collision', label: 'Collision warning', shortcut: '6' },
+  { key: 'surfaceSnap', label: 'Surface snap', hint: 'helper-surface-snap' },
+  { key: 'edgeSnap', label: 'Edge snap', hint: 'helper-edge-snap' },
+  { key: 'alignGuides', label: 'Alignment guides', hint: 'helper-align-guides' },
+  { key: 'gridSnap', label: 'Grid snap', hint: 'helper-grid-snap' },
+  { key: 'clearance', label: 'Clearance zones', hint: 'helper-clearance' },
+  { key: 'collision', label: 'Collision warning', hint: 'helper-collision' },
 ];
 
 const OPENING_KINDS: [OpeningKind, string][] = [
@@ -58,6 +61,7 @@ export function Toolbar({
   const planGrid = useUiStore((s) => s.planGrid);
   const helpers = useUiStore((s) => s.helpers);
   const rotationStep = useUiStore((s) => s.rotationStep);
+  const themePref = useUiStore((s) => s.themePref);
   const canUndo = useProjectStore((s) => s.history.cursor > 0);
   const canRedo = useProjectStore((s) => s.history.cursor < s.history.lastSeq);
   const name = useProjectStore((s) => s.project.name);
@@ -109,31 +113,43 @@ export function Toolbar({
         ))}
       </div>
       {tool === 'opening' && (
-        <select
-          aria-label="Opening type"
-          data-testid="opening-type"
-          value={openingKind}
-          onChange={(e) => useUiStore.getState().setOpeningKind(e.target.value as OpeningKind)}
-        >
-          {OPENING_KINDS.map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <>
+          <select
+            aria-label="Opening type"
+            aria-describedby={hintIdFor('opening-type')}
+            data-testid="opening-type"
+            value={openingKind}
+            onChange={(e) => useUiStore.getState().setOpeningKind(e.target.value as OpeningKind)}
+          >
+            {OPENING_KINDS.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <InfoHint
+            hint="opening-tool-type"
+            label="opening type"
+            popId={hintIdFor('opening-type')}
+          />
+        </>
       )}
       {tool === 'ceiling' && (
         <LengthField
           label="Section height"
+          hint="ceiling-new-height"
           value={ceilingHeight}
           testId="ceiling-tool-height"
           onCommit={(mm) => useUiStore.getState().setCeilingHeight(mm)}
         />
       )}
       <div className="group" role="group" aria-label="Grid">
-        <label htmlFor="grid-step">Grid</label>
+        <FieldLabel htmlFor="grid-step" hint="grid">
+          Grid
+        </FieldLabel>
         <select
           id="grid-step"
+          aria-describedby={hintIdFor('grid-step')}
           data-testid="grid-step"
           value={planGrid}
           onChange={(e) =>
@@ -158,19 +174,29 @@ export function Toolbar({
         </button>
       </div>
       <div className="group helpers" role="group" aria-label="Placement helpers">
-        {HELPERS.map(({ key, label, shortcut }) => (
-          <label key={key} className="check" title={`${label} (${shortcut})`}>
-            <input
-              type="checkbox"
-              data-testid={`helper-${key}`}
-              checked={helpers[key]}
-              onChange={(e) => useUiStore.getState().setHelper(key, e.target.checked)}
-            />
-            {label}
-          </label>
+        {HELPERS.map(({ key, label, hint }) => (
+          <CheckWithHint
+            key={key}
+            hint={hint}
+            label={label.toLowerCase()}
+            controlId={`helper-${key}`}
+          >
+            <label className="check">
+              <input
+                type="checkbox"
+                id={`helper-${key}`}
+                aria-describedby={hintIdFor(`helper-${key}`)}
+                data-testid={`helper-${key}`}
+                checked={helpers[key]}
+                onChange={(e) => useUiStore.getState().setHelper(key, e.target.checked)}
+              />
+              {label}
+            </label>
+          </CheckWithHint>
         ))}
         <select
           aria-label="Grid snap step"
+          aria-describedby={hintIdFor('helper-grid-step')}
           data-testid="helper-gridStep"
           value={helpers.gridStep}
           onChange={(e) =>
@@ -183,6 +209,11 @@ export function Toolbar({
           <option value={50}>5 cm</option>
           <option value={100}>10 cm</option>
         </select>
+        <InfoHint
+          hint="helper-grid-step"
+          label="grid snap step"
+          popId={hintIdFor('helper-grid-step')}
+        />
         <button
           type="button"
           data-testid="helpers-off"
@@ -199,9 +230,12 @@ export function Toolbar({
         </button>
       </div>
       <div className="group" role="group" aria-label="Rotation step">
-        <label htmlFor="rotation-step">Rotate by</label>
+        <FieldLabel htmlFor="rotation-step" hint="rotate-by">
+          Rotate by
+        </FieldLabel>
         <select
           id="rotation-step"
+          aria-describedby={hintIdFor('rotation-step')}
           data-testid="rotation-step"
           value={rotationStep}
           onChange={(e) =>
@@ -232,6 +266,21 @@ export function Toolbar({
               {MODE_NAMES[m]}
             </option>
           ))}
+        </select>
+      </div>
+      <div className="group" role="group" aria-label="Appearance">
+        <label htmlFor="theme-select">Theme</label>
+        <select
+          id="theme-select"
+          data-testid="theme-select"
+          value={themePref}
+          onChange={(e) => {
+            if (isThemePref(e.target.value)) useUiStore.getState().setThemePref(e.target.value);
+          }}
+        >
+          <option value="auto">Auto (follow system)</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
         </select>
       </div>
     </header>

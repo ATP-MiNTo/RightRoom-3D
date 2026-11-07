@@ -74,4 +74,11 @@ describe('Toolbar placement helpers', () => {
     expect(Object.keys(useProjectStore.getState().project.objects)).toHaveLength(0);
     expect(useUiStore.getState().message).toMatch(/room/i);
   });
+
+  it('does not toggle a helper when its hint is clicked', () => {
+    renderBar();
+    fireEvent.click(screen.getByTestId('hint-helper-edge-snap'));
+    expect(screen.getByTestId('helper-edgeSnap')).toBeChecked();
+    expect(useUiStore.getState().helpers.edgeSnap).toBe(true);
+  });
 });

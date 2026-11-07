@@ -6,6 +6,8 @@ export interface DirtySet {
   walls: Set<Id>;
   /** Walls that no longer exist. */
   removedWalls: Set<Id>;
+  /** Nodes that were added, moved or removed. */
+  nodes: Set<Id>;
   /** Floors, ceilings and bulkheads are rebuilt as a unit when anything structural changed. */
   level: boolean;
   /** Everything (project load). */
@@ -15,12 +17,14 @@ export interface DirtySet {
 export const emptyDirty = (): DirtySet => ({
   walls: new Set(),
   removedWalls: new Set(),
+  nodes: new Set(),
   level: false,
   all: false,
 });
 export const allDirty = (): DirtySet => ({
   walls: new Set(),
   removedWalls: new Set(),
+  nodes: new Set(),
   level: true,
   all: true,
 });
@@ -36,6 +40,9 @@ function wallsByNode(p: Project): Map<Id, Id[]> {
   }
   return m;
 }
+
+/** Wall fields that steer later edits but move nothing by themselves. `faces` is geometry. */
+const NON_GEOMETRY_WALL_FIELDS: ReadonlySet<string> = new Set(['grow']);
 
 const bounds = (pts: readonly Vec2[]) => ({
   minX: Math.min(...pts.map((p) => p.x)),
@@ -80,9 +87,11 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
     switch (table) {
       case 'nodes':
         d.level = true;
+        d.nodes.add(id);
         addAtNode(id);
         break;
       case 'walls': {
+        if (NON_GEOMETRY_WALL_FIELDS.has(String(patch.path[2]))) break;
         d.level = true;
         d.walls.add(id);
         for (const w of [before.walls[id], after.walls[id]]) {

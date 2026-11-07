@@ -22,7 +22,9 @@ export function roomsAtRisk(p: Project): RoomLoss[] {
   const detected = detectRooms(graphOf(p));
   const { removed } = matchRooms(detected, Object.values(p.rooms));
   const counts = new Map<Id, number>();
-  for (const o of Object.values(p.objects)) counts.set(o.roomId, (counts.get(o.roomId) ?? 0) + 1);
+  for (const o of Object.values(p.objects)) {
+    if (o.roomId) counts.set(o.roomId, (counts.get(o.roomId) ?? 0) + 1);
+  }
   return removed
     .map((id) => ({ roomId: id, name: p.rooms[id]!.name, objectCount: counts.get(id) ?? 0 }))
     .filter((r) => r.objectCount > 0);
@@ -45,7 +47,8 @@ function removeRoom(draft: Draft<Project>, roomId: Id): void {
   if (!room) return;
   for (const vid of room.variantIds) delete draft.variants[vid];
   for (const o of Object.values(draft.objects)) {
-    if (o.roomId !== roomId) continue;
+    // objects with no room stand outside every room and are never removed with one
+    if (o.roomId === undefined || o.roomId !== roomId) continue;
     for (const pid of o.partIds) delete draft.parts[pid];
     delete draft.objects[o.id];
   }

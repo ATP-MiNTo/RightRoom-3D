@@ -32,7 +32,14 @@ export interface ProjectState {
   commit: (
     label: string,
     recipe: (draft: Draft<Project>) => void,
-    opts?: { structural?: boolean },
+    opts?: {
+      structural?: boolean;
+      /**
+       * `false` applies the change without a history entry, journal row or redo truncation.
+       * Used for housekeeping that is not a user edit, such as syncing library copies on open.
+       */
+      record?: false;
+    },
   ) => boolean;
   undo: () => boolean;
   redo: () => boolean;
@@ -65,6 +72,15 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
     if (patches.length === 0) return false;
     const at = performance.now();
     const dirty = computeDirty(s.project, next, patches);
+    if (opts?.record === false) {
+      set({
+        project: next,
+        derived: derive(next, s.derived, dirty),
+        change: { version: s.change.version + 1, dirty, at, kind: 'commit' },
+        saveStatus: 'unsaved',
+      });
+      return true;
+    }
     const seq = s.history.cursor + 1;
     const entry = describeEntry(next.id, seq, label, patches, inverse);
     // Drop the redo branch, then the oldest entries beyond the cap.

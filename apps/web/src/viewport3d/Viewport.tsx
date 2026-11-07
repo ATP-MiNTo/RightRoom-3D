@@ -2,6 +2,8 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useEffect } from 'react';
 import { ACESFilmicToneMapping } from 'three';
+import { selectTheme, VIEWPORT_BG } from '../store/theme';
+import { useUiStore } from '../store/uiStore';
 import { useProjectStore } from '../store/projectStore';
 import { useObjectIds } from '../store/selectors';
 import { LevelGeometry } from './LevelGeometry';
@@ -35,6 +37,14 @@ function LayoutRedraw({ redrawKey }: { redrawKey: string }) {
   return null;
 }
 
+/** Sets the clear colour from the app theme and repaints the demand-driven canvas. */
+function Background() {
+  const color = useUiStore((s) => VIEWPORT_BG[selectTheme(s)]);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => invalidate(), [color, invalidate]);
+  return <color attach="background" args={[color]} />;
+}
+
 function Scene({ redrawKey }: { redrawKey: string }) {
   const ids = useObjectIds();
   return (
@@ -66,7 +76,7 @@ export default function Viewport({ redrawKey }: { redrawKey: string }) {
         frameCamera(camera, controls, useProjectStore.getState().project)
       }
     >
-      <color attach="background" args={['#dfe3e8']} />
+      <Background />
       <Scene redrawKey={redrawKey} />
       <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />
     </Canvas>

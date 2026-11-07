@@ -4,7 +4,7 @@ Status: Partial. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md
 
 ## Purpose
 
-Rooms are never drawn. They are the closed faces of the wall graph and are re-detected on every structural edit. A room keeps its id when its old walls overlap the new face (largest overlap wins, ties go to the lowest id). New rooms get the name "Room N" and one variant "Design A". A room that disappears is removed together with its variants, objects, parts and lights. Display and measurement use the room-side (inner) polygon.
+Rooms are never drawn. They are the closed faces of the wall graph and are re-detected on every structural edit. A room keeps its id when its old walls overlap the new face (largest overlap wins, ties go to the lowest id). New rooms get the name "Room N" and one variant "Design A". A room that disappears is removed together with its variants, lights and the objects that belong to it (objects outside every room are kept), with their parts. Display and measurement use the room-side (inner) polygon.
 
 Built: shared walls, dividing walls that split a room, typed inner lengths. Not built: a room rename UI, a variant UI, materials per room.
 
@@ -51,7 +51,7 @@ Workers:
 1. Structural commit -> `reconcile`: `detectRooms(graphOf(p))` -> `matchRooms` against existing rooms -> `removeRoom` for rooms that vanished -> matched rooms get new `wallIds` -> new rooms get a new id, variant "Design A" and name "Room N" -> ceilings are clipped to room polygons and uncovered room area gets a 2700 mm section.
 2. `derive` recomputes `detectRooms` and `innerRoom` when the level is dirty.
 3. Wall delete -> `previewDeleteWalls` -> `roomsAtRisk` -> confirm text.
-4. Object to room: `roomAt` does point-in-polygon on inner polygons; `reassignRooms` runs after moves.
+4. Object to room: `roomAt` does point-in-polygon on inner polygons and returns null outside every room; `reassignRooms` runs after moves and sets or deletes `roomId` and `variantId` on the moved object (and on its group, by the group's centre).
 
 ## Rules and invariants
 
@@ -71,7 +71,7 @@ Workers:
 
 - No room rename UI: `renameRoom` has no caller.
 - Only variant "Design A" is ever created. No add, switch or compare UI (PRD variants and compare are not built).
-- Possible bug: `roomAt` falls back to the first room when the point is outside every room. Callers using the default are `addPreset`, `placeLibraryItem` and `addImported`, so a click-placed object outside all rooms goes into the first room. Only `reassignRooms` passes `false`.
+- An object outside every room belongs to no room (`roomId` is optional): it is not counted by `roomsAtRisk` and `removeRoom` never deletes it.
 - Only outer faces are rooms. Islands and holes are not modelled.
 - Rooms removed by a wall move or a thickness change vanish silently.
 - Rooms are not selectable.

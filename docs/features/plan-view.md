@@ -1,6 +1,6 @@
 # Plan view
 
-Status: Built. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md](walls.md), [openings.md](openings.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md), [objects.md](objects.md), [object-snapping.md](object-snapping.md), [app-shell.md](app-shell.md).
+Status: Built. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md](walls.md), [wall-snapping.md](wall-snapping.md), [openings.md](openings.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md), [objects.md](objects.md), [object-snapping.md](object-snapping.md), [app-shell.md](app-shell.md).
 
 ## Purpose
 
@@ -27,7 +27,7 @@ Web UI:
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `GridLayer`, `RoomFill`, `WallShape`, `OpeningSymbol`, `CeilingShape`, `DimensionLabels`, `ObjectRect`, `GroupOutline`.
 - [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts) - `usePlanView`, `screenToMm`, `mmToScreen`.
 - [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - `partAtPoint`: part drill-in only.
-- [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - wall-drawing snap: `snapToGrid`, `nearestNode`, `nearestOnWall`, `snapPlanPoint`, `axisLock`, `axisDirection`.
+- [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - plan snap helpers: `snapToGrid`, `nearestNode`, `nearestOnWall`, `snapPlanPoint` (used by the opening, column, beam and ceiling tools and the measure tool's grid fallback), `axisDirection`. `axisLock` is unused. The wall tool uses `snapWallPoint` instead; see [wall-snapping.md](wall-snapping.md).
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - `selectTool`, `selectTarget`, drag threshold, guides overlay.
 - [wall.tsx](../../apps/web/src/plan2d/tools/wall.tsx), [placement.tsx](../../apps/web/src/plan2d/tools/placement.tsx) - wall, opening, column, beam and ceiling tools.
 - [measure.tsx](../../apps/web/src/plan2d/tools/measure.tsx) - `measureTool`, `snapMeasure`, `MeasureReadout`.
@@ -40,7 +40,7 @@ Web UI:
 
 1. Pointer events on the SVG go to the current tool. The tool is read from the store on every event, so a click right after a tool switch is not lost. `toPointer` converts client pixels to mm through `viewStore`.
 2. Select: clicking an object selects its group or itself (`clickTarget`); Ctrl toggles; a drag beyond 4 px starts `beginDrag`. Clicking a wall, opening or ceiling selects it (`selectTarget`). Clicking empty space or a room clears the selection and starts a pan. Double-click on an object drills into the part under the pointer (`partAtPoint`).
-3. Wall drawing snap: `snapPlanPoint` snaps to an existing node, then a wall centre line (radius 100 mm), then the grid; `axisLock` constrains the second point to one axis.
+3. Wall drawing snap: the wall tool calls `snapWallPoint` on every move and click, with pixel radii. See [wall-snapping.md](wall-snapping.md). Other placement tools still use `snapPlanPoint`: an existing node, then a wall centre line (radius 100 mm), then the grid.
 4. Measure: two clicks set a and b; `snapMeasure` snaps to inner room corners within 100 mm, else to the grid.
 5. Fit on load: a subscription on change kind `load` fits the node bounding box.
 
@@ -50,10 +50,11 @@ Web UI:
 - Pointer-to-mm conversion goes only through `viewStore` (`screenToMm`).
 - Plan units are mm, y down. Object rectangles use `rotate(-yaw)`.
 - Hit testing is DOM-based: the nearest element with `data-kind` and `data-id` (`targetOf`), not geometric. Keep those attributes on selectable shapes.
-- The wall-drawing snap radius (100 mm) is separate from the object-drag snap distances (see [object-snapping.md](object-snapping.md)).
+- The wall tool's snap radii are screen pixels ([wall-snapping.md](wall-snapping.md)). The 100 mm radius in `snapPlanPoint` applies to the other placement tools. Both are separate from the object-drag snap distances (see [object-snapping.md](object-snapping.md)).
 
 ## Tests
 
+- Wall tool tests are listed in [wall-snapping.md](wall-snapping.md).
 - [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts), [snapping.test.ts](../../apps/web/src/plan2d/snapping.test.ts), [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts).
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - plan coordinates and the measure readout (400 x 350 cm).
 - [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - plan tools in use.

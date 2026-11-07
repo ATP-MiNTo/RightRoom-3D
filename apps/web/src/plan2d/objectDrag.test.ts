@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyProject } from '@rp/schema';
+import { obbBounds } from '@rp/geometry';
 import { planClearance } from '../objects/clearance';
 import { addPreset, updateObject } from '../objects/actions';
-import { drawWall } from '../store/actions';
+import { addOpening, drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
-import { infoOf, itemOf } from './objectDrag';
+import { infoOf, itemOf, swingZones } from './objectDrag';
 
 const store = () => useProjectStore.getState();
 
@@ -40,5 +41,20 @@ describe('clearance of a mirrored object', () => {
     expect(planClearance(c, true)).toEqual({ front: 10, back: 20, left: 30, right: 200 });
     expect(planClearance(c, false)).toBe(c);
     expect(planClearance(c, undefined)).toBe(c);
+  });
+});
+
+describe('swingZones', () => {
+  it('puts a door without a swing on the -n side, as the panel shows "in"', () => {
+    const wallId = Object.values(store().project.walls).find((w) => {
+      const a = store().project.nodes[w.startNodeId]!.pos;
+      const b = store().project.nodes[w.endNodeId]!.pos;
+      return a.y === 0 && b.y === 0;
+    })!.id;
+    const id = addOpening(wallId, 2000, 'swingDoor', 'right')!;
+    store().commit('Clear swing', (d) => void delete d.openings[id]!.swing);
+    const zones = swingZones(store().project);
+    expect(zones).toHaveLength(1);
+    expect(obbBounds(zones[0]!).maxY).toBeLessThanOrEqual(0);
   });
 });
