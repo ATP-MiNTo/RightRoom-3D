@@ -27,6 +27,8 @@ export interface WallFace {
   skirting?: { height: Mm; depth: Mm };
   crown?: { height: Mm; depth: Mm };
 }
+/** Which face stays put when a wall's thickness changes; "both" keeps the centre line. */
+export type GrowSide = 'both' | 'left' | 'right';
 export interface Wall {
   id: Id;
   levelId: Id;
@@ -36,6 +38,11 @@ export interface Wall {
   thickness: Mm;
   /** Relative to start -> end; "left" of direction d is (d.y, -d.x) in plan space. */
   faces: { left: WallFace; right: WallFace };
+  /**
+   * Where extra thickness goes. Absent means the automatic default (see `growSideOf` in the
+   * geometry package). Only stored when the user picks a side.
+   */
+  grow?: GrowSide;
 }
 export interface Room {
   id: Id;

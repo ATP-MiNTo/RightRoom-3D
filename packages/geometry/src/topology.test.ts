@@ -2,10 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { boundsOf, topologyOf, wallFootprint, wallShape } from './footprints';
 import { addWallChain, orphanNodes, splitWallAt, wallsAtNode } from './graphOps';
 import { traceFaces } from './halfEdge';
-import { detectRooms, matchRooms } from './rooms';
+import { detectRooms, matchRooms, roomSidesByWall } from './rooms';
+import { growSideOf } from './growSide';
 import { polyArea, type GraphIn } from './types';
 import { chain } from './testUtils';
-import { moveNodeOrtho, moveWallPerpendicular, setInnerLength } from './orthoNode';
+import {
+  collinearWallIds,
+  moveNodeOrtho,
+  moveWallPerpendicular,
+  setInnerLength,
+} from './orthoNode';
 import { innerLength } from './measure';
 
 const square = () =>
@@ -309,5 +315,35 @@ describe('graph ops', () => {
     expect(wallsAtNode(g, 'n0').sort()).toEqual(['w0', 'w3']);
     expect(orphanNodes(g, new Set(['w0', 'w1', 'w2', 'w3']))).toHaveLength(4);
     expect(orphanNodes(g, new Set(['w0']))).toEqual([]);
+  });
+});
+
+describe('growSideOf and collinearWallIds', () => {
+  const g = twoRooms();
+  const sides = roomSidesByWall(g, detectRooms(g));
+
+  it('grows on both sides when rooms are on both faces', () => {
+    expect(growSideOf({}, sides.get('MD'))).toBe('both');
+  });
+
+  it('grows outside when only one face has a room', () => {
+    // AM runs +x with its room below (y down), which is the right face; outside is left.
+    expect(sides.get('AM')).toEqual({ left: false, right: true });
+    expect(growSideOf({}, sides.get('AM'))).toBe('left');
+    // DE runs -x with its room above, which is its right face too.
+    expect(growSideOf({}, { left: true, right: false })).toBe('right');
+  });
+
+  it('keeps the centre for a wall with no room, and honours an explicit choice', () => {
+    expect(growSideOf({}, undefined)).toBe('both');
+    expect(growSideOf({}, { left: false, right: false })).toBe('both');
+    expect(growSideOf({ grow: 'right' }, sides.get('AM'))).toBe('right');
+    expect(growSideOf({ grow: 'both' }, sides.get('AM'))).toBe('both');
+  });
+
+  it('finds the walls of one straight line', () => {
+    expect(collinearWallIds(g, 'AM').sort()).toEqual(['AM', 'MB']);
+    expect(collinearWallIds(g, 'MD')).toEqual(['MD']);
+    expect(collinearWallIds(g, 'nope')).toEqual([]);
   });
 });

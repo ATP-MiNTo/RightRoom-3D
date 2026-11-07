@@ -24,7 +24,7 @@ The PRD expects image and texture workers (calibration); none exist.
 
 Web store:
 
-- [dirty.ts](../../apps/web/src/store/dirty.ts) - `computeDirty`: patches to dirty walls, level and ceilings. `hasGeometryWork` is unused.
+- [dirty.ts](../../apps/web/src/store/dirty.ts) - `computeDirty`: patches to dirty walls, level and ceilings. A patch on a wall's `grow` field alone dirties nothing. `hasGeometryWork` is unused.
 - [derived.ts](../../apps/web/src/store/derived.ts) - `derive`.
 - [graph.ts](../../apps/web/src/store/graph.ts) - `graphOf`. [selectors.ts](../../apps/web/src/store/selectors.ts) - per-entity hooks.
 - [projectStore.ts](../../apps/web/src/store/projectStore.ts) - sets `change` on every commit, undo, redo and load.
@@ -66,7 +66,7 @@ Geometry (run in the worker or on the main thread):
 
 ## Tests
 
-- No direct tests of `computeDirty`, `derive`, `geometryClient` coalescing, `meshCache` or `buildScene`. They are covered indirectly by [store.test.ts](../../apps/web/src/store/store.test.ts), [walls.test.ts](../../packages/geometry/src/walls.test.ts), [ceilings.test.ts](../../packages/geometry/src/ceilings.test.ts), [topology.test.ts](../../packages/geometry/src/topology.test.ts), [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) and `AabbGridIndex` in [objects.test.ts](../../packages/geometry/src/objects.test.ts).
+- `computeDirty` has only the thickness and grow cases tested directly ("wall thickness and grow side" in store.test.ts). No direct tests of `derive`, `geometryClient` coalescing, `meshCache` or `buildScene`. They are covered indirectly by [store.test.ts](../../apps/web/src/store/store.test.ts), [walls.test.ts](../../packages/geometry/src/walls.test.ts), [ceilings.test.ts](../../packages/geometry/src/ceilings.test.ts), [topology.test.ts](../../packages/geometry/src/topology.test.ts), [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) and `AabbGridIndex` in [objects.test.ts](../../packages/geometry/src/objects.test.ts).
 - [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts) - edit to 3D within 100 ms.
 
 ## Known gaps and decisions

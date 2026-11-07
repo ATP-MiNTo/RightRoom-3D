@@ -2,13 +2,16 @@ import { produce, type Draft } from 'immer';
 import {
   MIN_WALL_LENGTH,
   applyNewSection,
+  collinearWallIds,
   detectRooms,
+  growSideOf,
   moveWallPerpendicular,
   setInnerLength,
   type MoveResult,
 } from '@rp/geometry';
 import {
   newId,
+  type GrowSide,
   type Id,
   type Opening,
   type OpeningKind,
@@ -66,6 +69,7 @@ function nodeAt(draft: Draft<Project>, p: Vec2): Id {
       endNodeId: w.endNodeId,
       thickness: w.thickness,
       faces: JSON.parse(JSON.stringify(w.faces)) as Wall['faces'],
+      ...(w.grow ? { grow: w.grow } : {}),
     };
     w.endNodeId = nodeId;
     // Openings follow the part of the wall they sit on; one that straddles the cut is removed.
@@ -124,12 +128,17 @@ export function drawWall(from: Vec2, to: Vec2, thickness: number): boolean {
   );
 }
 
-function applyMove(label: string, result: MoveResult): boolean {
+function applyMove(
+  label: string,
+  result: MoveResult,
+  alsoChange?: (draft: Draft<Project>) => void,
+): boolean {
   if ('error' in result) return fail(result.error);
   if (Object.keys(result.moved).length === 0) return false;
   return state().commit(
     label,
     (draft) => {
+      alsoChange?.(draft);
       const before = Object.fromEntries(
         Object.keys(result.moved).map((id) => [id, { ...draft.nodes[id]!.pos }]),
       );
@@ -202,11 +211,52 @@ export function moveWall(wallId: Id, offset: number): boolean {
   );
 }
 
+/**
+ * Changes a wall's thickness. With grow side "both" only this wall changes and the centre line
+ * stays. With "left" or "right" the opposite face stays put: every wall on the same straight line
+ * gets the same change and the line shifts half of it towards the growing side, in one commit.
+ */
 export function setWallThickness(wallId: Id, thickness: number): boolean {
   const t = Math.round(thickness / 2) * 2;
   if (t < 20) return fail('Wall thickness must be at least 20 mm');
-  return state().commit('Change wall thickness', (d) => void (d.walls[wallId]!.thickness = t), {
-    structural: true,
+  const p = state().project;
+  const wall = p.walls[wallId];
+  if (!wall) return false;
+  const delta = t - wall.thickness;
+  if (delta === 0) return false;
+  const side = growSideOf(wall, state().derived.roomSides.get(wallId));
+  if (side === 'both') {
+    return state().commit('Change wall thickness', (d) => void (d.walls[wallId]!.thickness = t), {
+      structural: true,
+    });
+  }
+
+  const g = graphOf(p);
+  const line = collinearWallIds(g, wallId);
+  const tooThin = line.find((id) => p.walls[id]!.thickness + delta < 20);
+  if (tooThin)
+    return fail('Wall thickness must be at least 20 mm on every wall of this straight line');
+  const a = p.nodes[wall.startNodeId]!.pos;
+  const b = p.nodes[wall.endNodeId]!.pos;
+  const dir = { x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) };
+  // Face normals: left is (d.y, -d.x), right is (-d.y, d.x). The centre line moves towards the
+  // growing face by half the change, so the opposite face stays where it was.
+  const normal = side === 'left' ? { x: dir.y, y: -dir.x } : { x: -dir.y, y: dir.x };
+  const shift = ((normal.x + normal.y) * delta) / 2;
+  const result = moveWallPerpendicular(g, wallId, shift);
+  if ('error' in result) return fail(`Cannot grow the wall on that side: ${result.error}`);
+  return applyMove('Change wall thickness', result, (draft) => {
+    for (const id of line) draft.walls[id]!.thickness += delta;
+  });
+}
+
+/** Picks the side a wall grows on when its thickness changes; null goes back to automatic. */
+export function setWallGrow(wallId: Id, side: GrowSide | null): boolean {
+  return state().commit('Change wall grow side', (d) => {
+    const w = d.walls[wallId];
+    if (!w) return;
+    if (side) w.grow = side;
+    else delete w.grow;
   });
 }
 

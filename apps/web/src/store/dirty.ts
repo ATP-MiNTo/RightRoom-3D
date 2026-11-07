@@ -83,6 +83,8 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
         addAtNode(id);
         break;
       case 'walls': {
+        // The grow side only steers later thickness changes; it moves nothing by itself.
+        if (patch.path[2] === 'grow') break;
         d.level = true;
         d.walls.add(id);
         for (const w of [before.walls[id], after.walls[id]]) {

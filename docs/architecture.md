@@ -60,7 +60,7 @@ which the plan and the 3D view read, and commit once on release.
   `rotate(-yaw)` because SVG y points down.
 - An object's origin is the bottom centre of its footprint (y is the base height). Part positions
   are part centres in object-local space.
-- Wall thickness is even and at least 20 mm. The wall's stored reference is its centre line.
+- Wall thickness is even and at least 20 mm. The wall's stored reference is its centre line. A thickness change can keep one face fixed (the wall's Grow side) by shifting the line; see [walls.md](features/walls.md).
 
 See [units-and-length-input.md](features/units-and-length-input.md).
 
@@ -120,7 +120,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog. No export or import.             |
 | History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads. No history panel.               |
 | Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                           |
-| Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, trim, delete.          |
+| Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, grow side, trim, delete.       |
 | Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids. No naming or variant UI.    |
 | Openings                  | [openings.md](features/openings.md)                                   | Partial | Doors and windows cut into walls. Sliding doors have no real behaviour.         |
 | Ceilings and bulkheads    | [ceilings-and-bulkheads.md](features/ceilings-and-bulkheads.md)       | Partial | Flat rectangular sections with bulkheads between heights.                       |

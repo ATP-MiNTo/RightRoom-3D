@@ -110,6 +110,22 @@ export function moveWallPerpendicular(g: GraphIn, wallId: Id, offset: number): M
 }
 
 /**
+ * The straight line a wall belongs to: the wall plus every wall connected to it through
+ * collinear walls. These are exactly the walls that `moveWallPerpendicular` carries sideways.
+ */
+export function collinearWallIds(g: GraphIn, wallId: Id): Id[] {
+  const w = g.walls[wallId];
+  if (!w) return [];
+  const { horizontal } = wallAxis(g, w);
+  const { x, y } = classes(g);
+  const cls = horizontal ? y : x;
+  const root = cls.find(w.a);
+  return Object.values(g.walls)
+    .filter((o) => wallAxis(g, o).horizontal === horizontal && cls.find(o.a) === root)
+    .map((o) => o.id);
+}
+
+/**
  * Makes the room-side face of `wallId` exactly `innerLen` long by sliding the far end node
  * along the wall. Errors out if a joint prevents the exact length.
  */

@@ -1,6 +1,8 @@
+import { growSideOf } from '@rp/geometry';
 import { formatLength } from '@rp/units';
-import type { Id, Opening, OpeningKind } from '@rp/schema';
+import type { GrowSide, Id, Opening, OpeningKind } from '@rp/schema';
 import { memo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { ObjectInspector } from '../objects/ObjectInspector';
 import { MultiSelectPanel } from '../objects/MultiSelectPanel';
 import {
@@ -11,6 +13,7 @@ import {
   previewDeleteWalls,
   roomsOfWall,
   setCeilingHeight,
+  setWallGrow,
   setWallInnerLength,
   setWallThickness,
   setWallTrim,
@@ -19,6 +22,7 @@ import {
 import { useProjectStore } from '../store/projectStore';
 import { useCeiling, useOpening, useWall } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
+import { roomNamesOnFaces } from '../store/wallRooms';
 import { LengthField } from './fields';
 
 const KINDS: [OpeningKind, string][] = [
@@ -57,6 +61,13 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
       .map((r) => s.project.rooms[r]?.name ?? '')
       .join(','),
   );
+  const [leftRoom, rightRoom] = useProjectStore(
+    useShallow((s) => roomNamesOnFaces(s.project, s.derived, id)),
+  );
+  const grow = useProjectStore((s) => {
+    const w = s.project.walls[id];
+    return w ? growSideOf(w, s.derived.roomSides.get(id)) : 'both';
+  });
   if (!wall) return null;
   const roomIds = rooms ? rooms.split(',') : [];
   const lengths = Object.fromEntries(
@@ -86,6 +97,19 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
         testId="wall-thickness"
         onCommit={(mm) => setWallThickness(id, mm)}
       />
+      <div className="field">
+        <label htmlFor="wall-grow">Grow</label>
+        <select
+          id="wall-grow"
+          data-testid="wall-grow"
+          value={grow}
+          onChange={(e) => setWallGrow(id, e.target.value as GrowSide)}
+        >
+          <option value="both">Both sides</option>
+          <option value="left">{leftRoom ? `${leftRoom} side` : 'Outside'}</option>
+          <option value="right">{rightRoom ? `${rightRoom} side` : 'Outside'}</option>
+        </select>
+      </div>
       <LengthField
         label="Move sideways by"
         value={0}

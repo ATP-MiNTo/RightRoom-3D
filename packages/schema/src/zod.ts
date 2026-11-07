@@ -20,6 +20,7 @@ export const wallSchema = z.object({
   endNodeId: id,
   thickness: mm.min(20).refine((t) => t % 2 === 0, 'thickness must be an even number of mm'),
   faces: z.object({ left: wallFace, right: wallFace }),
+  grow: z.enum(['both', 'left', 'right']).optional(),
 });
 export const roomSchema = z.object({
   id,
