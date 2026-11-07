@@ -171,6 +171,8 @@ export function buildWallChunk(
     if (crown) {
       const range = sign > 0 ? [half, half + crown.depth] : [-half - crown.depth, -half];
       for (const piece of pieces) {
+        // the strip never reaches the floor: it stays below the ceiling piece's own height
+        const crownHeight = Math.max(1, Math.min(crown.height, piece.heightMm - 1));
         const u0 = Math.max(0, piece.u0);
         const u1 = Math.min(shape.length, piece.u1);
         if (u1 > u0)
@@ -181,7 +183,7 @@ export function buildWallChunk(
             u1,
             range[0]!,
             range[1]!,
-            piece.heightMm - crown.height,
+            piece.heightMm - crownHeight,
             piece.heightMm,
           );
       }

@@ -57,6 +57,56 @@ describe('wall face headings', () => {
   });
 });
 
+describe('trim sizes', () => {
+  const wall = () => Object.values(useProjectStore.getState().project.walls)[0]!;
+  const type = (testId: string, text: string) => {
+    const input = screen.getByTestId(testId);
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+  };
+
+  it('shows height and depth under a checked trim only', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    expect(screen.getByTestId('trim-left-skirting-height')).toHaveValue('8');
+    expect(screen.getByTestId('trim-left-skirting-depth')).toHaveValue('1.5');
+    expect(screen.queryByTestId('trim-left-crown-height')).toBeNull();
+    fireEvent.click(screen.getByTestId('crown-left'));
+    expect(screen.getByTestId('trim-left-crown-height')).toHaveValue('6');
+    expect(screen.getByTestId('trim-left-crown-depth')).toHaveValue('2');
+    fireEvent.click(screen.getByTestId('skirting-left'));
+    expect(screen.queryByTestId('trim-left-skirting-height')).toBeNull();
+  });
+
+  it('commits a typed size once and shows it in the checkbox label', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    const before = useProjectStore.getState().history.cursor;
+    type('trim-left-skirting-height', '12');
+    expect(wall().faces.left.skirting).toEqual({ height: 120, depth: 15 });
+    expect(useProjectStore.getState().history.cursor).toBe(before + 1);
+    expect(screen.getByText('Skirting (12 cm)')).toBeInTheDocument();
+  });
+
+  it('refuses a size out of range with a message and no commit', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    const before = useProjectStore.getState().history.cursor;
+    type('trim-left-skirting-depth', '9');
+    expect(wall().faces.left.skirting).toEqual({ height: 80, depth: 15 });
+    expect(useUiStore.getState().message).toMatch(/skirting depth must be from/);
+    expect(useProjectStore.getState().history.cursor).toBe(before);
+  });
+
+  it('has a hint on each size field, one per side and trim', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    expect(screen.getByTestId('hint-wall-trim-height-left-skirting')).toBeInTheDocument();
+    expect(screen.getByTestId('hint-wall-trim-depth-right-skirting')).toBeInTheDocument();
+  });
+});
+
 describe('opening panel fields', () => {
   const FIELDS = [
     'opening-swing',

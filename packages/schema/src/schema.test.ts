@@ -116,6 +116,27 @@ describe('parseProject', () => {
   });
 });
 
+describe('wall trims', () => {
+  const withTrim = (trim: { height: number; depth: number }) => {
+    const p = sample();
+    p.walls.w1!.faces.left = { skirting: trim, crown: { height: 60, depth: 20 } };
+    return JSON.parse(JSON.stringify(p)) as unknown;
+  };
+
+  it('accepts a positive whole-millimetre trim size', () => {
+    expect(() => parseProject(withTrim({ height: 300, depth: 1 }))).not.toThrow();
+  });
+
+  it('rejects a zero, negative or fractional trim size', () => {
+    for (const trim of [
+      { height: 0, depth: 15 },
+      { height: 80, depth: -2 },
+      { height: 80.5, depth: 15 },
+    ])
+      expect(() => parseProject(withTrim(trim))).toThrow(SchemaValidationError);
+  });
+});
+
 describe('object rotation', () => {
   const withRotation = (rotation: { x: number; y: number; z: number }) => {
     const p = sample();

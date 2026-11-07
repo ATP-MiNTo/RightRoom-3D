@@ -17,6 +17,8 @@ import {
   drawWall,
   moveWall,
   setWallTrim,
+  setTrimDimension,
+  DEFAULT_CROWN,
   previewDeleteWalls,
   renameRoom,
   roomsOfWall,
@@ -1373,5 +1375,67 @@ describe('drawing a ceiling section scoped to a room', () => {
     setup();
     useUiStore.getState().setTool('select');
     expect(useUiStore.getState().ceilingScope).toBeNull();
+  });
+});
+
+describe('setTrimDimension', () => {
+  const setup = () => {
+    drawRect(4100, 3600);
+    return Object.values(store().project.walls)[0]!;
+  };
+  const face = (id: Id) => store().project.walls[id]!.faces.left;
+  const say = () => useUiStore.getState().message;
+
+  it('changes one dimension of a trim that is on, in one commit', () => {
+    const wall = setup();
+    const before = store().history.cursor;
+    expect(setTrimDimension(wall.id, 'left', 'skirting', 'height', 120)).toBe(true);
+    expect(face(wall.id).skirting).toEqual({ height: 120, depth: 15 });
+    expect(store().history.cursor).toBe(before + 1);
+    expect(setTrimDimension(wall.id, 'left', 'skirting', 'depth', 30)).toBe(true);
+    expect(face(wall.id).skirting).toEqual({ height: 120, depth: 30 });
+    store().undo();
+    expect(face(wall.id).skirting).toEqual({ height: 120, depth: 15 });
+  });
+
+  it('does nothing when the trim is absent, or the value is unchanged', () => {
+    const wall = setup();
+    const before = store().history.cursor;
+    say();
+    expect(face(wall.id).crown).toBeUndefined();
+    expect(setTrimDimension(wall.id, 'left', 'crown', 'height', 100)).toBe(false);
+    expect(face(wall.id).crown).toBeUndefined();
+    expect(setTrimDimension(wall.id, 'left', 'skirting', 'height', 80)).toBe(false);
+    expect(setTrimDimension('nope', 'left', 'skirting', 'height', 90)).toBe(false);
+    expect(store().history.cursor).toBe(before);
+  });
+
+  it('keeps the other side and the other trim as they were', () => {
+    const wall = setup();
+    setWallTrim(wall.id, 'left', 'crown', DEFAULT_CROWN);
+    setTrimDimension(wall.id, 'left', 'crown', 'depth', 55);
+    expect(face(wall.id).crown).toEqual({ height: 60, depth: 55 });
+    expect(face(wall.id).skirting).toEqual({ height: 80, depth: 15 });
+    expect(store().project.walls[wall.id]!.faces.right.skirting).toEqual({ height: 80, depth: 15 });
+  });
+
+  it.each([
+    ['skirting', 'height', [10, 300]],
+    ['skirting', 'depth', [1, 50]],
+    ['crown', 'height', [10, 300]],
+    ['crown', 'depth', [1, 100]],
+  ] as const)('enforces the range of %s %s', (kind, dimension, [lo, hi]) => {
+    const wall = setup();
+    setWallTrim(wall.id, 'left', 'crown', DEFAULT_CROWN);
+    const before = store().history.cursor;
+    for (const bad of [lo - 1, hi + 1, 12.5, Number.NaN]) {
+      say();
+      expect(setTrimDimension(wall.id, 'left', kind, dimension, bad)).toBe(false);
+      expect(say()).toMatch(new RegExp(`${kind} ${dimension} must be from`));
+    }
+    expect(store().history.cursor).toBe(before);
+    expect(setTrimDimension(wall.id, 'left', kind, dimension, lo)).toBe(true);
+    expect(setTrimDimension(wall.id, 'left', kind, dimension, hi)).toBe(true);
+    expect(face(wall.id)[kind]![dimension]).toBe(hi);
   });
 });

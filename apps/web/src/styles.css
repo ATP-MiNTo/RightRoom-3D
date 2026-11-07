@@ -743,6 +743,9 @@ foreignObject {
   background: var(--warn-bg);
   color: var(--warn-ink);
 }
+.trim-sizes {
+  margin-left: 22px;
+}
 .check {
   display: flex;
   gap: 6px;

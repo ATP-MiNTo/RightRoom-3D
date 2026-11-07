@@ -5,7 +5,19 @@ interface RpHooks {
     rooms: Record<string, { id: string; name: string; wallIds: string[]; activeVariantId: string }>;
     walls: Record<
       string,
-      { id: string; startNodeId: string; endNodeId: string; thickness: number }
+      {
+        id: string;
+        startNodeId: string;
+        endNodeId: string;
+        thickness: number;
+        faces: Record<
+          'left' | 'right',
+          {
+            skirting?: { height: number; depth: number };
+            crown?: { height: number; depth: number };
+          }
+        >;
+      }
     >;
     nodes: Record<string, { id: string; pos: { x: number; y: number } }>;
     objects: Record<

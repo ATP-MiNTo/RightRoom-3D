@@ -34,7 +34,7 @@ import {
   type Wall,
   type WallFace,
 } from '@rp/schema';
-import { roundMm } from '@rp/units';
+import { formatLength, roundMm } from '@rp/units';
 import { ceilingHeightError } from './ceilingHeight';
 import { graphOf, topologyFor } from './graph';
 import { useProjectStore } from './projectStore';
@@ -44,6 +44,14 @@ import { useUiStore } from './uiStore';
 import { wallPhrase } from './wallRooms';
 
 export const DEFAULT_SKIRTING = { height: 80, depth: 15 };
+export const DEFAULT_CROWN = { height: 60, depth: 20 };
+
+export type TrimKind = 'skirting' | 'crown';
+/** Allowed sizes in mm per trim kind: [min, max] for each dimension. */
+export const TRIM_RANGES: Record<TrimKind, Record<'height' | 'depth', [number, number]>> = {
+  skirting: { height: [10, 300], depth: [1, 50] },
+  crown: { height: [10, 300], depth: [1, 100] },
+};
 
 const state = () => useProjectStore.getState();
 const fail = (message: string): false => {
@@ -302,6 +310,29 @@ export function setWallTrim(
     const face: Draft<WallFace> = d.walls[wallId]!.faces[side];
     if (value) face[kind] = value;
     else delete face[kind];
+  });
+}
+
+/**
+ * Sets the height or depth of a skirting or crown that is already on this side of the wall. It
+ * does nothing when the trim is absent or the value is unchanged, and refuses a value outside
+ * `TRIM_RANGES` with a message.
+ */
+export function setTrimDimension(
+  wallId: Id,
+  side: 'left' | 'right',
+  kind: TrimKind,
+  dimension: 'height' | 'depth',
+  mm: number,
+): boolean {
+  const trim = state().project.walls[wallId]?.faces[side][kind];
+  if (!trim) return false;
+  const [lo, hi] = TRIM_RANGES[kind][dimension];
+  if (!Number.isInteger(mm) || mm < lo || mm > hi)
+    return fail(`The ${kind} ${dimension} must be from ${formatLength(lo)} to ${formatLength(hi)}`);
+  if (trim[dimension] === mm) return false;
+  return state().commit(`Change ${kind} ${dimension}`, (d) => {
+    d.walls[wallId]!.faces[side][kind]![dimension] = mm;
   });
 }
 

@@ -19,6 +19,9 @@ export const HINTS = {
     'Adds a baseboard strip along the floor on this side, shown only where a room is on that side; the number is its height.',
   'wall-crown':
     'Adds trim where this side of the wall meets the ceiling, shown only where a room is on that side; the number is its height.',
+  'wall-trim-height':
+    'How tall the strip is: up from the floor for skirting, down from the ceiling for crown moulding.',
+  'wall-trim-depth': 'How far the strip sticks out from the wall face, into the room.',
 
   'opening-type': 'Whether this is a door or a window, and how it opens or slides.',
   'opening-width': 'How wide the opening is along the wall; it has to fit inside the wall.',

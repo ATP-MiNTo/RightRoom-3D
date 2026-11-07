@@ -11,7 +11,7 @@ const rot3 = z.object({ x: z.number(), y: z.number(), z: z.number() });
 const leanDeg = z.number().min(-90).max(90);
 const objectRot3 = z.object({ x: leanDeg, y: z.number(), z: leanDeg });
 const size = z.object({ w: mm, d: mm, h: mm });
-const trim = z.object({ height: mm, depth: mm });
+const trim = z.object({ height: mm.min(1), depth: mm.min(1) });
 const wallFace = z.object({ skirting: trim.optional(), crown: trim.optional() });
 
 export const levelSchema = z.object({ id, name: z.string(), elevation: mm });

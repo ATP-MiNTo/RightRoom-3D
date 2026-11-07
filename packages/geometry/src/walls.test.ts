@@ -375,6 +375,43 @@ describe('buildWallChunk', () => {
     expect(isEmptyMesh(c.trim)).toBe(true);
   });
 
+  describe('custom trim sizes', () => {
+    const build = (skirting: { height: number; depth: number }, crown: typeof skirting) =>
+      boxesOf(
+        buildWallChunk(g, topo, 'w0', {
+          openings: [],
+          sections: [],
+          roomSides: { left: false, right: true },
+          faces: { left: {}, right: { skirting, crown } },
+        }).trim,
+      );
+
+    it('uses the stored height and depth of the skirting and the crown', () => {
+      const [skirt, crown] = build({ height: 120, depth: 30 }, { height: 150, depth: 40 });
+      expect(skirt!.y0).toBe(0);
+      expect(skirt!.y1).toBe(120);
+      expect(skirt!.z1 - skirt!.z0).toBe(30);
+      const top = crown!.y1;
+      expect(top - crown!.y0).toBe(150);
+      expect(crown!.z1 - crown!.z0).toBe(40);
+    });
+
+    it('changes the boxes when the sizes change', () => {
+      const small = build({ height: 80, depth: 15 }, { height: 60, depth: 20 });
+      const big = build({ height: 300, depth: 50 }, { height: 300, depth: 100 });
+      expect(big[0]!.y1).toBeGreaterThan(small[0]!.y1);
+      expect(big[1]!.y1 - big[1]!.y0).toBe(300);
+      expect(big[1]!.z1 - big[1]!.z0).toBe(100);
+    });
+
+    it('keeps a crown taller than the wall below the ceiling piece height', () => {
+      const [, crown] = build({ height: 80, depth: 15 }, { height: 9000, depth: 20 });
+      const top = crown!.y1;
+      expect(crown!.y0).toBeGreaterThan(0);
+      expect(crown!.y0).toBeLessThan(top);
+    });
+  });
+
   it('rebuilds one wall of a ten-room scene within 20 ms', () => {
     const nodes: GraphIn['nodes'] = {};
     const walls: GraphIn['walls'] = {};

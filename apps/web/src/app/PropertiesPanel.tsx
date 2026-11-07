@@ -20,6 +20,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { ObjectInspector } from '../objects/ObjectInspector';
 import { MultiSelectPanel } from '../objects/MultiSelectPanel';
 import {
+  DEFAULT_CROWN,
   DEFAULT_SKIRTING,
   deleteOpening,
   deleteWalls,
@@ -31,6 +32,8 @@ import {
   setWallGrow,
   setWallInnerLength,
   setWallThickness,
+  setTrimDimension,
+  type TrimKind,
   setWallTrim,
   updateOpening,
 } from '../store/actions';
@@ -65,6 +68,28 @@ function confirmLoss(ids: readonly Id[]): boolean {
     .map((l) => `${l.name} (${l.objectCount} object${l.objectCount === 1 ? '' : 's'})`)
     .join(', ');
   return window.confirm(`Deleting this wall removes ${names} and everything in it. Continue?`);
+}
+
+/** Height and depth of one trim that is switched on, edited per face. */
+function TrimSizes({ wallId, side, kind }: { wallId: Id; side: 'left' | 'right'; kind: TrimKind }) {
+  const trim = useProjectStore((s) => s.project.walls[wallId]?.faces[side][kind]);
+  if (!trim) return null;
+  return (
+    <div className="trim-sizes">
+      {(['height', 'depth'] as const).map((dimension) => (
+        <LengthField
+          key={dimension}
+          label={dimension === 'height' ? 'Height' : 'Depth'}
+          hint={dimension === 'height' ? 'wall-trim-height' : 'wall-trim-depth'}
+          hintLabel={`${kind} ${dimension}`}
+          hintSuffix={`${side}-${kind}`}
+          value={trim[dimension]}
+          testId={`trim-${side}-${kind}-${dimension}`}
+          onCommit={(mm) => setTrimDimension(wallId, side, kind, dimension, mm)}
+        />
+      ))}
+    </div>
+  );
 }
 
 const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
@@ -173,6 +198,7 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
               Skirting ({formatLength(trim(side).skirting?.height ?? DEFAULT_SKIRTING.height)})
             </label>
           </CheckWithHint>
+          {trim(side).skirting && <TrimSizes wallId={id} side={side} kind="skirting" />}
           <CheckWithHint
             hint="wall-crown"
             label="crown moulding"
@@ -187,17 +213,13 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
                 data-testid={`crown-${side}`}
                 checked={!!trim(side).crown}
                 onChange={(e) =>
-                  setWallTrim(
-                    id,
-                    side,
-                    'crown',
-                    e.target.checked ? { height: 60, depth: 20 } : null,
-                  )
+                  setWallTrim(id, side, 'crown', e.target.checked ? DEFAULT_CROWN : null)
                 }
               />
-              Crown moulding ({formatLength(trim(side).crown?.height ?? 60)})
+              Crown moulding ({formatLength(trim(side).crown?.height ?? DEFAULT_CROWN.height)})
             </label>
           </CheckWithHint>
+          {trim(side).crown && <TrimSizes wallId={id} side={side} kind="crown" />}
         </HintGroup>
       ))}
       <button
