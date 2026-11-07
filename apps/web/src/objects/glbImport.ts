@@ -1,5 +1,6 @@
 import { Box3, type Mesh, Vector3, type Object3D } from 'three';
 import type { SizeMetres } from '@rp/geometry';
+import { loadGltf } from '../viewport3d/gltfLoader';
 
 export interface GlbInfo {
   bounds: SizeMetres;
@@ -10,8 +11,7 @@ export const TRIANGLE_LIMIT = 100_000;
 
 /** Reads real bounds (metres) and the triangle count of an embedded .glb. */
 export async function inspectGlb(data: ArrayBuffer): Promise<GlbInfo> {
-  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-  const gltf = await new GLTFLoader().parseAsync(data.slice(0), '');
+  const gltf = await loadGltf(data);
   return infoOf(gltf.scene);
 }
 
