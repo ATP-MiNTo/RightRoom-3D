@@ -6,7 +6,7 @@ import { toMetres } from '@rp/units';
 import { useDragStore } from '../store/dragStore';
 import { useObject, usePart } from '../store/selectors';
 import { GlbPart } from './GlbPart';
-import { mirrorScale } from './objectTransform';
+import { mirrorScale, objectEuler } from './objectTransform';
 import { partGeometry } from './partGeometry';
 
 /** Live three.js groups by object id, so tests and tools can measure rendered bounds. */
@@ -57,7 +57,7 @@ export const ObjectMesh = memo(function ObjectMesh({ id }: { id: Id }) {
         if (g) objectGroups.set(id, g);
       }}
       position={[toMetres(pos.x), toMetres(pos.y), toMetres(pos.z)]}
-      rotation-y={MathUtils.degToRad(obj.rotation.y)}
+      rotation={objectEuler(obj.rotation, obj.mirrorX === true)}
     >
       <group scale={mirrorScale(obj.mirrorX === true)}>
         {obj.partIds.map((pid) => (

@@ -75,3 +75,4 @@ Web UI:
 - Wall collision uses axis-aligned boxes of wall footprints, which is fine for orthogonal walls.
 - For groups, members are flagged but the group id is not.
 - Rotation has no snapping beyond the rotation step.
+- A tilted or pivoted object is collided and snapped as its conservative box (see [objects.md](objects.md)); stacking uses its lowest and highest rotated points, so it may look bigger than it is.

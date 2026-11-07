@@ -116,6 +116,40 @@ describe('parseProject', () => {
   });
 });
 
+describe('object rotation', () => {
+  const withRotation = (rotation: { x: number; y: number; z: number }) => {
+    const p = sample();
+    p.objects.o1 = {
+      id: 'o1',
+      name: 'x',
+      kind: 'furniture',
+      position: { x: 0, y: 0, z: 0 },
+      rotation,
+      partIds: [],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    return JSON.parse(JSON.stringify(p)) as unknown;
+  };
+
+  it('accepts a swivel, a tilt and a pivot within a quarter turn', () => {
+    const back = parseProject(withRotation({ x: -90, y: 270, z: 45 }));
+    expect(back.objects.o1!.rotation).toEqual({ x: -90, y: 270, z: 45 });
+  });
+
+  it('keeps parsing old documents that only hold 0 for tilt and pivot', () => {
+    expect(() => parseProject(withRotation({ x: 0, y: 30, z: 0 }))).not.toThrow();
+  });
+
+  it('rejects a tilt or pivot beyond 90 degrees', () => {
+    expect(() => parseProject(withRotation({ x: 91, y: 0, z: 0 }))).toThrow(SchemaValidationError);
+    expect(() => parseProject(withRotation({ x: 0, y: 0, z: -120 }))).toThrow(
+      SchemaValidationError,
+    );
+  });
+});
+
 describe('migrateProject', () => {
   it('is the identity for the current version', () => {
     const p = sample();

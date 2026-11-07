@@ -18,6 +18,7 @@ import { hasLeaves, hasSwing, openingSwing, type Id, type Project, type Vec3 } f
 import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
 import { expandToLeaves } from '../objects/selection';
+import { extentOf } from '../objects/transform';
 import { placeObjects } from '../objects/actions';
 import { useDragStore } from '../store/dragStore';
 import type { Derived } from '../store/derived';
@@ -25,9 +26,12 @@ import type { Derived } from '../store/derived';
 interface Info {
   id: Id;
   start: Vec3;
+  /** Plan box of the object including its lean. */
   w: number;
   d: number;
-  h: number;
+  /** Lowest and highest point above the origin (0 and the height when upright). */
+  lo: number;
+  hi: number;
   yaw: number;
   clearance?: { front: number; back: number; left: number; right: number };
 }
@@ -38,12 +42,14 @@ export const infoOf = (p: Project, id: Id): Info | null => {
   const size = objectSize(
     o.partIds.map((pid) => p.parts[pid]).filter((x): x is NonNullable<typeof x> => !!x),
   );
+  const ext = extentOf(size, o.rotation);
   return {
     id,
     start: o.position,
-    w: size.w,
-    d: size.d,
-    h: size.h,
+    w: ext.w,
+    d: ext.d,
+    lo: ext.lo,
+    hi: ext.hi,
     yaw: o.rotation.y,
     ...(o.clearance ? { clearance: planClearance(o.clearance, o.mirrorX) } : {}),
   };
@@ -52,8 +58,8 @@ export const infoOf = (p: Project, id: Id): Info | null => {
 export const itemOf = (i: Info, pos: Vec3, withClearance: boolean): PlacedItem => ({
   id: i.id,
   obb: footprintOBB({ x: pos.x, z: pos.z }, { w: i.w, d: i.d }, i.yaw),
-  y0: pos.y,
-  y1: pos.y + i.h,
+  y0: pos.y + i.lo,
+  y1: pos.y + i.hi,
   ...(withClearance && i.clearance
     ? { clearance: footprintOBB({ x: pos.x, z: pos.z }, { w: i.w, d: i.d }, i.yaw, i.clearance) }
     : {}),
@@ -155,7 +161,7 @@ export function beginDrag(
     const info = infoOf(p, o.id);
     if (!info) continue;
     const item = itemOf(info, o.position, true);
-    placed.set(o.id, { ...item, top: o.position.y + info.h, hidden: o.hidden });
+    placed.set(o.id, { ...item, top: o.position.y + info.hi, hidden: o.hidden });
     if (!o.hidden) index.set(o.id, obbBounds(item.obb));
   }
   const walls: OBB2[] = [];
@@ -206,7 +212,8 @@ export function beginDrag(
         return { box: obbBounds(it.obb), top: it.top };
       });
       const snapped = snapPosition(
-        { x: want.x, z: want.z, y: want.y, halfX: h.x, halfZ: h.z },
+        // the lowest point of the object is what rests on a floor or a neighbour
+        { x: want.x, z: want.z, y: want.y + grabbed.lo, halfX: h.x, halfZ: h.z },
         helpers,
         neighbours,
         faces,
@@ -214,11 +221,12 @@ export function beginDrag(
       );
       const sx = snapped.position.x - grabbed.start.x;
       const sz = snapped.position.z - grabbed.start.z;
+      const sy = snapped.position.y - grabbed.lo - grabbed.start.y;
       const positions: Record<Id, Vec3> = {};
       for (const [id, info] of infos) {
         positions[id] =
           id === grabbedId
-            ? snapped.position
+            ? { x: snapped.position.x, y: grabbed.start.y + sy, z: snapped.position.z }
             : { x: info.start.x + sx, y: info.start.y, z: info.start.z + sz };
       }
       const flags: Record<Id, { collides: boolean; clearance: boolean }> = {};
@@ -243,7 +251,7 @@ export function beginDrag(
         }
       }
       latest = positions;
-      didMove = sx !== 0 || sz !== 0 || snapped.position.y !== grabbed.start.y;
+      didMove = sx !== 0 || sz !== 0 || sy !== 0;
       useDragStore
         .getState()
         .setObjects(positions, helpers.alignGuides ? snapped.guides : [], flags);

@@ -8,7 +8,10 @@ export type Id = string;
 export type Vec2 = { x: Mm; y: Mm };
 /** Object space: y is height. */
 export type Vec3 = { x: Mm; y: Mm; z: Mm };
-/** Degrees. Only y is used for objects. */
+/**
+ * Degrees. For an object: y is the swivel in [0, 360), x the tilt (front to back) and z the pivot
+ * (side to side), both in [-90, 90]. Parts use all three freely.
+ */
 export type Rot3 = { x: number; y: number; z: number };
 /** w along x, d along z, h along y. */
 export type Size = { w: Mm; d: Mm; h: Mm };

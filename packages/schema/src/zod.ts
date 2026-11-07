@@ -7,6 +7,9 @@ const mm = z.number().int();
 const vec2 = z.object({ x: mm, y: mm });
 const vec3 = z.object({ x: mm, y: mm, z: mm });
 const rot3 = z.object({ x: z.number(), y: z.number(), z: z.number() });
+/** Object rotation: swivel (y) turns about the vertical, tilt (x) and pivot (z) lean up to a quarter turn. */
+const leanDeg = z.number().min(-90).max(90);
+const objectRot3 = z.object({ x: leanDeg, y: z.number(), z: leanDeg });
 const size = z.object({ w: mm, d: mm, h: mm });
 const trim = z.object({ height: mm, depth: mm });
 const wallFace = z.object({ skirting: trim.optional(), crown: trim.optional() });
@@ -98,7 +101,7 @@ export const objectSchema = z.object({
   variantId: id.optional(),
   kind: z.enum(['furniture', 'column', 'beam', 'platform']),
   position: vec3,
-  rotation: rot3,
+  rotation: objectRot3,
   partIds: z.array(id),
   groupId: id.optional(),
   childObjectIds: z.array(id).optional(),

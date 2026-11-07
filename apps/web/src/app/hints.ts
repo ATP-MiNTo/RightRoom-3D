@@ -64,7 +64,13 @@ export const HINTS = {
     "Where the centre of the object's footprint sits across the plan, from left to right.",
   'object-z':
     "Where the centre of the object's footprint sits on the plan from top to bottom, with larger numbers further down.",
-  'object-rotation': 'Turns the object around its vertical axis, in degrees.',
+  'object-elevation':
+    'How high the 0 point of the object, the bottom centre of its footprint, sits above the floor.',
+  'object-swivel': 'Turns the object around its vertical axis, in degrees.',
+  'object-tilt':
+    'Leans the object from front to back, from -90 to 90 degrees, about its bottom centre.',
+  'object-pivot':
+    'Leans the object from side to side, from -90 to 90 degrees, about its bottom centre.',
   'object-clearance':
     'Space to keep empty in front of the object, flagged on the plan when something enters it and Clearance zones is on.',
   'object-locked': 'Stops the object from being moved, resized, rotated, mirrored or deleted.',

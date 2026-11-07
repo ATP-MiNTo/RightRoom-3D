@@ -736,6 +736,13 @@ foreignObject {
   grid-column: 1 / -1;
   color: var(--danger);
 }
+.field-warning {
+  margin: 2px 0 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
 .check {
   display: flex;
   gap: 6px;

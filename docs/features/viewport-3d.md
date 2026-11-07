@@ -27,7 +27,7 @@ Web viewport:
 - [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) - `partGeometry` for box, cylinder, L-shape (outline from `shapeFootprint`) and wedge.
 - [GlbPart.tsx](../../apps/web/src/viewport3d/GlbPart.tsx), [glbParse.ts](../../apps/web/src/viewport3d/glbParse.ts), [glbFit.ts](../../apps/web/src/viewport3d/glbFit.ts) - imported models.
 - [cameraRig.ts](../../apps/web/src/viewport3d/cameraRig.ts) - `frameCamera`.
-- [objectTransform.ts](../../apps/web/src/viewport3d/objectTransform.ts) - `objectMatrix`, `mirrorScale`. Tests only for `objectMatrix`; it duplicates the transform in `ObjectMesh`.
+- [objectTransform.ts](../../apps/web/src/viewport3d/objectTransform.ts) - `objectEuler`, `objectMatrix`, `mirrorScale`. `ObjectMesh` uses `objectEuler`; `objectMatrix` is used only by tests.
 - [geometryClient.ts](../../apps/web/src/viewport3d/geometryClient.ts), [meshCache.ts](../../apps/web/src/viewport3d/meshCache.ts) - worker client and cache; see [derived-state-and-workers.md](derived-state-and-workers.md).
 
 Web UI:
@@ -42,7 +42,7 @@ Geometry:
 
 1. `Shell` lazy-loads `Viewport`. `Viewport` calls `startGeometry` in an effect. `Scene` renders `CameraFit`, `Lights`, `LevelGeometry` and one `ObjectMesh` per object id.
 2. `LevelGeometry` subscribes to `useSceneVersion`. The swap effect takes `meshCache.merged(kind)`, converts it with `toGeometry`, calls `setGeometry` (disposing the old buffers) and then `invalidate`.
-3. `ObjectMesh`: the group position comes from the drag preview or the object; rotation-y from the yaw; an inner group carries the mirror scale; `PartMesh` memoises `partGeometry` on the JSON of the shape; mesh parts render through `GlbPart`.
+3. `ObjectMesh`: the group position comes from the drag preview or the object; the rotation is `Euler(tilt, swivel, pivot, 'YXZ')` in radians, so the swivel turns about the world vertical after the lean, and a mirrored object negates its pivot; an inner group carries the mirror scale; `PartMesh` memoises `partGeometry` on the JSON of the shape; mesh parts render through `GlbPart`.
 4. Camera: `onCreated` and each project load call `frameCamera` (uses the node extent). The initial `OrbitControls` target is overwritten.
 
 ## Rules and invariants
@@ -66,5 +66,5 @@ Geometry:
 - No textures or material library; surfaces are fixed colours.
 - No walk or top-down camera, no camera switch animation, no quality levels, no adaptive frame guard, no pixel-ratio control.
 - No ceiling height gauge.
-- `objectMatrix` duplicates the `ObjectMesh` transform and is used only by tests.
+- `objectMatrix` is used only by tests; it mirrors the steps `ObjectMesh` takes.
 - No compare overlay (variants are not built).

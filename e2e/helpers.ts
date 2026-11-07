@@ -14,6 +14,7 @@ interface RpHooks {
         id: string;
         name: string;
         position: { x: number; y: number; z: number };
+        rotation: { x: number; y: number; z: number };
         partIds: string[];
         libraryItemId?: string;
         linkMode?: string;

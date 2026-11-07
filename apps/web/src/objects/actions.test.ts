@@ -18,8 +18,12 @@ import {
   placeObjects,
   roomAt,
   propagateLibraryItem,
+  lowestPoint,
   resizeObject,
+  restOnFloor,
   rotateObjects,
+  setElevation,
+  setLean,
   sizeOfObject,
   syncLinkedItems,
   ungroupObjects,
@@ -578,5 +582,134 @@ describe('library items', () => {
     const { item } = withLibrary();
     store().loadProject(createEmptyProject('Empty'));
     expect(placeLibraryItem(item, 1000, 1000, 'linked')).toBeNull();
+  });
+});
+
+describe('lean and elevation', () => {
+  const rot = (id: Id) => project().objects[id]!.rotation;
+  const say = () => useUiStore.getState().message;
+
+  it('sets tilt and pivot in one commit each and undoes them', () => {
+    const id = add('cabinet');
+    const before = store().history.cursor;
+    expect(setLean(id, 'x', 20)).toBe(true);
+    expect(setLean(id, 'z', -35.5)).toBe(true);
+    expect(rot(id)).toEqual({ x: 20, y: 0, z: -35.5 });
+    expect(store().history.cursor).toBe(before + 2);
+    store().undo();
+    expect(rot(id).z).toBe(0);
+  });
+
+  it('keeps the swivel untouched and normalised by rotateObjects', () => {
+    const id = add('cabinet');
+    setLean(id, 'x', 10);
+    rotateObjects([id], -30);
+    expect(rot(id)).toEqual({ x: 10, y: 330, z: 0 });
+  });
+
+  it('refuses a lean beyond a quarter turn, or not a number, with a message', () => {
+    const id = add('cabinet');
+    const before = store().history.cursor;
+    for (const v of [91, -90.5, Number.NaN, Infinity]) {
+      say();
+      expect(setLean(id, 'x', v)).toBe(false);
+      expect(say()).toMatch(/Tilt must be between -90 and 90/);
+    }
+    expect(setLean(id, 'z', 120)).toBe(false);
+    expect(say()).toMatch(/Pivot must be between -90 and 90/);
+    expect(store().history.cursor).toBe(before);
+    expect(setLean(id, 'x', 90)).toBe(true);
+    expect(setLean(id, 'x', -90)).toBe(true);
+  });
+
+  it('makes no commit for an unchanged lean and refuses a locked or missing object', () => {
+    const id = add('cabinet');
+    const before = store().history.cursor;
+    expect(setLean(id, 'x', 0)).toBe(false);
+    updateObject(id, { locked: true });
+    const locked = store().history.cursor;
+    expect(setLean(id, 'z', 10)).toBe(false);
+    expect(say()).toMatch(/locked/);
+    expect(setElevation(id, 300)).toBe(false);
+    expect(restOnFloor(id)).toBe(false);
+    expect(store().history.cursor).toBe(locked);
+    expect(before).toBeLessThan(locked);
+    expect(setLean('nope', 'x', 10)).toBe(false);
+  });
+
+  it('sets the elevation of the origin and rejects fractions, a negative value and the sky', () => {
+    const id = add('cabinet');
+    expect(setElevation(id, 450)).toBe(true);
+    expect(project().objects[id]!.position.y).toBe(450);
+    expect(setElevation(id, 450)).toBe(false);
+    for (const v of [12.5, Number.NaN]) {
+      expect(setElevation(id, v)).toBe(false);
+      expect(say()).toMatch(/whole number/);
+    }
+    expect(setElevation(id, -10)).toBe(false);
+    expect(say()).toMatch(/below the floor/);
+    expect(setElevation(id, 10001)).toBe(false);
+    expect(project().objects[id]!.position.y).toBe(450);
+  });
+
+  it('lets a leaning object sit lower, because its origin is not its lowest point', () => {
+    const id = add('cabinet');
+    setLean(id, 'x', 30);
+    expect(setElevation(id, -50)).toBe(true);
+    expect(project().objects[id]!.position.y).toBe(-50);
+  });
+
+  it('moves group members by the same amount when the group is raised', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    setElevation(b, 100);
+    const g = groupObjects([a, b])!;
+    const before = store().history.cursor;
+    expect(setElevation(g, 300)).toBe(true);
+    expect(store().history.cursor).toBe(before + 1);
+    expect(project().objects[a]!.position.y).toBe(300);
+    expect(project().objects[b]!.position.y).toBe(400);
+    expect(setElevation(g, 0)).toBe(true);
+    expect(project().objects[b]!.position.y).toBe(100);
+  });
+
+  it('carries a dy to group members through placeObjects, and keeps the group rotation at 0', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    setLean(a, 'x', 10);
+    const g = groupObjects([a, b])!;
+    expect(rot(g)).toEqual({ x: 0, y: 0, z: 0 });
+    const pos = project().objects[g]!.position;
+    placeObjects({ [g]: { ...pos, x: pos.x + 100, y: 50 } });
+    expect(project().objects[a]!.position).toMatchObject({ x: 1100, y: 50 });
+    expect(project().objects[b]!.position).toMatchObject({ x: 2100, y: 50 });
+  });
+
+  it('refuses to lower a group below the floor', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    expect(setElevation(g, -20)).toBe(false);
+    expect(say()).toMatch(/below the floor/);
+  });
+
+  it('rests a leaning object on the floor in one commit, lowest point at 0', () => {
+    const id = add('cabinet');
+    setLean(id, 'x', 30);
+    setLean(id, 'z', 20);
+    expect(lowestPoint(project(), id)).toBeLessThan(0);
+    const before = store().history.cursor;
+    expect(restOnFloor(id)).toBe(true);
+    expect(store().history.cursor).toBe(before + 1);
+    expect(Math.abs(lowestPoint(project(), id))).toBeLessThanOrEqual(0.5);
+    expect(project().objects[id]!.position.y).toBeGreaterThan(0);
+    expect(restOnFloor(id)).toBe(false);
+  });
+
+  it('brings a raised upright object back to the floor', () => {
+    const id = add('cabinet');
+    setElevation(id, 800);
+    expect(restOnFloor(id)).toBe(true);
+    expect(project().objects[id]!.position.y).toBe(0);
   });
 });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyProject } from '@rp/schema';
 import { obbBounds } from '@rp/geometry';
 import { planClearance } from '../objects/clearance';
-import { addPreset, updateObject } from '../objects/actions';
+import { addPreset, setLean, updateObject } from '../objects/actions';
 import { addOpening, drawWall, updateOpening } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { infoOf, itemOf, swingZones } from './objectDrag';
@@ -41,6 +41,39 @@ describe('clearance of a mirrored object', () => {
     expect(planClearance(c, true)).toEqual({ front: 10, back: 20, left: 30, right: 200 });
     expect(planClearance(c, false)).toBe(c);
     expect(planClearance(c, undefined)).toBe(c);
+  });
+});
+
+describe('footprint of a leaning object', () => {
+  const infoFor = (tilt: number, pivot: number) => {
+    const id = addPreset('cabinet', 2000, 1800)!;
+    if (tilt) setLean(id, 'x', tilt);
+    if (pivot) setLean(id, 'z', pivot);
+    return infoOf(store().project, id)!;
+  };
+
+  it('is exactly the parts box when upright', () => {
+    const i = infoFor(0, 0);
+    expect([i.w, i.d, i.lo, i.hi]).toEqual([800, 600, 0, 720]);
+    const item = itemOf(i, i.start, false);
+    expect([item.obb.hx, item.obb.hy, item.y0, item.y1]).toEqual([400, 300, 0, 720]);
+  });
+
+  it('is larger when tilted, and the stacking height follows the highest point', () => {
+    const flat = itemOf(infoFor(0, 0), { x: 2000, y: 0, z: 1800 }, false);
+    const i = infoFor(30, 0);
+    const tilted = itemOf(i, { x: 2000, y: 100, z: 1800 }, false);
+    expect(tilted.obb.hy).toBeGreaterThan(flat.obb.hy);
+    expect(tilted.obb.hx).toBe(flat.obb.hx);
+    expect(tilted.y0).toBeLessThan(100);
+    expect(tilted.y1).toBeCloseTo(100 + i.hi, 6);
+    expect(i.hi).toBeLessThan(720 + 600);
+  });
+
+  it('grows along x with a pivot', () => {
+    const flat = itemOf(infoFor(0, 0), { x: 2000, y: 0, z: 1800 }, false);
+    const pivoted = itemOf(infoFor(0, 25), { x: 2000, y: 0, z: 1800 }, false);
+    expect(pivoted.obb.hx).toBeGreaterThan(flat.obb.hx);
   });
 });
 

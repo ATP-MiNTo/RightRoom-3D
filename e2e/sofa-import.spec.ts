@@ -74,8 +74,8 @@ test('a resized and rotated sofa keeps the typed size and stays within its footp
     .poll(extent)
     .toEqual([expect.closeTo(3000, 2), expect.closeTo(850, 2), expect.closeTo(900, 2)]);
 
-  await page.getByTestId('object-rotation').fill('90');
-  await page.getByTestId('object-rotation').press('Enter');
+  await page.getByTestId('object-swivel').fill('90');
+  await page.getByTestId('object-swivel').press('Enter');
   await expect
     .poll(extent)
     .toEqual([expect.closeTo(900, 2), expect.closeTo(850, 2), expect.closeTo(3000, 2)]);

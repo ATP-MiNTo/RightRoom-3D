@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyProject } from '@rp/schema';
-import { addPreset, partsOf, updateObject, updatePart } from '../objects/actions';
+import { addPreset, partsOf, setLean, updateObject, updatePart } from '../objects/actions';
 import { drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { partAtPoint } from './hitTest';
@@ -52,5 +52,17 @@ describe('partAtPoint', () => {
     // yaw 90 turns local +x towards -z, so the mirrored local x of -door.x lies at plan z - (-door.x)
     const at = { x: 2000 + door.position.z, y: 1800 + door.position.x };
     expect(partAtPoint(store().project, id, at)).toBe(door.id);
+  });
+});
+
+describe('partAtPoint on a leaning object', () => {
+  it('hits beyond the upright box once the object leans', () => {
+    const id = addPreset('box', 2000, 1800)!;
+    const size = partsOf(store().project, id)[0]!.shape;
+    const half = size.kind === 'box' ? size.size.z / 2 : 0;
+    const outside = { x: 2000, y: 1800 + half + 20 };
+    expect(partAtPoint(store().project, id, outside)).toBeNull();
+    setLean(id, 'x', 45);
+    expect(partAtPoint(store().project, id, outside)).not.toBeNull();
   });
 });
