@@ -30,6 +30,7 @@ test.beforeEach(async ({ page }) => {
 test('dragging the vertical divider resizes the plan and the 3D view', async ({ page }) => {
   const plan0 = await box(page, 'plan-wrap');
   const view0 = await box(page, 'viewport3d');
+  const canvas0 = (await page.getByTestId('viewport3d').locator('canvas').boundingBox())!;
 
   await dragBy(page, 'splitter-plan', -150, 0);
 
@@ -38,9 +39,12 @@ test('dragging the vertical divider resizes the plan and the 3D view', async ({ 
     .toBeCloseTo(view0.width + 150, -1);
   const plan1 = await box(page, 'plan-wrap');
   expect(plan1.width).toBeLessThan(plan0.width - 100);
-  await expect(page.getByTestId('viewport3d').locator('canvas')).toBeVisible();
-  const canvas = await box(page, 'viewport3d');
-  expect(canvas.width).toBeGreaterThan(view0.width + 100);
+  // R3F puts the test id on its container div, so measure the canvas element itself.
+  const canvasBox = page.getByTestId('viewport3d').locator('canvas');
+  await expect(canvasBox).toBeVisible();
+  await expect
+    .poll(async () => (await canvasBox.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(canvas0.width + 100);
 });
 
 test('dragging the horizontal divider resizes the 3D view and the panel', async ({ page }) => {
@@ -111,4 +115,38 @@ test('the keyboard resizes a focused divider', async ({ page }) => {
   await expect(splitter).toHaveAttribute('aria-valuenow', '320');
   await page.keyboard.press('End');
   await expect.poll(async () => (await box(page, 'plan-wrap')).width).toBeCloseTo(320, -1);
+});
+
+test('shortcuts still work while a divider has focus', async ({ page }) => {
+  const clearance = page.getByTestId('helper-clearance');
+  const before = await clearance.isChecked();
+  const { x, y } = await grab(page, 'splitter-plan');
+  await page.mouse.click(x, y);
+  await expect(page.getByTestId('splitter-plan')).toBeFocused();
+
+  await page.keyboard.press('5');
+  await expect(clearance).toBeChecked({ checked: !before });
+  await page.keyboard.press('5');
+  await expect(clearance).toBeChecked({ checked: before });
+});
+
+test('stored sizes are applied before the first paint', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('rp.layout', JSON.stringify({ sideW: 520, viewportH: null }));
+    const w = window as unknown as { __sideWAtFirstMain?: string };
+    const mo = new MutationObserver(() => {
+      const main = document.querySelector('main');
+      if (!main) return;
+      w.__sideWAtFirstMain = main.style.getPropertyValue('--side-w');
+      mo.disconnect();
+    });
+    mo.observe(document, { childList: true, subtree: true });
+  });
+  await reloadApp(page);
+
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __sideWAtFirstMain?: string }).__sideWAtFirstMain,
+    ),
+  ).toBe('520px');
 });

@@ -28,8 +28,7 @@ const isTyping = (t: EventTarget | null): boolean => {
     (el.tagName === 'INPUT' ||
       el.tagName === 'TEXTAREA' ||
       el.tagName === 'SELECT' ||
-      el.isContentEditable ||
-      el.getAttribute?.('role') === 'separator')
+      el.isContentEditable)
   );
 };
 
@@ -45,8 +44,13 @@ function stepBack(): void {
   ui.clearSelection();
 }
 
+const SEPARATOR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
+
 export function handleKey(e: KeyboardEvent): void {
   if (isTyping(e.target)) return;
+  // A focused divider owns its movement keys; every other key still reaches the shortcuts.
+  const el = e.target as HTMLElement | null;
+  if (el?.getAttribute?.('role') === 'separator' && SEPARATOR_KEYS.has(e.key)) return;
   const ui = useUiStore.getState();
   const store = useProjectStore.getState();
   const mod = e.ctrlKey || e.metaKey;

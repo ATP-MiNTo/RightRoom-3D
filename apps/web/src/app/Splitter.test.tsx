@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
 import { addPreset } from '../objects/actions';
 import { drawWall } from '../store/actions';
@@ -123,13 +123,62 @@ describe('Splitter pointer drag', () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  it('abandons a cancelled drag without committing', () => {
-    const { sep, onCommit } = setup();
+  it('abandons a cancelled drag, restoring the start size without committing', () => {
+    const { sep, onCommit, onLive } = setup();
     fireEvent.pointerDown(sep, { pointerId: 1, button: 0, clientX: 500 });
     fireEvent.pointerMove(sep, { pointerId: 1, clientX: 450 });
+    flushFrames();
+    expect(sep).toHaveAttribute('aria-valuenow', '350');
     fireEvent.pointerCancel(sep, { pointerId: 1 });
     expect(onCommit).not.toHaveBeenCalled();
+    expect(onLive).toHaveBeenLastCalledWith(400);
+    expect(sep).toHaveAttribute('aria-valuenow', '400');
     expect(document.body).not.toHaveClass('resizing-col');
+  });
+
+  it('restores the start size when the pointer returns to the start before release', () => {
+    const { sep, onCommit, onLive } = setup({ value: 400, reverse: false });
+    fireEvent.pointerDown(sep, { pointerId: 1, button: 0, clientX: 500 });
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: 550 });
+    flushFrames();
+    expect(onLive).toHaveBeenLastCalledWith(450);
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: 500 });
+    fireEvent.pointerUp(sep, { pointerId: 1, clientX: 500 });
+    flushFrames();
+    expect(onLive).toHaveBeenLastCalledWith(400);
+    expect(sep).toHaveAttribute('aria-valuenow', '400');
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('treats a lost pointer capture as a cancel, and ignores it after release', () => {
+    const { sep, onCommit, onLive } = setup({ reverse: false });
+    fireEvent.pointerDown(sep, { pointerId: 1, button: 0, clientX: 500 });
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: 540 });
+    flushFrames();
+    fireEvent.lostPointerCapture(sep, { pointerId: 1 });
+    expect(onLive).toHaveBeenLastCalledWith(400);
+    expect(document.body).not.toHaveClass('resizing-col');
+
+    fireEvent.pointerDown(sep, { pointerId: 2, button: 0, clientX: 500 });
+    fireEvent.pointerMove(sep, { pointerId: 2, clientX: 540 });
+    fireEvent.pointerUp(sep, { pointerId: 2, clientX: 540 });
+    fireEvent.lostPointerCapture(sep, { pointerId: 2 });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(440);
+    const liveCalls = vi.mocked(onLive).mock.calls.length;
+    flushFrames();
+    expect(onLive).toHaveBeenCalledTimes(liveCalls);
+  });
+
+  it('leaves no body class and no pending frame when unmounted mid-drag', () => {
+    const { sep, onLive } = setup({ reverse: false });
+    fireEvent.pointerDown(sep, { pointerId: 1, button: 0, clientX: 500 });
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: 540 });
+    expect(document.body).toHaveClass('resizing-col');
+    cleanup();
+    expect(document.body).not.toHaveClass('resizing-col');
+    flushFrames();
+    expect(onLive).not.toHaveBeenCalled();
   });
 
   it('ignores moves when no drag started', () => {
@@ -180,6 +229,17 @@ describe('Splitter keyboard', () => {
     expect(onCommit).toHaveBeenLastCalledWith(320);
     fireEvent.keyDown(sep, { key: 'End' });
     expect(onCommit).toHaveBeenLastCalledWith(800);
+  });
+
+  it('does not commit when a key leaves the value at a limit', () => {
+    const atMax = setup({ value: 800, reverse: false });
+    fireEvent.keyDown(atMax.sep, { key: 'ArrowRight' });
+    fireEvent.keyDown(atMax.sep, { key: 'End' });
+    expect(atMax.onCommit).not.toHaveBeenCalled();
+    cleanup();
+    const atMin = setup({ value: 320 });
+    fireEvent.keyDown(atMin.sep, { key: 'Home' });
+    expect(atMin.onCommit).not.toHaveBeenCalled();
   });
 
   it('ignores other keys', () => {
@@ -237,6 +297,28 @@ describe('shortcuts guard', () => {
     handleKey({ key: 'ArrowRight', target: el } as unknown as KeyboardEvent);
     el.remove();
     expect(useProjectStore.getState().project.objects[id]!.position).toEqual(before);
+  });
+
+  it('lets every non-movement key on a focused separator reach the shortcuts', () => {
+    const id = selectCabinet();
+    const stop = installShortcuts();
+    const { sep } = setup();
+    sep.focus();
+
+    useUiStore.getState().setTool('wall');
+    fireEvent.keyDown(sep, { key: 'v' });
+    expect(useUiStore.getState().tool).toBe('select');
+
+    fireEvent.keyDown(sep, { key: 'Escape' });
+    expect(useUiStore.getState().selection.kind).not.toBe('object');
+
+    useUiStore.getState().select('object', [id]);
+    fireEvent.keyDown(sep, { key: 'Delete' });
+    expect(useProjectStore.getState().project.objects[id]).toBeUndefined();
+
+    fireEvent.keyDown(sep, { key: 'z', ctrlKey: true });
+    expect(useProjectStore.getState().project.objects[id]).toBeDefined();
+    stop();
   });
 
   it('still nudges the selected object for an arrow key elsewhere', () => {
