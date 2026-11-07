@@ -94,7 +94,9 @@ consumed as TypeScript source. `packages/geometry` depends on schema types, unit
 - Batch reads and writes in one transaction. No per-item loops against the database.
 - Validate with zod on every read and on import. There is no validation on write.
 - Helper toggles (placement snapping) live in `localStorage` as a per-device setting, not in the
-  project.
+  project. `localStorage` is reached only through
+  [localPrefs.ts](../apps/web/src/persistence/localPrefs.ts) (`readLocal`, `writeLocal`), for per-device
+  UI preferences.
 
 See [projects-and-persistence.md](features/projects-and-persistence.md).
 

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_HELPERS, type HelperSettings } from '@rp/geometry';
 import type { Id, OpeningKind } from '@rp/schema';
 import { ceilingHeightError } from './ceilingHeight';
+import { readLocal, writeLocal } from '../persistence/localPrefs';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling' | 'measure';
 export type RotationStep = 1 | 15 | 90;
@@ -16,21 +17,15 @@ export interface Selection {
 const HELPERS_KEY = 'rp.helpers';
 
 function loadHelpers(): HelperSettings {
-  try {
-    const raw = localStorage.getItem(HELPERS_KEY);
-    if (raw) return { ...DEFAULT_HELPERS, ...(JSON.parse(raw) as Partial<HelperSettings>) };
-  } catch {
-    // storage blocked or corrupt: fall back to defaults
-  }
-  return DEFAULT_HELPERS;
+  return readLocal(
+    HELPERS_KEY,
+    (raw) => ({ ...DEFAULT_HELPERS, ...(JSON.parse(raw) as Partial<HelperSettings>) }),
+    DEFAULT_HELPERS,
+  );
 }
 
 function saveHelpers(h: HelperSettings): void {
-  try {
-    localStorage.setItem(HELPERS_KEY, JSON.stringify(h));
-  } catch {
-    // per-device convenience only
-  }
+  writeLocal(HELPERS_KEY, JSON.stringify(h));
 }
 
 export interface UiState {
