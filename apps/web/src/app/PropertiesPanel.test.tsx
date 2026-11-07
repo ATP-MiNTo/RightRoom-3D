@@ -113,6 +113,22 @@ describe('opening panel fields', () => {
   });
 });
 
+describe('opening delete button', () => {
+  it('is a red Delete button that removes the opening', () => {
+    drawWall({ x: 0, y: 0 }, { x: 6000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, 'swingDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    const button = screen.getByTestId('opening-delete');
+    expect(button).toHaveTextContent(/^Delete$/);
+    expect(button).toHaveClass('danger-button');
+    expect(screen.queryByText('Delete opening')).toBeNull();
+    fireEvent.click(button);
+    expect(useProjectStore.getState().project.openings[oid]).toBeUndefined();
+  });
+});
+
 describe('opening gap fields', () => {
   const setup = (width = 6000) => {
     drawWall({ x: 0, y: 0 }, { x: width, y: 0 }, 100);

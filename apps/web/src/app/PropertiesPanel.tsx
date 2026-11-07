@@ -413,8 +413,13 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
           />
         </>
       )}
-      <button type="button" onClick={() => deleteOpening(id)}>
-        Delete opening
+      <button
+        type="button"
+        className="danger-button"
+        data-testid="opening-delete"
+        onClick={() => deleteOpening(id)}
+      >
+        Delete
       </button>
     </section>
   );

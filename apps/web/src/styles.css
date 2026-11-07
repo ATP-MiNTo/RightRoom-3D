@@ -8,6 +8,7 @@
   --line: #d5dae1;
   --accent: #1f6feb;
   --danger: #c62828;
+  --danger-strong: #ec5353;
   --wall: #4a5360;
   --on-accent: #fff;
   --warn-bg: #fff3cd;
@@ -26,6 +27,7 @@
   --line: #333b46;
   --accent: #5b9dff;
   --danger: #ff6b6b;
+  --danger-strong: #ec5353;
   --wall: #b5bfcc;
   --on-accent: #0b1220;
   --warn-bg: #3d3310;
@@ -45,6 +47,7 @@
     --line: #333b46;
     --accent: #5b9dff;
     --danger: #ff6b6b;
+    --danger-strong: #ec5353;
     --wall: #b5bfcc;
     --on-accent: #0b1220;
     --warn-bg: #3d3310;
@@ -90,6 +93,15 @@ input:not([type='checkbox']) {
 button,
 .button {
   cursor: pointer;
+}
+button.danger-button {
+  background: var(--danger-strong);
+  border-color: var(--danger-strong);
+  color: #fff;
+  font-weight: 600;
+}
+button.danger-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-strong) 88%, #000);
 }
 button:disabled {
   opacity: 0.5;
