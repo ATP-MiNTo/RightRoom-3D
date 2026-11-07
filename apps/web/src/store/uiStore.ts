@@ -57,7 +57,6 @@ export interface UiState {
   toggleSelect: (kind: Selection['kind'], id: Id) => void;
   clearSelection: () => void;
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
-  setAllHelpers: (on: boolean) => void;
   setDoorSwings: (on: boolean) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
   setRotationStep: (r: RotationStep) => void;
@@ -95,20 +94,6 @@ export const useUiStore = create<UiState>()((set, get) => ({
   clearSelection: () => set({ selection: none }),
   setHelper: (key, value) => {
     const helpers = { ...get().helpers, [key]: value };
-    saveHelpers(helpers);
-    set({ helpers });
-  },
-  setAllHelpers: (on) => {
-    const h = get().helpers;
-    const helpers: HelperSettings = {
-      ...h,
-      surfaceSnap: on,
-      edgeSnap: on,
-      alignGuides: on,
-      gridSnap: on,
-      clearance: on,
-      collision: on,
-    };
     saveHelpers(helpers);
     set({ helpers });
   },

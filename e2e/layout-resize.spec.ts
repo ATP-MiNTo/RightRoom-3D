@@ -118,13 +118,16 @@ test('the keyboard resizes a focused divider', async ({ page }) => {
 });
 
 test('shortcuts still work while a divider has focus', async ({ page }) => {
+  const openSnap = () => page.getByRole('button', { name: /^Snap/ }).hover();
   const clearance = page.getByTestId('helper-clearance');
+  await openSnap();
   const before = await clearance.isChecked();
   const { x, y } = await grab(page, 'splitter-plan');
   await page.mouse.click(x, y);
   await expect(page.getByTestId('splitter-plan')).toBeFocused();
 
   await page.keyboard.press('5');
+  await openSnap();
   await expect(clearance).toBeChecked({ checked: !before });
   await page.keyboard.press('5');
   await expect(clearance).toBeChecked({ checked: before });

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
+import { ALL_HELPERS_OFF, DEFAULT_HELPERS } from '@rp/geometry';
+import { installShortcuts } from '../app/shortcuts';
 import { Toolbar } from '../app/Toolbar';
 import { drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
@@ -11,7 +13,7 @@ import { PartsTree } from './PartsTree';
 beforeEach(() => {
   useProjectStore.getState().loadProject(createEmptyProject('Test'));
   useUiStore.getState().clearSelection();
-  useUiStore.getState().setAllHelpers(true);
+  useUiStore.setState({ helpers: DEFAULT_HELPERS });
 });
 
 describe('PartsTree', () => {
@@ -42,18 +44,51 @@ describe('Toolbar placement helpers', () => {
   const renderBar = () =>
     render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);
 
-  it('turns every helper off and on again', () => {
+  const openSnap = () => fireEvent.pointerEnter(screen.getByRole('button', { name: /^Snap/ }));
+  const NAMES = ['surfaceSnap', 'edgeSnap', 'alignGuides', 'gridSnap', 'clearance', 'collision'];
+
+  it('has no All on or All off buttons and keeps the helpers in a Snap menu', () => {
     renderBar();
-    const names = ['surfaceSnap', 'edgeSnap', 'alignGuides', 'gridSnap', 'clearance', 'collision'];
-    for (const n of names) expect(screen.getByTestId(`helper-${n}`)).toBeChecked();
-    fireEvent.click(screen.getByTestId('helpers-off'));
-    for (const n of names) expect(screen.getByTestId(`helper-${n}`)).not.toBeChecked();
-    fireEvent.click(screen.getByTestId('helpers-on'));
-    for (const n of names) expect(screen.getByTestId(`helper-${n}`)).toBeChecked();
+    expect(screen.queryByTestId('helpers-on')).toBeNull();
+    expect(screen.queryByTestId('helpers-off')).toBeNull();
+    expect(screen.queryByTestId('helper-edgeSnap')).toBeNull();
+    openSnap();
+    for (const n of NAMES) expect(screen.getByTestId(`helper-${n}`)).toBeChecked();
+    expect(screen.getByTestId('helper-gridStep')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Snap options' })).toBeVisible();
+  });
+
+  it('shows how many helpers are on in the button', () => {
+    renderBar();
+    const button = () => screen.getByRole('button', { name: /^Snap/ });
+    expect(button()).toHaveTextContent('Snap (6/6)');
+    act(() => useUiStore.setState({ helpers: ALL_HELPERS_OFF }));
+    expect(button()).toHaveTextContent('Snap (0/6)');
+    act(() => useUiStore.getState().setHelper('edgeSnap', true));
+    expect(button()).toHaveTextContent('Snap (1/6)');
+  });
+
+  it('keeps the digit shortcuts working with a menu checkbox focused', () => {
+    const stop = installShortcuts();
+    renderBar();
+    openSnap();
+    const box = screen.getByTestId('helper-edgeSnap');
+    box.focus();
+    fireEvent.keyDown(box, { key: '3' });
+    expect(useUiStore.getState().helpers.alignGuides).toBe(false);
+    expect(screen.getByRole('button', { name: /^Snap/ })).toHaveTextContent('Snap (5/6)');
+    fireEvent.keyDown(box, { key: 'w' });
+    expect(useUiStore.getState().tool).toBe('wall');
+    // a select in the menu still owns its keys
+    const select = screen.getByTestId('helper-gridStep');
+    fireEvent.keyDown(select, { key: '4' });
+    expect(useUiStore.getState().helpers.gridSnap).toBe(true);
+    stop();
   });
 
   it('toggles one helper and persists it', () => {
     renderBar();
+    openSnap();
     fireEvent.click(screen.getByTestId('helper-edgeSnap'));
     expect(useUiStore.getState().helpers.edgeSnap).toBe(false);
     expect(useUiStore.getState().helpers.surfaceSnap).toBe(true);
@@ -77,6 +112,7 @@ describe('Toolbar placement helpers', () => {
 
   it('does not toggle a helper when its hint is clicked', () => {
     renderBar();
+    openSnap();
     fireEvent.click(screen.getByTestId('hint-helper-edge-snap'));
     expect(screen.getByTestId('helper-edgeSnap')).toBeChecked();
     expect(useUiStore.getState().helpers.edgeSnap).toBe(true);

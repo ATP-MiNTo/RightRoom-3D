@@ -23,11 +23,15 @@ const TOOL_KEYS: Record<string, Tool> = {
   m: 'measure',
 };
 
+/**
+ * True for controls that take typed keys. A checkbox does not: it only uses Space, so the other
+ * shortcuts keep working while one has focus (the Snap menu's checkboxes, for example).
+ */
 const isTyping = (t: EventTarget | null): boolean => {
   const el = t as HTMLElement | null;
   return (
     !!el &&
-    (el.tagName === 'INPUT' ||
+    ((el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'checkbox') ||
       el.tagName === 'TEXTAREA' ||
       el.tagName === 'SELECT' ||
       el.isContentEditable)

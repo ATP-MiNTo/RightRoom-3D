@@ -22,7 +22,7 @@ Web UI:
 - [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField` and `TextField` take an optional `hint` prop, and `LengthField` also a `hintLabel` and a `hintSuffix`. They render `FieldLabel` and set `aria-describedby` on the input.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - wall, opening and ceiling hints. Wall face groups use `HintGroup`; the skirting and crown checkboxes take ids from the side.
 - [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx), [MultiSelectPanel.tsx](../../apps/web/src/objects/MultiSelectPanel.tsx), [ImportGlb.tsx](../../apps/web/src/objects/ImportGlb.tsx), [LibraryPanel.tsx](../../apps/web/src/objects/library/LibraryPanel.tsx) - object, part, resize-rule, align, GLB size and library hints.
-- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - hints for grid, opening type, section height, helpers, grid snap step and Rotate by.
+- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - hints for grid, opening type, section height, helpers, grid snap step and Rotate by. The helper and grid snap step hints sit inside the Snap menu (see [app-shell.md](app-shell.md)); the popover's `z-index` (40) is above the menu panel's (30), and a press inside a popover does not close the menu.
 - [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `isTyping` no longer treats the icon specially, so shortcuts work while an icon has focus.
 - [styles.css](../../apps/web/src/styles.css) - `field-label`, `check-with-hint`, `info-hint-wrap`, `info-hint` and `info-pop` classes.
 
@@ -56,7 +56,7 @@ Web UI:
 - [fields.test.tsx](../../apps/web/src/app/fields.test.tsx) - `LengthField` with a hint: label, commit, focus, description, `hintLabel`.
 - [PropertiesPanel.test.tsx](../../apps/web/src/app/PropertiesPanel.test.tsx) - hints on wall fields, skirting checkbox untouched by the icon and described by its hint, Delete and `r` act from a focused icon while Escape only closes the hint, unique test ids on a two-room wall, face groups named by their titles.
 - [store.test.ts](../../apps/web/src/store/store.test.ts) - the ceiling height message and the new-section height range.
-- [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - clicking a helper hint does not toggle the helper.
+- [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - clicking a helper hint (in the open Snap menu) does not toggle the helper.
 - [property-hints.spec.ts](../../e2e/property-hints.spec.ts) - the thickness hint on hover and, once pinned, Escape; opening from the keyboard and a tool key working from the focused icon; Escape while hovering clears the selection; clicking inside a pinned popover keeps it open.
 
 ## Known gaps and decisions

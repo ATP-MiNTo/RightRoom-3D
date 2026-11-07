@@ -10,6 +10,7 @@ import { LengthField } from './fields';
 import { MODES, MODE_NAMES, type LayoutMode } from './layout';
 import { useLayoutStore } from './layoutStore';
 import { escapeKey } from './shortcuts';
+import { HoverMenu } from './HoverMenu';
 import { isThemePref } from '../store/theme';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
@@ -60,6 +61,7 @@ export function Toolbar({
   const ceilingHeight = useUiStore((s) => s.ceilingHeight);
   const planGrid = useUiStore((s) => s.planGrid);
   const helpers = useUiStore((s) => s.helpers);
+  const helpersOn = HELPERS.filter((h) => helpers[h.key]).length;
   const rotationStep = useUiStore((s) => s.rotationStep);
   const themePref = useUiStore((s) => s.themePref);
   const canUndo = useProjectStore((s) => s.history.cursor > 0);
@@ -174,60 +176,50 @@ export function Toolbar({
         </button>
       </div>
       <div className="group helpers" role="group" aria-label="Placement helpers">
-        {HELPERS.map(({ key, label, hint }) => (
-          <CheckWithHint
-            key={key}
-            hint={hint}
-            label={label.toLowerCase()}
-            controlId={`helper-${key}`}
-          >
-            <label className="check">
-              <input
-                type="checkbox"
-                id={`helper-${key}`}
-                aria-describedby={hintIdFor(`helper-${key}`)}
-                data-testid={`helper-${key}`}
-                checked={helpers[key]}
-                onChange={(e) => useUiStore.getState().setHelper(key, e.target.checked)}
-              />
-              {label}
-            </label>
-          </CheckWithHint>
-        ))}
-        <select
-          aria-label="Grid snap step"
-          aria-describedby={hintIdFor('helper-grid-step')}
-          data-testid="helper-gridStep"
-          value={helpers.gridStep}
-          onChange={(e) =>
-            useUiStore
-              .getState()
-              .setHelper('gridStep', Number(e.target.value) as HelperSettings['gridStep'])
-          }
-        >
-          <option value={10}>1 cm</option>
-          <option value={50}>5 cm</option>
-          <option value={100}>10 cm</option>
-        </select>
-        <InfoHint
-          hint="helper-grid-step"
-          label="grid snap step"
-          popId={hintIdFor('helper-grid-step')}
-        />
-        <button
-          type="button"
-          data-testid="helpers-off"
-          onClick={() => useUiStore.getState().setAllHelpers(false)}
-        >
-          All off
-        </button>
-        <button
-          type="button"
-          data-testid="helpers-on"
-          onClick={() => useUiStore.getState().setAllHelpers(true)}
-        >
-          All on
-        </button>
+        <HoverMenu label={`Snap (${helpersOn}/${HELPERS.length})`} panelLabel="Snap options">
+          {HELPERS.map(({ key, label, hint }) => (
+            <CheckWithHint
+              key={key}
+              hint={hint}
+              label={label.toLowerCase()}
+              controlId={`helper-${key}`}
+            >
+              <label className="check">
+                <input
+                  type="checkbox"
+                  id={`helper-${key}`}
+                  aria-describedby={hintIdFor(`helper-${key}`)}
+                  data-testid={`helper-${key}`}
+                  checked={helpers[key]}
+                  onChange={(e) => useUiStore.getState().setHelper(key, e.target.checked)}
+                />
+                {label}
+              </label>
+            </CheckWithHint>
+          ))}
+          <div className="check-with-hint">
+            <select
+              aria-label="Grid snap step"
+              aria-describedby={hintIdFor('helper-grid-step')}
+              data-testid="helper-gridStep"
+              value={helpers.gridStep}
+              onChange={(e) =>
+                useUiStore
+                  .getState()
+                  .setHelper('gridStep', Number(e.target.value) as HelperSettings['gridStep'])
+              }
+            >
+              <option value={10}>1 cm</option>
+              <option value={50}>5 cm</option>
+              <option value={100}>10 cm</option>
+            </select>
+            <InfoHint
+              hint="helper-grid-step"
+              label="grid snap step"
+              popId={hintIdFor('helper-grid-step')}
+            />
+          </div>
+        </HoverMenu>
       </div>
       <div className="group" role="group" aria-label="Rotation step">
         <FieldLabel htmlFor="rotation-step" hint="rotate-by">
