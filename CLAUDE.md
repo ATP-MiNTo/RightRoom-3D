@@ -72,5 +72,5 @@ with `VITE_E2E=1`.
 ## Commits and pull requests
 
 - Conventional Commits (`feat:`, `fix:`, `test:`, `chore:`, `docs:`).
-- Branch names look like `feat/INP-1-room-shell-and-objects`.
-- The pull request body has four headings: the issue link, Overview, Change, Note.
+- Branch names look like `feat/room-shell-and-objects`.
+- The pull request body has three headings: Overview, Change, Note.
