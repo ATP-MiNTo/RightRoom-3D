@@ -45,7 +45,7 @@ function stepBack(): void {
 }
 
 export function handleKey(e: KeyboardEvent): void {
-  if (isTyping(e.target)) return;
+  if (e.defaultPrevented || isTyping(e.target)) return;
   const ui = useUiStore.getState();
   const store = useProjectStore.getState();
   const mod = e.ctrlKey || e.metaKey;

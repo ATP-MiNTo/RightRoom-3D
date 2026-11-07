@@ -35,10 +35,16 @@ function sliceOf(p: Project, wallIds: readonly Id[]): SceneSlice {
 
 const merge = (a: DirtySet | null, b: DirtySet): DirtySet =>
   !a
-    ? { ...b, walls: new Set(b.walls), removedWalls: new Set(b.removedWalls) }
+    ? {
+        ...b,
+        walls: new Set(b.walls),
+        removedWalls: new Set(b.removedWalls),
+        nodes: new Set(b.nodes),
+      }
     : {
         walls: new Set([...a.walls, ...b.walls]),
         removedWalls: new Set([...a.removedWalls, ...b.removedWalls]),
+        nodes: new Set([...a.nodes, ...b.nodes]),
         level: a.level || b.level,
         all: a.all || b.all,
       };
