@@ -146,6 +146,20 @@ describe('rooms from drawn walls', () => {
     expect(Object.keys(store().project.walls)).toHaveLength(7);
   });
 
+  it('splits the top wall at its midpoint into a T-joint', () => {
+    drawRect(4100, 3600);
+    const nodesBefore = Object.keys(store().project.nodes).length;
+    drawWall({ x: 2050, y: 0 }, { x: 2050, y: 3600 }, 100);
+    const p = store().project;
+    const split = Object.values(p.nodes).filter((n) => n.pos.x === 2050 && n.pos.y === 0);
+    expect(split).toHaveLength(1);
+    expect(Object.keys(p.nodes)).toHaveLength(nodesBefore + 2);
+    const touching = Object.values(p.walls).filter(
+      (w) => w.startNodeId === split[0]!.id || w.endNodeId === split[0]!.id,
+    );
+    expect(touching).toHaveLength(3);
+  });
+
   it('makes the room measure what was typed', () => {
     drawRect(4100, 3600);
     const room = Object.values(store().project.rooms)[0]!;
@@ -397,5 +411,38 @@ describe('mergeJournal', () => {
       puts: [],
       deleteAfter: 2,
     });
+  });
+});
+
+describe('wall snap index', () => {
+  it('is rebuilt when walls change and reused for unrelated edits', () => {
+    drawRect(4100, 3600);
+    const built = store().derived.wallSnap;
+    expect(Object.keys(built.graph.walls)).toHaveLength(4);
+
+    const wall = Object.values(store().project.walls)[0]!;
+    addOpening(wall.id, 2000, 'swingDoor', 'left');
+    expect(store().derived.wallSnap).toBe(built);
+    addCeilingRect({ x: 0, y: 0 }, { x: 2000, y: 2000 }, 2400);
+    expect(store().derived.wallSnap).toBe(built);
+
+    drawWall({ x: 2050, y: 0 }, { x: 2050, y: 3600 }, 100);
+    const rebuilt = store().derived.wallSnap;
+    expect(rebuilt).not.toBe(built);
+    expect(Object.keys(rebuilt.graph.walls)).toHaveLength(7);
+
+    store().undo();
+    expect(Object.keys(store().derived.wallSnap.graph.walls)).toHaveLength(4);
+    store().redo();
+    expect(Object.keys(store().derived.wallSnap.graph.walls)).toHaveLength(7);
+  });
+
+  it('is rebuilt when a project loads', () => {
+    drawRect(4100, 3600);
+    const loaded = store().project;
+    store().loadProject(createEmptyProject('Other'));
+    expect(Object.keys(store().derived.wallSnap.graph.nodes)).toHaveLength(0);
+    store().loadProject(loaded);
+    expect(Object.keys(store().derived.wallSnap.graph.nodes)).toHaveLength(4);
   });
 });

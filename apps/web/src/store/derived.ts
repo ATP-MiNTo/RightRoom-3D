@@ -1,4 +1,5 @@
 import {
+  buildWallSnapIndex,
   detectRooms,
   innerRoom,
   roomSidesByWall,
@@ -6,6 +7,7 @@ import {
   wallFootprint,
   type InnerEdge,
   type RoomSides,
+  type WallSnapIndex,
 } from '@rp/geometry';
 import type { Id, Project, Vec2 } from '@rp/schema';
 import type { DirtySet } from './dirty';
@@ -22,9 +24,16 @@ export interface Derived {
   footprints: Record<Id, Vec2[]>;
   rooms: Record<Id, RoomDerived>;
   roomSides: Map<Id, RoomSides>;
+  /** Wall-drawing snap lookups; rebuilt only when nodes or walls change. */
+  wallSnap: WallSnapIndex;
 }
 
-export const emptyDerived = (): Derived => ({ footprints: {}, rooms: {}, roomSides: new Map() });
+export const emptyDerived = (): Derived => ({
+  footprints: {},
+  rooms: {},
+  roomSides: new Map(),
+  wallSnap: buildWallSnapIndex({ nodes: {}, walls: {} }),
+});
 
 const keyOf = (wallIds: readonly Id[]): string => [...wallIds].sort().join('|');
 
@@ -37,7 +46,9 @@ export function derive(p: Project, prev: Derived, dirty: DirtySet): Derived {
   const ids = dirty.all ? Object.keys(g.walls) : [...dirty.walls];
   for (const id of ids) if (g.walls[id]) footprints[id] = wallFootprint(g, topo, id);
 
-  if (!dirty.level && !dirty.all) return { ...prev, footprints };
+  const wallSnap = prev.wallSnap.graph === g ? prev.wallSnap : buildWallSnapIndex(g);
+
+  if (!dirty.level && !dirty.all) return { ...prev, footprints, wallSnap };
   const detected = detectRooms(g);
   const byKey = new Map(detected.map((d) => [d.key, d]));
   const rooms: Record<Id, RoomDerived> = {};
@@ -47,5 +58,5 @@ export function derive(p: Project, prev: Derived, dirty: DirtySet): Derived {
     const inner = innerRoom(g, d);
     rooms[room.id] = { inner: inner.polygon, edges: inner.edges, area: d.area };
   }
-  return { footprints, rooms, roomSides: roomSidesByWall(g, detected) };
+  return { footprints, rooms, roomSides: roomSidesByWall(g, detected), wallSnap };
 }

@@ -57,6 +57,7 @@ interface RpHooks {
   toScreenDrawn: (x: number, y: number) => { x: number; y: number };
   setPlanScale: (s: number) => void;
   setPlanOrigin: (x: number, y: number) => void;
+  getWallSnap: () => { kind: string; point: { x: number; y: number }; targetId?: string } | null;
   flushSave: () => Promise<void>;
 }
 
