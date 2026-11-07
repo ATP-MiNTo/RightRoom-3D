@@ -25,6 +25,7 @@ Schema:
 
 Geometry:
 
+- [interiorPoint.ts](../../packages/geometry/src/interiorPoint.ts) - `interiorPoint`, `pointInPolygon`.
 - [resize.ts](../../packages/geometry/src/resize.ts) - `resolveResize`, `resolveAxis`: stretch, fixed, split groups, warnings, clamping.
 
 Web objects:
@@ -35,7 +36,7 @@ Web objects:
 - [selection.ts](../../apps/web/src/objects/selection.ts) - `expandToLeaves`, `clickTarget`, `canGroup`.
 - [transform.ts](../../apps/web/src/objects/transform.ts) - yaw and rotation helpers, `alignAxis`.
 - [clearance.ts](../../apps/web/src/objects/clearance.ts) - `planClearance`: clearance box with mirroring.
-- [defaultPlacement.ts](../../apps/web/src/objects/defaultPlacement.ts) - centre of the first room, rounded to 10 mm.
+- [defaultPlacement.ts](../../apps/web/src/objects/defaultPlacement.ts) - a point inside the first room: the bounding-box centre rounded to 10 mm when that is inside the inner polygon, else the middle of the widest scanline stretch through it (`interiorPoint` in [interiorPoint.ts](../../packages/geometry/src/interiorPoint.ts)).
 - [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx), [PartsTree.tsx](../../apps/web/src/objects/PartsTree.tsx), [MultiSelectPanel.tsx](../../apps/web/src/objects/MultiSelectPanel.tsx) - inspectors and the read-only parts tree.
 
 Web UI:
@@ -69,10 +70,11 @@ Web UI:
 
 ## Tests
 
-- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, deleting groups with locked members, objects outside every room, rooms of moved objects, library items.
+- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, deleting groups with locked members, objects outside every room, default placement in an L-shaped room, rooms of moved objects, library items.
 - [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - presets, part boxes, transform helpers, `canGroup` with and without rooms.
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - objects with and without `roomId` parse; integrity accepts a missing room and rejects an unknown one.
 - [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - `PartsTree` and toolbar placement helpers.
+- [interiorPoint.test.ts](../../packages/geometry/src/interiorPoint.test.ts) - bbox centre, L shapes in every orientation, degenerate input.
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - `resolveResize` (cabinet 80 to 120 cm and edge cases).
 - [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts), [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts).
 - [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts) - widening keeps legs 5 cm; resize undoes in one step.
@@ -83,7 +85,6 @@ Web UI:
 - Left and right clearance have no UI: the inspector sets only the front value (and writes back, left and right as 0). All four sides are stored and drawn.
 - `includeInPlanExport` is stored and tickable but unused, because no plan export exists.
 - Part rotation is stored and applied in 3D, but `partBox` ignores it, so sizes, resize, drill-in and clearance ignore it.
-- Default placement is the bounding-box centre of the first room; for a room whose centre lies outside its polygon (an L shape) a toolbar-added object therefore has no room.
 - Kind "platform" is never created. Column and beam sizes and the beam height (2500) are fixed numbers, not the ceiling height.
 - `Part.materialId` only switches between two hard-coded colours. No material library.
 - No part add, delete or reorder; the parts tree is read-only.

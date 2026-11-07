@@ -3,6 +3,7 @@ import { createEmptyProject, type Id, type LibraryItem } from '@rp/schema';
 import { deleteWalls, drawWall, previewDeleteWalls } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
+import { defaultPlacement } from './defaultPlacement';
 import {
   addPreset,
   alignObjects,
@@ -324,6 +325,29 @@ describe('objects outside every room', () => {
     const g = groupObjects([a, b])!;
     moveObjects([g], { x: -OUT.x + 1500, z: -OUT.z + 1500 });
     for (const id of [a, b, g]) expect(project().objects[id]!.roomId).toBe(roomId);
+  });
+});
+
+describe('default placement in an L-shaped room', () => {
+  it('puts toolbar-added objects inside the room even when its bounding-box centre is outside', () => {
+    store().loadProject(createEmptyProject('L'));
+    const pts = [
+      [0, 0],
+      [6000, 0],
+      [6000, 1000],
+      [1000, 1000],
+      [1000, 6000],
+      [0, 6000],
+    ] as const;
+    pts.forEach(([x, y], i) => {
+      const [nx, ny] = pts[(i + 1) % pts.length]!;
+      drawWall({ x, y }, { x: nx, y: ny }, 100);
+    });
+    const roomId = Object.keys(project().rooms)[0]!;
+    expect(roomAt(project(), store().derived, 3000, 3000)).toBeNull();
+    const at = defaultPlacement();
+    const id = addPreset('box', at.x, at.z)!;
+    expect(project().objects[id]!.roomId).toBe(roomId);
   });
 });
 

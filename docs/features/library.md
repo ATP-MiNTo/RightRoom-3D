@@ -64,5 +64,5 @@ Web UI:
 - Groups cannot be saved: `makeLibraryItem` returns null for groups, and `LibraryPanel` ignores the null silently. The inspector hides the actions for groups.
 - No thumbnails, tags, rename, delete or search. Category is free text. `dims` is stored but unused.
 - A GLB library item placed in another project loads its bytes from IndexedDB on first render (see [glb-import.md](glb-import.md)); if the asset row is missing the part stays empty and an error is logged until the asset exists.
-- Placement is always at the first room's centre, not at a click.
+- Placement is always at a point inside the first room (its centre when that is inside), not at a click.
 - Because the open-time sync is not recorded, an older undo entry can bring back stale part data for a linked copy until the next open re-syncs it.

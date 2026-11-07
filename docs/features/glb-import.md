@@ -69,6 +69,6 @@ Web UI:
 - Simplify is a disabled button; the PRD asks for the option.
 - One mesh part per model. No KTX2 or texture compression.
 - The parsed cache in `glbParse.ts` is never evicted, and each part clones the scene.
-- Placement is at the first room's centre only. `addImported` needs at least one room; if that centre is outside every room (an L-shaped room) the object has no room.
+- Placement is at a point inside the first room only (its centre when that is inside). `addImported` needs at least one room; the point is always inside it (`interiorPoint`, so L-shaped rooms work).
 - `projectHasRoom` in `ImportGlb.tsx` is unused.
 - A library GLB item may lack bytes in another project (see [library.md](library.md)).
