@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject } from '@rp/schema';
-import { bootstrap, switchProject } from '../app/bootstrap';
+import { bootstrap, isBootstrapDone, switchProject } from '../app/bootstrap';
 import { drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { cacheAsset, cachedAsset, loadAssets, putAsset, sha256Hex } from './assets';
@@ -253,7 +253,10 @@ describe('bootstrap', () => {
     const seeded = await createProject(db, 'My home');
     await setLastProject(db, seeded.id);
 
-    await reload();
+    const first = reload();
+    expect(isBootstrapDone()).toBe(false);
+    await first;
+    expect(isBootstrapDone()).toBe(true);
     expect(store.getState().project.id).toBe(seeded.id);
     await reload();
     expect(store.getState().project.id).toBe(seeded.id);

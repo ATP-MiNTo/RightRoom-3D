@@ -6,7 +6,7 @@ Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requi
 
 How the code is checked. Three layers plus build gates, all run by `pnpm check` and by CI on every pull request.
 
-- Unit tests (Vitest, node) for `packages/geometry`, `packages/units` and `packages/schema`, with a 90% line coverage gate.
+- Unit tests (Vitest, node) for `packages/geometry`, `packages/units` and `packages/schema`, with a 90% line coverage gate. `scripts/*.test.mjs` (the docs checker) also runs in the Vitest `packages` project.
 - Component and store tests (Vitest, jsdom, Testing Library) in `apps/web/src`. Web code is not in the coverage gate.
 - Playwright e2e for the acceptance checks in the PRD.
 - A docs check and a bundle size gate.
@@ -19,15 +19,15 @@ None persisted. Test hooks expose app state to Playwright (see Code map).
 
 Config:
 
-- [vitest.config.ts](../../vitest.config.ts) - two projects, `packages` (node, `packages/*/src/**/*.test.ts`) and `web` (jsdom, `apps/web/src/**/*.test.{ts,tsx}`, setup file); coverage over geometry, units and schema with a 90% line threshold.
+- [vitest.config.ts](../../vitest.config.ts) - two projects, `packages` (node, `packages/*/src/**/*.test.ts` and `scripts/*.test.mjs`) and `web` (jsdom, `apps/web/src/**/*.test.{ts,tsx}`, setup file); coverage over geometry, units and schema with a 90% line threshold.
 - [setup.ts](../../apps/web/src/test/setup.ts) - jsdom setup. [package.json](../../package.json) - root scripts.
 - [eslint.config.js](../../eslint.config.js) - lint, including the package-boundary rule.
 - [ci.yml](../../.github/workflows/ci.yml) - the pipeline.
 
 Test hooks:
 
-- [testHooks.ts](../../apps/web/src/app/testHooks.ts) - `installTestHooks` exposes `window.__RP_TEST__` only when `import.meta.env.VITE_E2E === '1'`: project, history cursor, UI state, render timings (`lastMeshUpdateMs`, `sceneVersion`), a geometry report (bulkheads, ceiling gap and overlap), object world boxes in mm, plan coordinate conversion (`toMm`, `toScreen`), plan scale and origin setters, the measure readout text, `flushSave`, the wall tool's last snap result (`getWallSnap`, see [wall-snapping.md](wall-snapping.md)), and `ready()` (true once the keyboard shortcuts are installed, which happens after bootstrap and mount).
-- [bootstrap.ts](../../apps/web/src/app/bootstrap.ts) - `flushSave`.
+- [testHooks.ts](../../apps/web/src/app/testHooks.ts) - `installTestHooks` exposes `window.__RP_TEST__` only when `import.meta.env.VITE_E2E === '1'`: project, history cursor, UI state, render timings (`lastMeshUpdateMs`, `sceneVersion`), a geometry report (bulkheads, ceiling gap and overlap), object world boxes in mm, plan coordinate conversion (`toMm`, `toScreen`), plan scale and origin setters, the measure readout text, `flushSave`, the wall tool's last snap result (`getWallSnap`, see [wall-snapping.md](wall-snapping.md)), and `ready()` (true once `bootstrap()` has finished, `isBootstrapDone()`, and the keyboard shortcuts are installed, `shortcutsInstalled()`).
+- [bootstrap.ts](../../apps/web/src/app/bootstrap.ts) - `flushSave`, `isBootstrapDone`.
 - [setDbForTests](../../apps/web/src/persistence/db.ts) in `db.ts` swaps the database in unit tests (uses fake-indexeddb).
 
 E2E:
@@ -40,7 +40,7 @@ E2E:
 Scripts:
 
 - [check-bundle.mjs](../../scripts/check-bundle.mjs) - fails if the entry chunk (`index-*.js`) is over 800 kB gzipped.
-- [check-docs.mjs](../../scripts/check-docs.mjs) - the docs drift guard; its unit test is [check-docs.test.mjs](../../scripts/check-docs.test.mjs).
+- [check-docs.mjs](../../scripts/check-docs.mjs) - the docs drift guard; its unit test is [check-docs.test.mjs](../../scripts/check-docs.test.mjs). It strips fenced code (indented fences too, and a closing fence must repeat the opener's run) and inline code before checking links. Link targets lose `?query` and `#anchor`, are percent-decoded, and may be written as `<path with spaces>`. The index table's status is read from its `Status` column and must be exactly Built, Partial or Not built. A doc with two index rows is reported. The success line counts feature docs other than README.
 
 ## Key flows
 
@@ -48,7 +48,7 @@ Scripts:
 2. CI ([ci.yml](../../.github/workflows/ci.yml)) job `web` runs the same steps (docs check first), installs Chromium with `playwright install chromium --with-deps`, then runs `pnpm e2e`. It uploads `test-results/` on failure. Job `converter` is a no-op placeholder.
 3. Locally: run `pnpm build` before `pnpm e2e`, because preview serves `apps/web/dist`. Use the Chromium already on the machine; do not run `playwright install` locally.
 4. An e2e spec opens the app with `openApp`, drives it with plan-coordinate helpers, and reads state through `window.__RP_TEST__`.
-5. `openApp` and `reloadApp` share one readiness wait: plan visible, saved, 3D canvas visible, and `__RP_TEST__.ready()`. The hooks are installed before bootstrap, so their existence alone does not mean the app is listening for keys.
+5. `openApp` and `reloadApp` share one readiness wait: plan visible, saved, 3D canvas visible, and `__RP_TEST__.ready()`. The hooks are installed before bootstrap, so their existence alone does not mean the app is ready; `ready()` means bootstrap is done and shortcuts are installed. Before waiting, `waitReady` checks that `ready` is a function and throws a clear error if not, which means the preview is a stale build: run `pnpm build` and stop any preview on port 4173.
 
 ## Rules and invariants
 
@@ -62,7 +62,10 @@ Scripts:
 
 This doc is about the test setup itself. The checks for the setup are the CI run and:
 
-- [check-docs.test.mjs](../../scripts/check-docs.test.mjs) - the docs checker's rules.
+- [check-docs.test.mjs](../../scripts/check-docs.test.mjs) - the docs checker's rules: link targets (query, `%20`, angle brackets), indented and 4-backtick fences, index status (`Biult`, `built`), duplicate index rows.
+- [shortcuts.test.ts](../../apps/web/src/app/shortcuts.test.ts) - the listener is reference-counted: two installs, one cleanup keeps the keys working; cleanups are idempotent.
+- [localPrefs.test.ts](../../apps/web/src/persistence/localPrefs.test.ts) - the localStorage helper.
+- The bootstrap test in `persistence.test.ts` also checks `isBootstrapDone()`.
 - [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - shows the fake-indexeddb pattern.
 
 ## Known gaps and decisions
