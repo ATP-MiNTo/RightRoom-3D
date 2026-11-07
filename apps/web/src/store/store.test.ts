@@ -1,19 +1,29 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { buildWallSnapIndex, bulkheads, coverageGaps, overlapArea, totalArea } from '@rp/geometry';
-import { createEmptyProject } from '@rp/schema';
+import {
+  buildWallSnapIndex,
+  bulkheads,
+  coverageGaps,
+  growSideOf,
+  overlapArea,
+  totalArea,
+} from '@rp/geometry';
+import { createEmptyProject, type Id, type Project } from '@rp/schema';
 import {
   addCeilingRect,
   addOpening,
   deleteWalls,
   drawWall,
   moveWall,
-  setWallThickness,
   setWallTrim,
   previewDeleteWalls,
+  renameRoom,
   roomsOfWall,
+  setWallGrow,
   setCeilingHeight,
   setWallInnerLength,
+  setWallThickness,
 } from './actions';
+import { computeDirty } from './dirty';
 import { mergeJournal } from './journal';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
@@ -238,6 +248,306 @@ describe('editing walls', () => {
     expect(Object.keys(store().project.rooms)).toHaveLength(0);
     expect(Object.keys(store().project.objects)).toHaveLength(0);
     expect(Object.keys(store().project.ceilings)).toHaveLength(0);
+  });
+});
+
+type Wall2 = Project['walls'][string];
+
+describe('wall thickness and grow side', () => {
+  const walls = () => Object.values(store().project.walls);
+  const posOf = (id: Id) => store().project.nodes[id]!.pos;
+  /** Walls whose two nodes both satisfy the test, e.g. the top edge of the plan. */
+  const wallsWhere = (f: (a: { x: number; y: number }, b: { x: number; y: number }) => boolean) =>
+    walls().filter((w) => f(posOf(w.startNodeId), posOf(w.endNodeId)));
+  const topWalls = () => wallsWhere((a, b) => a.y === b.y && a.y <= 0);
+  const topWall = () => topWalls()[0]!;
+  /** Inner size of a room, from its derived inner polygon. */
+  const innerSize = (roomId: Id) => {
+    const pts = store().derived.rooms[roomId]!.inner;
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    return {
+      w: Math.max(...xs) - Math.min(...xs),
+      d: Math.max(...ys) - Math.min(...ys),
+      minX: Math.min(...xs),
+      minY: Math.min(...ys),
+    };
+  };
+  const roomId = () => Object.keys(store().project.rooms)[0]!;
+  const snapshot = (): { project: Project; entries: number } => ({
+    project: store().project,
+    entries: store().history.entries.length,
+  });
+  const sideRooms = () => {
+    const ids = Object.keys(store().project.rooms);
+    const sorted = ids.sort((a, b) => innerSize(a).minX - innerSize(b).minX);
+    return { a: sorted[0]!, b: sorted[1]! };
+  };
+
+  it('grows an outer wall outward by default so the inner size is unchanged', () => {
+    drawRect(4100, 3600);
+    const top = topWall();
+    expect(innerSize(roomId())).toMatchObject({ w: 4000, d: 3500 });
+    expect(setWallThickness(top.id, 200)).toBe(true);
+    expect(innerSize(roomId())).toMatchObject({ w: 4000, d: 3500, minX: 50, minY: 50 });
+    // The centre line moved outward by 50 and the side walls became 50 mm longer.
+    expect(posOf(topWall().startNodeId).y).toBe(-50);
+    expect(posOf(topWall().endNodeId).y).toBe(-50);
+    const sides = wallsWhere((a, b) => a.x === b.x);
+    for (const w of sides) {
+      const a = posOf(w.startNodeId);
+      const b = posOf(w.endNodeId);
+      expect(Math.abs(b.y - a.y)).toBe(3600 + 50);
+    }
+    expect(store().history.entries.at(-1)!.label).toBe('Change wall thickness');
+  });
+
+  it('shrinks the room when the wall grows on both sides (the centre stays)', () => {
+    drawRect(4100, 3600);
+    const top = topWall();
+    expect(setWallGrow(top.id, 'both')).toBe(true);
+    expect(setWallThickness(top.id, 200)).toBe(true);
+    expect(innerSize(roomId())).toMatchObject({ w: 4000, d: 3450 });
+    expect(posOf(topWall().startNodeId).y).toBe(0);
+  });
+
+  it('grows a shared wall towards one room, and undo restores everything', () => {
+    drawRect(4000, 3000);
+    drawWall({ x: 2000, y: 0 }, { x: 2000, y: 3000 }, 100);
+    const before = snapshot();
+    const { a, b } = sideRooms();
+    const bBefore = innerSize(b);
+    const shared = walls().find((w) => roomsOfWall(store().project, w.id).length === 2)!;
+    // Wall runs +y, so its right face looks towards -x, which is room A.
+    expect(growSideOf(shared, store().derived.roomSides.get(shared.id))).toBe('both');
+    expect(setWallGrow(shared.id, 'right')).toBe(true);
+    const aBefore = innerSize(a);
+    expect(setWallThickness(shared.id, 200)).toBe(true);
+    expect(innerSize(a).w).toBe(aBefore.w - 100);
+    expect(innerSize(a).minX).toBe(aBefore.minX);
+    expect(innerSize(b)).toEqual(bBefore);
+    expect(store().undo()).toBe(true);
+    expect(store().undo()).toBe(true);
+    expect(store().project).toEqual(before.project);
+    expect(innerSize(b)).toEqual(bBefore);
+  });
+
+  it('thickens a whole outer line spanning two rooms and keeps the faces flush', () => {
+    drawRect(4000, 3000);
+    drawWall({ x: 2000, y: 0 }, { x: 2000, y: 3000 }, 100);
+    const sizes = Object.keys(store().project.rooms).map((r) => [r, innerSize(r)] as const);
+    const [am, mb] = topWalls().sort((p, q) => posOf(p.startNodeId).x - posOf(q.startNodeId).x) as [
+      Wall2,
+      Wall2,
+    ];
+    expect(setWallThickness(am.id, 200)).toBe(true);
+    expect(store().project.walls[am.id]!.thickness).toBe(200);
+    expect(store().project.walls[mb.id]!.thickness).toBe(200);
+    for (const [r, size] of sizes) expect(innerSize(r)).toEqual(size);
+    const ys = (id: Id) => store().derived.footprints[id]!.map((p) => p.y);
+    for (const id of [am.id, mb.id]) {
+      expect(Math.min(...ys(id))).toBe(-150);
+      expect(Math.max(...ys(id))).toBe(50);
+    }
+    expect(store().undo()).toBe(true);
+    expect(store().project.walls[mb.id]!.thickness).toBe(100);
+  });
+
+  it('refuses a change that would leave a wall on the line under 20 mm', () => {
+    drawRect(4000, 3000);
+    drawWall({ x: 2000, y: 0 }, { x: 2000, y: 3000 }, 100);
+    const [am, mb] = topWalls().sort((p, q) => posOf(p.startNodeId).x - posOf(q.startNodeId).x) as [
+      Wall2,
+      Wall2,
+    ];
+    setWallGrow(mb.id, 'both');
+    setWallThickness(mb.id, 40);
+    const before = snapshot();
+    useUiStore.setState({ message: '' });
+    expect(setWallThickness(am.id, 20)).toBe(false);
+    expect(useUiStore.getState().message).toMatch(/at least 20/);
+    expect(store().project).toBe(before.project);
+    expect(store().history.entries).toHaveLength(before.entries);
+  });
+
+  it('refuses a move that fails validation and changes nothing', () => {
+    drawRect(4000, 3000);
+    // A short stub hangs from the top wall; growing inward would push the wall through its end.
+    drawWall({ x: 2000, y: 0 }, { x: 2000, y: 30 }, 100);
+    const top = topWalls()[0]!;
+    setWallGrow(top.id, 'right');
+    const before = snapshot();
+    useUiStore.setState({ message: '' });
+    expect(setWallThickness(top.id, 300)).toBe(false);
+    expect(useUiStore.getState().message).not.toBe('');
+    expect(store().project).toBe(before.project);
+    expect(store().history.entries).toHaveLength(before.entries);
+  });
+
+  it('does nothing when the thickness is unchanged', () => {
+    drawRect(4000, 3000);
+    const before = snapshot();
+    expect(setWallThickness(topWall().id, 100)).toBe(false);
+    expect(store().history.entries).toHaveLength(before.entries);
+  });
+
+  it('keeps a door on a side wall at the same place in the plan', () => {
+    drawRect(4100, 3600);
+    const side = wallsWhere((a, b) => a.x === b.x && a.x > 0)[0]!;
+    const id = addOpening(side.id, 1500, 'swingDoor', 'left')!;
+    const centre = () => {
+      const p = store().project;
+      const o = p.openings[id]!;
+      const w = p.walls[o.wallId]!;
+      const a = p.nodes[w.startNodeId]!.pos;
+      const b = p.nodes[w.endNodeId]!.pos;
+      const u = o.offset + o.width / 2;
+      return { x: a.x + Math.sign(b.x - a.x) * u, y: a.y + Math.sign(b.y - a.y) * u };
+    };
+    const before = centre();
+    expect(setWallThickness(topWall().id, 200)).toBe(true);
+    expect(centre()).toEqual(before);
+  });
+
+  it('stores the grow side and removes it again with null', () => {
+    drawRect(4000, 3000);
+    const id = topWall().id;
+    expect('grow' in store().project.walls[id]!).toBe(false);
+    expect(setWallGrow(id, 'left')).toBe(true);
+    expect(store().project.walls[id]!.grow).toBe('left');
+    expect(store().history.entries.at(-1)!.label).toBe('Change wall grow side');
+    expect(setWallGrow(id, null)).toBe(true);
+    expect('grow' in store().project.walls[id]!).toBe(false);
+    expect(Object.keys(store().project.walls[id]!)).not.toContain('grow');
+  });
+
+  describe('a line shared with another room', () => {
+    const lineWalls = (y: number) => wallsWhere((p, q) => p.y === y && q.y === y);
+    const westmost = (ws: Wall2[]) =>
+      ws.find((w) => Math.min(posOf(w.startNodeId).x, posOf(w.endNodeId).x) === 0)!;
+    const downSide = (w: Wall2) =>
+      posOf(w.endNodeId).x > posOf(w.startNodeId).x ? 'right' : 'left';
+    const nameRooms = () => {
+      const rooms = Object.values(store().project.rooms);
+      const a = rooms.find((r) => innerSize(r.id).minY < 1000)!;
+      renameRoom(a.id, 'Alpha');
+      renameRoom(rooms.find((r) => r.id !== a.id)!.id, 'Bravo');
+    };
+    /** A's bottom line is outer for A on the left and shared A|B on the right. */
+    const partlyShared = () => {
+      drawRect(4000, 3000);
+      drawWall({ x: 2000, y: 3000 }, { x: 2000, y: 6000 }, 100);
+      drawWall({ x: 2000, y: 6000 }, { x: 4000, y: 6000 }, 100);
+      drawWall({ x: 4000, y: 6000 }, { x: 4000, y: 3000 }, 100);
+      nameRooms();
+      const bottom = lineWalls(3000);
+      const outer = westmost(bottom);
+      return { outer, shared: bottom.find((w) => w.id !== outer.id)! };
+    };
+
+    it('refuses Outside on the partly shared line and changes nothing', () => {
+      const { outer } = partlyShared();
+      const before = snapshot();
+      useUiStore.setState({ message: '' });
+      expect(setWallThickness(outer.id, 200)).toBe(false);
+      // The shared wall has Alpha above it, so growing up is blocked as well.
+      expect(useUiStore.getState().message).toBe(
+        'This wall line also borders Bravo on that side. Choose Both sides.',
+      );
+      expect(store().project).toBe(before.project);
+      expect(store().history.entries).toHaveLength(before.entries);
+    });
+
+    it('offers the other side only when it passes', () => {
+      // Two rooms that touch at a corner: A above the left half, B below the right half.
+      drawRect(2000, 3000);
+      drawRect(2000, 3000, 2000, 3000);
+      nameRooms();
+      const outer = westmost(lineWalls(3000));
+      const before = snapshot();
+      useUiStore.setState({ message: '' });
+      expect(setWallThickness(outer.id, 200)).toBe(false);
+      expect(useUiStore.getState().message).toBe(
+        'This wall line also borders Bravo on that side. Choose Both sides or the other side.',
+      );
+      expect(store().project).toBe(before.project);
+      // The other side (up) passes.
+      setWallGrow(outer.id, downSide(outer) === 'left' ? 'right' : 'left');
+      expect(setWallThickness(outer.id, 200)).toBe(true);
+    });
+
+    it('allows it when the neighbour already grows that way', () => {
+      const { outer, shared } = partlyShared();
+      setWallGrow(shared.id, downSide(shared));
+      expect(setWallThickness(outer.id, 200)).toBe(true);
+      expect(store().project.walls[shared.id]!.thickness).toBe(200);
+    });
+  });
+
+  it('restores the automatic default with a null grow side', () => {
+    drawRect(4100, 3600);
+    const top = topWall();
+    setWallGrow(top.id, 'both');
+    setWallGrow(top.id, null);
+    expect(setWallThickness(top.id, 200)).toBe(true);
+    // Automatic is Outside for an outer wall: the inner size is unchanged.
+    expect(innerSize(roomId())).toMatchObject({ w: 4000, d: 3500 });
+  });
+
+  it('copies the grow side onto the tail when a wall is split', () => {
+    drawRect(4000, 3000);
+    const id = topWall().id;
+    setWallGrow(id, 'right');
+    drawWall({ x: 2000, y: 0 }, { x: 2000, y: 3000 }, 100);
+    const tops = topWalls();
+    expect(tops).toHaveLength(2);
+    for (const w of tops) expect(w.grow).toBe('right');
+  });
+
+  it('does not dirty any geometry for a grow side change', () => {
+    drawRect(4000, 3000);
+    const before = store().project;
+    const id = topWall().id;
+    setWallGrow(id, 'left');
+    const entry = store().history.entries.at(-1)!;
+    const dirty = computeDirty(before, store().project, entry.patches);
+    expect(dirty.walls.size).toBe(0);
+    expect(dirty.level).toBe(false);
+  });
+
+  it('does not dirty geometry when the grow side is removed, but does for a faces change', () => {
+    drawRect(4000, 3000);
+    const id = topWall().id;
+    setWallGrow(id, 'left');
+    let before = store().project;
+    setWallGrow(id, null);
+    let dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.walls.size).toBe(0);
+    expect(dirty.level).toBe(false);
+    before = store().project;
+    store().commit(
+      'Faces',
+      (d) => void (d.walls[id]!.faces.left.skirting = { height: 90, depth: 10 }),
+    );
+    dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.walls.has(id)).toBe(true);
+  });
+
+  it('dirties every moved wall and its neighbours for a one-sided thickness change', () => {
+    drawRect(4000, 3000);
+    const before = store().project;
+    setWallThickness(topWall().id, 200);
+    const entry = store().history.entries.at(-1)!;
+    const dirty = computeDirty(before, store().project, entry.patches);
+    // The moved top wall and the two side walls that follow its corners; the far wall is untouched.
+    const moved = Object.values(store().project.walls).filter((w) => {
+      const y =
+        store().project.nodes[w.startNodeId]!.pos.y + store().project.nodes[w.endNodeId]!.pos.y;
+      return y !== 6000;
+    });
+    expect([...dirty.walls].sort()).toEqual(moved.map((w) => w.id).sort());
+    expect(dirty.walls.size).toBe(3);
+    expect(dirty.level).toBe(true);
   });
 });
 

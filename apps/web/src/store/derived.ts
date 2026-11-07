@@ -2,9 +2,11 @@ import {
   buildWallSnapIndex,
   detectRooms,
   innerRoom,
-  roomSidesByWall,
+  faceRoomsByWall,
+  roomSidesOf,
   topologyOf,
   wallFootprint,
+  type FaceRooms,
   type GraphIn,
   type InnerEdge,
   type RoomSides,
@@ -25,6 +27,9 @@ export interface RoomDerived {
 export interface Derived {
   footprints: Record<Id, Vec2[]>;
   rooms: Record<Id, RoomDerived>;
+  /** Which project room looks into each face of a wall. */
+  faceRooms: Map<Id, FaceRooms>;
+  /** The boolean view of `faceRooms`. */
   roomSides: Map<Id, RoomSides>;
   /** Wall-drawing snap lookups; updated only for the nodes and walls that changed. */
   wallSnap: WallSnapIndex;
@@ -33,6 +38,7 @@ export interface Derived {
 export const emptyDerived = (): Derived => ({
   footprints: {},
   rooms: {},
+  faceRooms: new Map(),
   roomSides: new Map(),
   wallSnap: buildWallSnapIndex({ nodes: {}, walls: {} }),
 });
@@ -74,5 +80,7 @@ export function derive(p: Project, prev: Derived, dirty: DirtySet): Derived {
     const inner = innerRoom(g, d);
     rooms[room.id] = { inner: inner.polygon, edges: inner.edges, area: d.area };
   }
-  return { footprints, rooms, roomSides: roomSidesByWall(g, detected), wallSnap };
+  const idByKey = new Map(Object.values(p.rooms).map((r) => [keyOf(r.wallIds), r.id]));
+  const faceRooms = faceRoomsByWall(g, detected, (d) => idByKey.get(d.key) ?? d.key);
+  return { footprints, rooms, faceRooms, roomSides: roomSidesOf(faceRooms), wallSnap };
 }

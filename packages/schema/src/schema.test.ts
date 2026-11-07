@@ -62,6 +62,16 @@ describe('parseProject', () => {
     expect(() => parseProject(p)).toThrow(/nodes\.n1\.pos\.x/);
   });
 
+  it('keeps a stored grow side, and parses a wall without one', () => {
+    const p = sample();
+    expect('grow' in parseProject(p).walls.w1!).toBe(false);
+    p.walls.w1!.grow = 'left';
+    const back = parseProject(JSON.parse(JSON.stringify(p)));
+    expect(back.walls.w1!.grow).toBe('left');
+    p.walls.w1!.grow = 'up' as never;
+    expect(() => parseProject(p)).toThrow(/grow/);
+  });
+
   it('rejects odd wall thickness', () => {
     const p = sample();
     p.walls.w1!.thickness = 101;
