@@ -6,7 +6,7 @@ import {
   touchesWalls,
   type WallSnapResult,
 } from '@rp/geometry';
-import { formatLength, parseLength } from '@rp/units';
+import { formatLength, parseLength, tryParseLength } from '@rp/units';
 import type { Vec2 } from '@rp/schema';
 import { drawWall } from '../../store/actions';
 import { useProjectStore } from '../../store/projectStore';
@@ -22,6 +22,8 @@ interface WallToolState {
   snap: WallSnapResult | null;
   typed: string;
   error: string;
+  /** The length box has keyboard focus because a length character was typed over a wall. */
+  armed: boolean;
   set: (p: Partial<WallToolState>) => void;
 }
 
@@ -32,6 +34,7 @@ export const useWallTool = create<WallToolState>()((set) => ({
   snap: null,
   typed: '',
   error: '',
+  armed: false,
   set: (p) => set(p),
 }));
 
@@ -59,9 +62,22 @@ function computeSnap(mm: Vec2, alt: boolean): WallSnapResult {
   });
 }
 
+const isOnWall = (snap: WallSnapResult | null): boolean =>
+  snap?.kind === 'wall' && snap.alongWall === true;
+
+/** Recomputes the hover snap. Without a chain, leaving a wall also drops any half-typed length. */
 function refreshSnap(): void {
-  const { cursor, alt, set } = useWallTool.getState();
-  set({ snap: computeSnap(cursor, alt) });
+  const { cursor, alt, start, set } = useWallTool.getState();
+  const snap = computeSnap(cursor, alt);
+  if (!start && !isOnWall(snap)) set({ snap, typed: '', error: '', armed: false });
+  else set({ snap });
+}
+
+/** Where a typed inner-face length ends, along the axis the pointer is nearest. */
+function typedEnd(start: Vec2, cursor: Vec2, len: number): Vec2 {
+  const dir = axisDirection(start, cursor);
+  const full = len + useUiStore.getState().wallThickness;
+  return { x: start.x + dir.x * full, y: start.y + dir.y * full };
 }
 
 /** Draws one wall from the chain start to `end`; finishes the chain when it lands on existing geometry. */
@@ -71,11 +87,18 @@ function place(end: Vec2): void {
   const thickness = useUiStore.getState().wallThickness;
   const existed = touchesWalls(useProjectStore.getState().derived.wallSnap, end);
   if (!drawWall(start, end, thickness)) return;
-  set({ start: existed ? null : end, typed: '', error: '' });
+  set({ start: existed ? null : end, typed: '', error: '', armed: false });
   refreshSnap();
 }
 
-export function commitTypedLength(): void {
+/**
+ * Enter in the length box. With a chain, the number is an inner-face length along the drawing
+ * axis, even over a wall; Shift+Enter over a wall means the distance from the corner. Without a
+ * chain, over a wall, it is the distance from the corner.
+ */
+export function commitTypedLength(fromCorner = false): void {
+  // The snap may predate an undo or a delete.
+  refreshSnap();
   const { start, cursor, typed, snap, set } = useWallTool.getState();
   if (typed.trim() === '') return;
   let len: number;
@@ -85,7 +108,7 @@ export function commitTypedLength(): void {
     set({ error: `Cannot read "${typed}" as a length` });
     return;
   }
-  if (snap?.kind === 'wall' && snap.alongWall) {
+  if (snap?.kind === 'wall' && snap.alongWall && (!start || fromCorner)) {
     const index = useProjectStore.getState().derived.wallSnap;
     const at = pointAtWallDistance(index, snap.targetId!, snap.referenceNodeId!, len);
     if (!at) {
@@ -94,16 +117,14 @@ export function commitTypedLength(): void {
     }
     if (start) place(at);
     else {
-      set({ start: at, typed: '', error: '' });
+      set({ start: at, typed: '', error: '', armed: false });
       refreshSnap();
     }
     return;
   }
   if (!start) return;
-  const dir = axisDirection(start, cursor);
-  const thickness = useUiStore.getState().wallThickness;
   // The typed value is the room-side face; a wall in a closed chain is that plus one thickness.
-  place({ x: start.x + dir.x * (len + thickness), y: start.y + dir.y * (len + thickness) });
+  place(typedEnd(start, cursor, len));
 }
 
 const MARKER_PX = 7;
@@ -140,23 +161,62 @@ function Overlay() {
   const error = useWallTool((s) => s.error);
   const scale = usePlanView((s) => s.scale);
   const thickness = useUiStore((s) => s.wallThickness);
+  const armed = useWallTool((s) => s.armed);
+  const cursor = useWallTool((s) => s.cursor);
   const input = useRef<HTMLInputElement>(null);
-  const onWall = snap?.kind === 'wall' && snap.alongWall === true;
+  const onWall = isOnWall(snap);
+  // The box is shown over a wall, but only a chain or a typed length character arms it.
   const typing = start !== null || onWall;
+  const active = start !== null || armed;
   useEffect(() => {
-    if (typing) input.current?.focus();
-  }, [typing]);
+    if (active) input.current?.focus();
+    else if (input.current && document.activeElement === input.current) input.current.blur();
+  }, [active, start]);
+
+  // Typing a length character over a wall arms the box before any shortcut sees the key.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tool = useWallTool.getState();
+      if (tool.start || tool.armed || !isOnWall(tool.snap)) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (!/^[0-9.,]$/.test(e.key)) return;
+      e.preventDefault();
+      tool.set({ typed: e.key, error: '', armed: true });
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  // Undo, redo and deletes can replace the walls under a stale snap. The index is updated in
+  // place, so its identity does not change; watch the change record instead.
+  useEffect(
+    () =>
+      useProjectStore.subscribe((s, prev) => {
+        if (s.change.version === prev.change.version) return;
+        const d = s.change.dirty;
+        const walls = d.all || d.nodes.size > 0 || d.walls.size > 0 || d.removedWalls.size > 0;
+        if (walls && useWallTool.getState().snap) refreshSnap();
+      }),
+    [],
+  );
   if (!snap) return null;
 
   const set = useWallTool.getState().set;
-  const end = snap.point;
+  // With a chain, a typed length moves the preview to where Enter would place the point.
+  const typedLen = start ? tryParseLength(typed) : null;
+  const typedAxis = start && typedLen !== null && typedLen > 0 ? typedLen : null;
+  const end = start && typedAxis !== null ? typedEnd(start, cursor, typedAxis) : snap.point;
   const parts: string[] = [];
   if (start) {
     // Inner-face length, so the label matches what typing the same number produces.
     const len = Math.hypot(end.x - start.x, end.y - start.y);
     parts.push(formatLength(Math.max(0, Math.round(len) - thickness)));
   }
-  if (snap.kind === 'wall' && snap.distanceMm !== undefined)
+  if (typedAxis !== null) {
+    if (onWall) parts.push(`Shift+Enter: ${formatLength(typedAxis)} from corner`);
+  } else if (snap.kind === 'wall' && snap.distanceMm !== undefined)
     parts.push(`${formatLength(snap.distanceMm)} from corner`);
   const gap = OFFSET_PX / scale;
 
@@ -207,10 +267,11 @@ function Overlay() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  commitTypedLength();
+                  commitTypedLength(e.shiftKey);
                 } else if (e.key === 'Escape') {
                   e.stopPropagation();
-                  set({ start: null, typed: '' });
+                  set({ start: null, typed: '', error: '', armed: false });
+                  e.currentTarget.blur();
                   refreshSnap();
                 }
               }}
@@ -228,14 +289,14 @@ export const wallTool: PlanTool = {
   down: (p: PlanPointer) => {
     const { start, set } = useWallTool.getState();
     if (p.button === 2) {
-      set({ start: null, typed: '', error: '' });
+      set({ start: null, typed: '', error: '', armed: false });
       refreshSnap();
       return;
     }
     set({ cursor: p.mm, alt: p.alt });
     const snap = computeSnap(p.mm, p.alt);
     if (start) return place(snap.point);
-    set({ start: snap.point, typed: '', error: '' });
+    set({ start: snap.point, typed: '', error: '', armed: false });
     refreshSnap();
   },
   move: (p) => {
@@ -243,5 +304,10 @@ export const wallTool: PlanTool = {
     refreshSnap();
   },
   up: () => undefined,
-  cancel: () => useWallTool.getState().set({ start: null, snap: null, typed: '', error: '' }),
+  keepsFocus: (e) => {
+    const s = useWallTool.getState();
+    return e.button === 0 && (s.start !== null || s.armed);
+  },
+  cancel: () =>
+    useWallTool.getState().set({ start: null, snap: null, typed: '', error: '', armed: false }),
 };

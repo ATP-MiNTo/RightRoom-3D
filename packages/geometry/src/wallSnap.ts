@@ -52,6 +52,9 @@ export interface WallSnapIndex {
   /** For each node x, the range of node y values on it (and the other way round). */
   xSpan: Map<number, Span>;
   ySpan: Map<number, Span>;
+  /** Nodes on each x (and each y); spans are recomputed from these when a node moves. */
+  xNodes: Map<number, Set<Id>>;
+  yNodes: Map<number, Set<Id>>;
 }
 
 const pointBox = (p: Vec2): Aabb => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y });
@@ -68,13 +71,35 @@ const midpointOf = (g: GraphIn, w: GraphWall): Vec2 => {
   return { x: roundMm((a.x + b.x) / 2), y: roundMm((a.y + b.y) / 2) };
 };
 
-function extend(map: Map<number, Span>, key: number, other: number): void {
-  const s = map.get(key);
-  if (!s) map.set(key, { lo: other, hi: other });
-  else {
-    s.lo = Math.min(s.lo, other);
-    s.hi = Math.max(s.hi, other);
+function addTo(map: Map<number, Set<Id>>, key: number, id: Id): void {
+  const set = map.get(key);
+  if (set) set.add(id);
+  else map.set(key, new Set([id]));
+}
+
+const segmentBox = (g: GraphIn, w: GraphWall): Aabb => {
+  const a = g.nodes[w.a]!;
+  const b = g.nodes[w.b]!;
+  return {
+    minX: Math.min(a.x, b.x),
+    minY: Math.min(a.y, b.y),
+    maxX: Math.max(a.x, b.x),
+    maxY: Math.max(a.y, b.y),
+  };
+};
+
+/** Range of `other` over the nodes in a bucket, or null for an empty bucket. */
+function spanOf(ids: Set<Id>, g: GraphIn, other: 'x' | 'y'): Span | null {
+  let span: Span | null = null;
+  for (const id of ids) {
+    const v = g.nodes[id]![other];
+    if (!span) span = { lo: v, hi: v };
+    else {
+      span.lo = Math.min(span.lo, v);
+      span.hi = Math.max(span.hi, v);
+    }
   }
+  return span;
 }
 
 /** Spatial index over nodes, wall midpoints and wall segments plus the sorted node coordinates. */
@@ -82,36 +107,156 @@ export function buildWallSnapIndex(graph: GraphIn): WallSnapIndex {
   const nodes = new AabbGridIndex();
   const midpoints = new AabbGridIndex();
   const walls = new AabbGridIndex();
-  const xSpan = new Map<number, Span>();
-  const ySpan = new Map<number, Span>();
+  const xNodes = new Map<number, Set<Id>>();
+  const yNodes = new Map<number, Set<Id>>();
   for (const [id, p] of Object.entries(graph.nodes)) {
     nodes.set(id, pointBox(p));
-    extend(xSpan, p.x, p.y);
-    extend(ySpan, p.y, p.x);
+    addTo(xNodes, p.x, id);
+    addTo(yNodes, p.y, id);
   }
   for (const w of Object.values(graph.walls)) {
-    const a = graph.nodes[w.a]!;
-    const b = graph.nodes[w.b]!;
     midpoints.set(w.id, pointBox(midpointOf(graph, w)));
-    walls.set(w.id, {
-      minX: Math.min(a.x, b.x),
-      minY: Math.min(a.y, b.y),
-      maxX: Math.max(a.x, b.x),
-      maxY: Math.max(a.y, b.y),
-    });
+    walls.set(w.id, segmentBox(graph, w));
   }
-  const sorted = (m: Map<number, Span>) => [...m.keys()].sort((p, q) => p - q);
+  const spans = (buckets: Map<number, Set<Id>>, other: 'x' | 'y') => {
+    const m = new Map<number, Span>();
+    for (const [k, ids] of buckets) m.set(k, spanOf(ids, graph, other)!);
+    return m;
+  };
+  const sorted = (m: Map<number, unknown>) => [...m.keys()].sort((p, q) => p - q);
   return {
     graph,
     nodes,
     midpoints,
     walls,
     incident: incidentWalls(graph),
-    xs: sorted(xSpan),
-    ys: sorted(ySpan),
-    xSpan,
-    ySpan,
+    xs: sorted(xNodes),
+    ys: sorted(yNodes),
+    xSpan: spans(xNodes, 'y'),
+    ySpan: spans(yNodes, 'x'),
+    xNodes,
+    yNodes,
   };
+}
+
+/** What changed between two graphs: node ids and wall ids (including removed ones). */
+export interface WallSnapChange {
+  nodes: Iterable<Id>;
+  walls: Iterable<Id>;
+}
+
+function insertSorted(values: number[], v: number): void {
+  const i = lowerBound(values, v);
+  if (values[i] !== v) values.splice(i, 0, v);
+}
+
+function removeSorted(values: number[], v: number): void {
+  const i = lowerBound(values, v);
+  if (values[i] === v) values.splice(i, 1);
+}
+
+/**
+ * Brings `prev` up to date with `next` by touching only the changed nodes and walls (and the
+ * walls meeting changed nodes). Sorted coordinates are kept with binary search and the span of a
+ * coordinate is recomputed from its own bucket. `prev` is updated in place and returned: the
+ * caller must not keep reading the old graph through it. The result matches
+ * `buildWallSnapIndex(next)`.
+ */
+export function updateWallSnapIndex(
+  prev: WallSnapIndex,
+  next: GraphIn,
+  changed: WallSnapChange,
+): WallSnapIndex {
+  const old = prev.graph;
+  const nodeIds = new Set(changed.nodes);
+  const wallIds = new Set(changed.walls);
+  // Walls meeting a moved node change shape even if the caller did not list them.
+  for (const n of nodeIds) for (const w of prev.incident.get(n) ?? []) wallIds.add(w);
+
+  // Incident lists: drop the old entries of every changed wall, then add the new ones.
+  for (const id of wallIds) {
+    const w = old.walls[id];
+    if (!w) continue;
+    for (const n of [w.a, w.b]) {
+      const list = prev.incident.get(n);
+      if (!list) continue;
+      const rest = list.filter((x) => x !== id);
+      if (rest.length) prev.incident.set(n, rest);
+      else prev.incident.delete(n);
+    }
+  }
+  for (const id of wallIds) {
+    const w = next.walls[id];
+    if (!w) continue;
+    for (const n of [w.a, w.b]) {
+      const list = prev.incident.get(n);
+      if (list) list.push(id);
+      else prev.incident.set(n, [id]);
+    }
+  }
+  // Walls meeting a changed node under the new graph (a wall can be new there).
+  for (const n of nodeIds) for (const w of prev.incident.get(n) ?? []) wallIds.add(w);
+
+  // Nodes: move between coordinate buckets and refresh the spans of the buckets involved.
+  const dirtyX = new Set<number>();
+  const dirtyY = new Set<number>();
+  for (const id of nodeIds) {
+    const was = prev.nodes.get(id);
+    const now = next.nodes[id];
+    if (was && now && was.minX === now.x && was.minY === now.y) continue;
+    if (was) {
+      for (const [buckets, key, dirty] of [
+        [prev.xNodes, was.minX, dirtyX],
+        [prev.yNodes, was.minY, dirtyY],
+      ] as const) {
+        const set = buckets.get(key);
+        set?.delete(id);
+        if (set && set.size === 0) buckets.delete(key);
+        dirty.add(key);
+      }
+      prev.nodes.remove(id);
+    }
+    if (now) {
+      prev.nodes.set(id, pointBox(now));
+      addTo(prev.xNodes, now.x, id);
+      addTo(prev.yNodes, now.y, id);
+      dirtyX.add(now.x);
+      dirtyY.add(now.y);
+    }
+  }
+  const refresh = (
+    buckets: Map<number, Set<Id>>,
+    spans: Map<number, Span>,
+    sortedKeys: number[],
+    keys: Set<number>,
+    other: 'x' | 'y',
+  ) => {
+    for (const k of keys) {
+      const span = buckets.has(k) ? spanOf(buckets.get(k)!, next, other) : null;
+      if (span) {
+        spans.set(k, span);
+        insertSorted(sortedKeys, k);
+      } else {
+        spans.delete(k);
+        removeSorted(sortedKeys, k);
+      }
+    }
+  };
+  refresh(prev.xNodes, prev.xSpan, prev.xs, dirtyX, 'y');
+  refresh(prev.yNodes, prev.ySpan, prev.ys, dirtyY, 'x');
+
+  for (const id of wallIds) {
+    const w = next.walls[id];
+    if (w && next.nodes[w.a] && next.nodes[w.b]) {
+      prev.midpoints.set(id, pointBox(midpointOf(next, w)));
+      prev.walls.set(id, segmentBox(next, w));
+    } else {
+      prev.midpoints.remove(id);
+      prev.walls.remove(id);
+    }
+  }
+  prev.graph = next;
+  return prev;
 }
 
 function lowerBound(values: readonly number[], target: number): number {
@@ -162,6 +307,9 @@ interface WallHit {
   wall: GraphWall;
   d: number;
   free: boolean;
+  /** Extent of the wall along its own axis. */
+  lo: number;
+  hi: number;
 }
 
 function nearestWallHit(
@@ -200,7 +348,7 @@ function nearestWallHit(
     if (along < lo || along > hi || d > radius) continue;
     const point = horizontal ? { x: along, y: a.y } : { x: a.x, y: along };
     if (!best || d < best.d || (d === best.d && w.id < best.wall.id)) {
-      best = { point, wall: w, d, free };
+      best = { point, wall: w, d, free, lo, hi };
     }
   }
   return best;
@@ -281,6 +429,32 @@ export function snapWallPoint(
 
   const hit = nearestWallHit(index, at, r.wall, start, fixed);
 
+  const wallResult = (h: WallHit): WallSnapResult | null => {
+    const w = h.wall;
+    const horizontal = isHorizontal(g, w);
+    const coord = (p: Vec2) => (horizontal ? p.x : p.y);
+    // A rounded position never leaves the wall; past the end it becomes the end node.
+    const along = h.free ? Math.min(h.hi, Math.max(h.lo, round(coord(h.point)))) : coord(h.point);
+    const point = horizontal ? { x: along, y: h.point.y } : { x: h.point.x, y: along };
+    const ends = [w.a, w.b].map((id) => ({ id, d: Math.abs(coord(g.nodes[id]!) - along) }));
+    const [near, far] = ends[0]!.d <= ends[1]!.d ? [ends[0]!, ends[1]!] : [ends[1]!, ends[0]!];
+    if (near.d < MIN_WALL_LENGTH || far.d < MIN_WALL_LENGTH) {
+      const endNode = near.d < MIN_WALL_LENGTH ? near : far;
+      const p = g.nodes[endNode.id]!;
+      return usable(p) ? { point: { ...p }, kind: 'node', targetId: endNode.id, guides: [] } : null;
+    }
+    if (!usable(point)) return null;
+    return {
+      point,
+      kind: 'wall',
+      targetId: w.id,
+      referenceNodeId: near.id,
+      distanceMm: Math.max(0, near.d - perpendicularHalf(index, near.id, w)),
+      alongWall: h.free,
+      guides: [],
+    };
+  };
+
   if (o.guidesOn) {
     const wallLine = hit
       ? {
@@ -289,33 +463,18 @@ export function snapWallPoint(
         }
       : null;
     const guide = snapGuides(index, at, r, start, fixed, wallLine, round);
-    if (guide) return guide;
-  }
-
-  if (hit) {
-    const w = hit.wall;
-    const horizontal = isHorizontal(g, w);
-    const coord = (p: Vec2) => (horizontal ? p.x : p.y);
-    const along = hit.free ? round(coord(hit.point)) : coord(hit.point);
-    const point = horizontal ? { x: along, y: hit.point.y } : { x: hit.point.x, y: along };
-    const ends = [w.a, w.b].map((id) => ({ id, d: Math.abs(coord(g.nodes[id]!) - along) }));
-    const [near, far] = ends[0]!.d <= ends[1]!.d ? [ends[0]!, ends[1]!] : [ends[1]!, ends[0]!];
-    if (near.d < MIN_WALL_LENGTH || far.d < MIN_WALL_LENGTH) {
-      const endNode = near.d < MIN_WALL_LENGTH ? near : far;
-      const p = g.nodes[endNode.id]!;
-      if (usable(p)) return { point: { ...p }, kind: 'node', targetId: endNode.id, guides: [] };
-    } else if (usable(point)) {
-      return {
-        point,
-        kind: 'wall',
-        targetId: w.id,
-        referenceNodeId: near.id,
-        distanceMm: Math.max(0, near.d - perpendicularHalf(index, near.id, w)),
-        alongWall: hit.free,
-        guides: [],
-      };
+    if (guide && usable(guide.result.point)) {
+      // A wall the drawing line crosses wins when it is at least as near as the guide.
+      if (hit && !hit.free && hit.d <= guide.d) {
+        const crossed = wallResult(hit);
+        if (crossed) return crossed;
+      }
+      return guide.result;
     }
   }
+
+  const onWall = hit && wallResult(hit);
+  if (onWall) return onWall;
 
   return { point: onGrid(at), kind: gridKind, guides: [] };
 }
@@ -328,7 +487,7 @@ function snapGuides(
   fixed: 'x' | 'y' | null,
   wallLine: { horizontal: boolean; value: number } | null,
   round: (v: number) => number,
-): WallSnapResult | null {
+): { result: WallSnapResult; d: number } | null {
   // A wall's own line is no alignment hint while the cursor is on that wall.
   const skipX = wallLine && !wallLine.horizontal ? [wallLine.value] : [];
   const skipY = wallLine?.horizontal ? [wallLine.value] : [];
@@ -351,9 +510,12 @@ function snapGuides(
     if (!hit) return null;
     const point = fixed === 'y' ? { x: hit.value, y: start!.y } : { x: start!.x, y: hit.value };
     return {
-      point,
-      kind: 'guide',
-      guides: [free === 'x' ? xGuide(point.x, point.y) : yGuide(point.y, point.x)],
+      d: hit.d,
+      result: {
+        point,
+        kind: 'guide',
+        guides: [free === 'x' ? xGuide(point.x, point.y) : yGuide(point.y, point.x)],
+      },
     };
   }
 
@@ -362,9 +524,12 @@ function snapGuides(
   if (gx && gy && gx.d <= r.intersection && gy.d <= r.intersection) {
     const point = { x: gx.value, y: gy.value };
     return {
-      point,
-      kind: 'guideIntersection',
-      guides: [xGuide(point.x, point.y), yGuide(point.y, point.x)],
+      d: Math.max(gx.d, gy.d),
+      result: {
+        point,
+        kind: 'guideIntersection',
+        guides: [xGuide(point.x, point.y), yGuide(point.y, point.x)],
+      },
     };
   }
   const single = [gx, gy]
@@ -377,9 +542,12 @@ function snapGuides(
       ? { x: single.h!.value, y: wallLine?.horizontal ? wallLine.value : round(at.y) }
       : { x: wallLine && !wallLine.horizontal ? wallLine.value : round(at.x), y: single.h!.value };
   return {
-    point,
-    kind: 'guide',
-    guides: [single.axis === 'x' ? xGuide(point.x, point.y) : yGuide(point.y, point.x)],
+    d: single.h!.d,
+    result: {
+      point,
+      kind: 'guide',
+      guides: [single.axis === 'x' ? xGuide(point.x, point.y) : yGuide(point.y, point.x)],
+    },
   };
 }
 

@@ -7,14 +7,14 @@ Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requi
 Three things update after each commit so that the plan and the 3D view react without rebuilding everything.
 
 1. Store-derived state: wall footprints, room inner polygons and room sides are recomputed for dirty walls, or for the whole level after a structural change.
-2. The wall snap index (`Derived.wallSnap`), used by the wall tool and described in [wall-snapping.md](wall-snapping.md), is rebuilt when the wall graph changes, not per dirty wall.
+2. The wall snap index (`Derived.wallSnap`), used by the wall tool and described in [wall-snapping.md](wall-snapping.md), is updated in place for the dirty nodes and walls only (`updateWallSnapIndex`), and built whole only on a project load.
 3. A single geometry Web Worker builds wall chunks (walls, trim, glass) for dirty walls and the level meshes (floors, ceilings, bulkheads) when flagged. The main thread merges chunks and swaps buffers into three.js. Requests coalesce while one is in flight.
 
 The PRD expects image and texture workers (calibration); none exist.
 
 ## Data model
 
-- `DirtySet {walls, removedWalls, level, all}`, `emptyDirty`, `allDirty` in [dirty.ts](../../apps/web/src/store/dirty.ts).
+- `DirtySet {walls, removedWalls, nodes, level, all}` (`nodes` are the nodes added, moved or removed), `emptyDirty`, `allDirty` in [dirty.ts](../../apps/web/src/store/dirty.ts).
 - `ChangeInfo {version, dirty, at, kind}` in [projectStore.ts](../../apps/web/src/store/projectStore.ts).
 - `RoomDerived`, `Derived {footprints, rooms, roomSides, wallSnap}` in [derived.ts](../../apps/web/src/store/derived.ts).
 - Worker messages in [geometryProtocol.ts](../../apps/web/src/workers/geometryProtocol.ts): `SceneSlice`, `BuildRequest {requestId, wallIds, level, scene}`, `CeilingReport`, `LevelMeshes`, `BuildResponse {requestId, walls, level, errors}`.
@@ -26,7 +26,7 @@ The PRD expects image and texture workers (calibration); none exist.
 Web store:
 
 - [dirty.ts](../../apps/web/src/store/dirty.ts) - `computeDirty`: patches to dirty walls, level and ceilings. `hasGeometryWork` is unused.
-- [derived.ts](../../apps/web/src/store/derived.ts) - `derive`, `emptyDerived`. `derive` also rebuilds `wallSnap` with `buildWallSnapIndex` from [wallSnap.ts](../../packages/geometry/src/wallSnap.ts) when the graph object changed.
+- [derived.ts](../../apps/web/src/store/derived.ts) - `derive`, `emptyDerived`. `derive` also keeps `wallSnap` when the graph object is unchanged, builds it with `buildWallSnapIndex` on `dirty.all`, and otherwise updates it with `updateWallSnapIndex` from [wallSnap.ts](../../packages/geometry/src/wallSnap.ts).
 - [graph.ts](../../apps/web/src/store/graph.ts) - `graphOf`. [selectors.ts](../../apps/web/src/store/selectors.ts) - per-entity hooks.
 - [projectStore.ts](../../apps/web/src/store/projectStore.ts) - sets `change` on every commit, undo, redo and load.
 
@@ -48,7 +48,7 @@ Geometry (run in the worker or on the main thread):
 
 ## Key flows
 
-1. Commit -> `change {version, dirty, at}` -> `derive`: footprints for dirty walls (or all); rooms and room sides only when `level` or `all` is dirty. `wallSnap` is rebuilt whenever `graphOf` returns a new graph, and kept otherwise (so openings, ceilings and object edits reuse it).
+1. Commit -> `change {version, dirty, at}` -> `derive`: footprints for dirty walls (or all); rooms and room sides only when `level` or `all` is dirty. `wallSnap` is kept when `graphOf` returns the same graph (so openings, ceilings and object edits reuse it), built fresh on `dirty.all`, and otherwise updated in place for `dirty.nodes`, `dirty.walls` and `dirty.removedWalls`. The instance is therefore the same across thickness and trim edits; nothing holds an older index (history stores patches, the worker gets a plain slice).
 2. `geometryClient.handle`: nothing if there is no geometry work; if a request is in flight, merge into the pending one; else send: wall ids (all if `dirty.all`), the level flag, and a scene slice (`sliceOf` copies all nodes, walls and faces, the openings of wanted walls, and all sections).
 3. Worker: `buildScene` runs `buildWallChunk` for each requested wall and `buildLevel` when `level` is set (rooms, inner polygons, footprints for all walls, bulkheads, coverage gaps, the overlap report, meshes).
 4. Main thread: `onmessage` -> `apply` -> `meshCache.apply` -> version + 1 -> `useSceneVersion {version, lastMeshUpdateMs}` -> flush the pending request.
@@ -69,7 +69,7 @@ Geometry (run in the worker or on the main thread):
 
 - No direct tests of `computeDirty`, `derive`, `geometryClient` coalescing, `meshCache` or `buildScene`. They are covered indirectly by [store.test.ts](../../apps/web/src/store/store.test.ts), [walls.test.ts](../../packages/geometry/src/walls.test.ts), [ceilings.test.ts](../../packages/geometry/src/ceilings.test.ts), [topology.test.ts](../../packages/geometry/src/topology.test.ts), [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) and `AabbGridIndex` in [objects.test.ts](../../packages/geometry/src/objects.test.ts).
 - [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts) - edit to 3D within 100 ms.
-- The wall snap index is tested in [store.test.ts](../../apps/web/src/store/store.test.ts) ("wall snap index") and [wallSnap.test.ts](../../packages/geometry/src/wallSnap.test.ts).
+- The wall snap index is tested in [store.test.ts](../../apps/web/src/store/store.test.ts) ("wall snap index": same instance on thickness and trim, equality with a full build after moves, undo and redo) and [wallSnap.test.ts](../../packages/geometry/src/wallSnap.test.ts).
 
 ## Known gaps and decisions
 

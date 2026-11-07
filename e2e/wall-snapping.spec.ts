@@ -122,3 +122,70 @@ for (const scale of [0.05, 0.5]) {
     expect(box.height).toBeLessThan(60);
   });
 }
+
+const alignGuides = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window.__RP_TEST__.getUi() as unknown as { helpers: { alignGuides: boolean } }).helpers
+        .alignGuides,
+  );
+
+test('the length box keeps focus after the first click, so typed digits reach it', async ({
+  page,
+}) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  const guides = await alignGuides(page);
+
+  await page.keyboard.press('w');
+  await clickAt(page, 3000, 3000);
+  await page.keyboard.type('300');
+
+  const input = page.getByTestId('wall-length-input');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('300');
+  expect(await alignGuides(page)).toBe(guides);
+});
+
+test('hovering a wall does not take the keyboard, a digit does', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  const guides = await alignGuides(page);
+
+  await tool(page, 'wall');
+  await moveTo(page, 2000, 1000);
+  await expect(page.getByTestId('wall-length-input')).not.toBeFocused();
+  await page.keyboard.type('12');
+  await expect(page.getByTestId('wall-length-input')).toBeFocused();
+  await expect(page.getByTestId('wall-length-input')).toHaveValue('12');
+  expect(await alignGuides(page)).toBe(guides);
+});
+
+test('over a wall, Enter places an axis length', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+
+  await tool(page, 'wall');
+  await clickAt(page, 2000, 1000);
+  await moveTo(page, 2600, 1000);
+  await expect(page.getByTestId('wall-snap-marker')).toHaveAttribute('data-kind', 'wall');
+  await page.keyboard.type('120');
+  await expect(page.getByTestId('wall-snap-label')).toContainText(
+    'Shift+Enter: 120 cm from corner',
+  );
+  await page.keyboard.press('Enter');
+  // 1200 inner-face length plus one 100 mm thickness from the start.
+  await expect.poll(async () => (await nodesAt(page, 3300, 1000)).length).toBe(1);
+});
+
+test('over a wall, Shift+Enter places a distance from the corner', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+
+  await tool(page, 'wall');
+  await clickAt(page, 2000, 1000);
+  await moveTo(page, 2600, 1000);
+  await page.keyboard.type('120');
+  await page.keyboard.press('Shift+Enter');
+  await expect.poll(async () => (await nodesAt(page, 2250, 1000)).length).toBe(1);
+});

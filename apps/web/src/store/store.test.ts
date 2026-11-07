@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { bulkheads, coverageGaps, overlapArea, totalArea } from '@rp/geometry';
+import { buildWallSnapIndex, bulkheads, coverageGaps, overlapArea, totalArea } from '@rp/geometry';
 import { createEmptyProject } from '@rp/schema';
 import {
   addCeilingRect,
@@ -7,6 +7,8 @@ import {
   deleteWalls,
   drawWall,
   moveWall,
+  setWallThickness,
+  setWallTrim,
   previewDeleteWalls,
   roomsOfWall,
   setWallInnerLength,
@@ -418,6 +420,7 @@ describe('wall snap index', () => {
   it('is rebuilt when walls change and reused for unrelated edits', () => {
     drawRect(4100, 3600);
     const built = store().derived.wallSnap;
+    const builtGraph = built.graph;
     expect(Object.keys(built.graph.walls)).toHaveLength(4);
 
     const wall = Object.values(store().project.walls)[0]!;
@@ -428,13 +431,60 @@ describe('wall snap index', () => {
 
     drawWall({ x: 2050, y: 0 }, { x: 2050, y: 3600 }, 100);
     const rebuilt = store().derived.wallSnap;
-    expect(rebuilt).not.toBe(built);
+    // Updated in place for the changed walls: same instance, new graph.
+    expect(rebuilt.graph).not.toBe(builtGraph);
     expect(Object.keys(rebuilt.graph.walls)).toHaveLength(7);
 
     store().undo();
     expect(Object.keys(store().derived.wallSnap.graph.walls)).toHaveLength(4);
     store().redo();
     expect(Object.keys(store().derived.wallSnap.graph.walls)).toHaveLength(7);
+  });
+
+  const sorted = <T>(v: Iterable<T>) => [...v].sort();
+  const sameAsFullBuild = () => {
+    const have = store().derived.wallSnap;
+    const want = buildWallSnapIndex(have.graph);
+    expect(have.xs).toEqual(want.xs);
+    expect(have.ys).toEqual(want.ys);
+    expect(sorted(have.xSpan.entries())).toEqual(sorted(want.xSpan.entries()));
+    expect(sorted(have.ySpan.entries())).toEqual(sorted(want.ySpan.entries()));
+    expect(sorted(have.nodes.query({ minX: -9e3, minY: -9e3, maxX: 9e3, maxY: 9e3 }))).toEqual(
+      sorted(want.nodes.query({ minX: -9e3, minY: -9e3, maxX: 9e3, maxY: 9e3 })),
+    );
+    const everyWall = { minX: -9e3, minY: -9e3, maxX: 9e3, maxY: 9e3 };
+    for (const id of want.walls.query(everyWall)) {
+      expect(have.walls.get(id)).toEqual(want.walls.get(id));
+      expect(have.midpoints.get(id)).toEqual(want.midpoints.get(id));
+    }
+    expect(have.walls.size).toBe(want.walls.size);
+  };
+
+  it('keeps the same index instance for thickness and trim changes', () => {
+    drawRect(4100, 3600);
+    const built = store().derived.wallSnap;
+    const wall = Object.values(store().project.walls)[0]!;
+    expect(setWallThickness(wall.id, 160)).toBe(true);
+    expect(store().derived.wallSnap).toBe(built);
+    expect(built.graph.walls[wall.id]!.thickness).toBe(160);
+    expect(setWallTrim(wall.id, 'left', 'skirting', null)).toBe(true);
+    expect(store().derived.wallSnap).toBe(built);
+    sameAsFullBuild();
+  });
+
+  it('matches a full build after node moves, undo and redo', () => {
+    drawRect(4100, 3600);
+    const wall = Object.values(store().project.walls)[0]!;
+    expect(moveWall(wall.id, 300)).toBe(true);
+    sameAsFullBuild();
+    store().undo();
+    sameAsFullBuild();
+    store().redo();
+    sameAsFullBuild();
+    deleteWalls([wall.id]);
+    sameAsFullBuild();
+    store().undo();
+    sameAsFullBuild();
   });
 
   it('is rebuilt when a project loads', () => {

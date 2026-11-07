@@ -8,6 +8,8 @@ import {
   pointAtWallDistance,
   snapWallPoint,
   touchesWalls,
+  updateWallSnapIndex,
+  type WallSnapIndex,
   type WallSnapOptions,
   type WallSnapResult,
 } from './wallSnap';
@@ -478,5 +480,173 @@ describe('touchesWalls', () => {
     expect(touchesWalls(index, { x: 5000, y: 2222 })).toBe(true);
     expect(touchesWalls(index, { x: 3000, y: 1001 })).toBe(false);
     expect(touchesWalls(index, { x: 6000, y: 1000 })).toBe(false);
+  });
+});
+
+describe('review fixes: snaps stay inside walls', () => {
+  const nodesOnly = (nodes: GraphIn['nodes']): GraphIn => ({ nodes, walls: {} });
+
+  it('returns the end node when grid rounding would pass the wall end', () => {
+    const g: GraphIn = {
+      nodes: { n0: { x: 0, y: 0 }, n1: { x: 1080, y: 0 } },
+      walls: { w: { id: 'w', a: 'n0', b: 'n1', thickness: 100 } },
+    };
+    const r = snapWallPoint({ x: 1050, y: 0 }, buildWallSnapIndex(g), opts(1, { gridStep: 100 }));
+    expect(r.kind).toBe('node');
+    expect(r.targetId).toBe('n1');
+    expect(r.point).toEqual({ x: 1080, y: 0 });
+  });
+
+  it('returns the end node past the wall end while drawing along the wall line', () => {
+    const g: GraphIn = {
+      nodes: { n0: { x: 0, y: 0 }, n1: { x: 1080, y: 0 } },
+      walls: { w: { id: 'w', a: 'n0', b: 'n1', thickness: 100 } },
+    };
+    const r = snapWallPoint(
+      { x: 1050, y: 0 },
+      buildWallSnapIndex(g),
+      opts(1, { gridStep: 100, start: { x: 200, y: 0 } }),
+    );
+    expect(r.kind).toBe('node');
+    expect(r.targetId).toBe('n1');
+    expect(r.point).toEqual({ x: 1080, y: 0 });
+  });
+
+  it('skips a guide that would make a wall shorter than the minimum', () => {
+    const index = buildWallSnapIndex(nodesOnly({ g: { x: 7, y: 400 } }));
+    const r = snapWallPoint(
+      { x: 5, y: 2 },
+      index,
+      opts(1, { gridStep: 10, start: { x: 0, y: 0 } }),
+    );
+    expect(r.kind).toBe('grid');
+    expect(r.point).toEqual({ x: 10, y: 0 });
+  });
+
+  it('prefers a crossing wall that is at least as near as a guide', () => {
+    const g: GraphIn = {
+      nodes: {
+        // Longer than the brief's (500,-300)-(500,300) so its midpoint is not at the crossing.
+        a: { x: 500, y: -300 },
+        b: { x: 500, y: 500 },
+        c: { x: 506, y: 400 },
+      },
+      walls: { w: { id: 'w', a: 'a', b: 'b', thickness: 100 } },
+    };
+    const r = snapWallPoint(
+      { x: 502, y: 1 },
+      buildWallSnapIndex(g),
+      opts(1, { gridStep: 10, start: { x: 0, y: 0 } }),
+    );
+    expect(r.kind).toBe('wall');
+    expect(r.point).toEqual({ x: 500, y: 0 });
+    expect(r.alongWall).toBe(false);
+  });
+});
+
+describe('updating the index in place', () => {
+  const everything = { minX: -20000, minY: -20000, maxX: 20000, maxY: 20000 };
+  const entries = (idx: WallSnapIndex['nodes']) =>
+    idx
+      .query(everything)
+      .sort()
+      .map((id) => [id, idx.get(id)]);
+  const sortedMap = <T>(m: Map<number, T>) => [...m.entries()].sort((p, q) => p[0] - q[0]);
+  const shape = (i: WallSnapIndex) => ({
+    xs: i.xs,
+    ys: i.ys,
+    xSpan: sortedMap(i.xSpan),
+    ySpan: sortedMap(i.ySpan),
+    incident: [...i.incident.entries()]
+      .map(([k, v]) => [k, [...v].sort()] as const)
+      .sort((p, q) => (p[0] < q[0] ? -1 : 1)),
+    nodes: entries(i.nodes),
+    midpoints: entries(i.midpoints),
+    walls: entries(i.walls),
+  });
+
+  it('matches a full build after random node moves, removals and wall edits', () => {
+    const rand = seeded(11);
+    let g = randomGraph(rand);
+    const index = buildWallSnapIndex(g);
+    const pick = <T>(items: T[]): T => items[Math.floor(rand() * items.length)]!;
+    let serial = 0;
+    for (let step = 0; step < 150; step++) {
+      const nodes = { ...g.nodes };
+      const walls = { ...g.walls };
+      const nodeIds = new Set<string>();
+      const wallIds = new Set<string>();
+      const kind = step % 5;
+      const nodeKeys = Object.keys(nodes);
+      const wallKeys = Object.keys(walls);
+      if (kind === 0 && nodeKeys.length) {
+        // Move a node; the caller reports only the node.
+        const id = pick(nodeKeys);
+        nodes[id] = { x: Math.floor(rand() * 11) * 500, y: Math.floor(rand() * 11) * 500 };
+        nodeIds.add(id);
+      } else if (kind === 1 && wallKeys.length) {
+        // Remove a wall, and any node left without walls.
+        const id = pick(wallKeys);
+        const w = walls[id]!;
+        delete walls[id];
+        wallIds.add(id);
+        for (const n of [w.a, w.b]) {
+          if (!Object.values(walls).some((o) => o.a === n || o.b === n)) {
+            delete nodes[n];
+            nodeIds.add(n);
+          }
+        }
+      } else if (kind === 2) {
+        // Add a wall between two new or existing nodes.
+        const id = `x${serial++}`;
+        const a = `na${id}`;
+        const b = `nb${id}`;
+        const y = Math.floor(rand() * 11) * 500;
+        const x = Math.floor(rand() * 8) * 500;
+        nodes[a] = { x, y };
+        nodes[b] = { x: x + 500 * (1 + Math.floor(rand() * 3)), y };
+        walls[id] = { id, a, b, thickness: 100 };
+        nodeIds.add(a).add(b);
+        wallIds.add(id);
+      } else if (kind === 3 && wallKeys.length) {
+        // Thickness only.
+        const id = pick(wallKeys);
+        walls[id] = { ...walls[id]!, thickness: 100 + 2 * Math.floor(rand() * 20) };
+        wallIds.add(id);
+      } else if (kind === 4 && wallKeys.length && nodeKeys.length) {
+        // Re-attach a wall end to another node.
+        const id = pick(wallKeys);
+        walls[id] = { ...walls[id]!, b: pick(nodeKeys) };
+        wallIds.add(id);
+      }
+      const next: GraphIn = { nodes, walls };
+      const updated = updateWallSnapIndex(index, next, { nodes: nodeIds, walls: wallIds });
+      expect(updated).toBe(index);
+      const fresh = buildWallSnapIndex(next);
+      expect(shape(index)).toEqual(shape(fresh));
+      expect(index.graph).toBe(next);
+      g = next;
+
+      if (step % 10 === 0) {
+        for (let k = 0; k < 40; k++) {
+          const cursor = { x: rand() * 5400 - 200, y: rand() * 5400 - 200 };
+          const start = k % 3 === 0 ? { x: 250, y: 250 } : null;
+          const o = opts([0.1, 0.5][k % 2], { gridStep: [0, 50][k % 2]!, start });
+          expect(snapWallPoint(cursor, index, o)).toEqual(snapWallPoint(cursor, fresh, o));
+        }
+      }
+    }
+  });
+
+  it('keeps the same result when nothing geometric changed', () => {
+    const index = buildWallSnapIndex(sample);
+    const next: GraphIn = {
+      nodes: sample.nodes,
+      walls: { ...sample.walls, w0: { ...sample.walls.w0!, thickness: 120 } },
+    };
+    const before = shape(index);
+    expect(updateWallSnapIndex(index, next, { nodes: [], walls: ['w0'] })).toBe(index);
+    expect(shape(index)).toEqual(before);
+    expect(index.graph).toBe(next);
   });
 });
