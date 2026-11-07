@@ -1,3 +1,5 @@
+import { readLocal, writeLocal } from '../persistence/localPrefs';
+
 export const PLAN_MIN = 320;
 export const SIDE_MIN = 320;
 export const VIEWPORT_MIN = 200;
@@ -305,35 +307,29 @@ function loadRect(v: unknown): Rect | null {
 
 /** Reads the stored layout field by field: a bad field falls back alone, the rest is kept. */
 export function loadLayout(): Layout {
-  try {
-    const raw = localStorage.getItem(LAYOUT_KEY);
-    if (raw) {
+  return readLocal(
+    LAYOUT_KEY,
+    (raw) => {
       const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        const p = parsed as Record<string, unknown>;
-        return {
-          sideW: size(p.sideW),
-          viewportH: size(p.viewportH),
-          splitW: size(p.splitW),
-          mode: oneOf(p.mode, MODES, DEFAULT_LAYOUT.mode),
-          slots: loadSlots(p.slots),
-          primary: oneOf(p.primary, ['plan', 'view3d'] as const, DEFAULT_LAYOUT.primary),
-          prevMode: oneOf(p.prevMode, MODES, DEFAULT_LAYOUT.prevMode),
-          propsRect: loadRect(p.propsRect),
-          miniCorner: oneOf(p.miniCorner, CORNERS, DEFAULT_LAYOUT.miniCorner),
-        };
-      }
-    }
-  } catch {
-    // storage blocked or corrupt: fall back to the default layout
-  }
-  return DEFAULT_LAYOUT;
+      if (!parsed || typeof parsed !== 'object') return DEFAULT_LAYOUT;
+      const p = parsed as Record<string, unknown>;
+      return {
+        sideW: size(p.sideW),
+        viewportH: size(p.viewportH),
+        splitW: size(p.splitW),
+        mode: oneOf(p.mode, MODES, DEFAULT_LAYOUT.mode),
+        slots: loadSlots(p.slots),
+        primary: oneOf(p.primary, ['plan', 'view3d'] as const, DEFAULT_LAYOUT.primary),
+        prevMode: oneOf(p.prevMode, MODES, DEFAULT_LAYOUT.prevMode),
+        propsRect: loadRect(p.propsRect),
+        miniCorner: oneOf(p.miniCorner, CORNERS, DEFAULT_LAYOUT.miniCorner),
+      };
+    },
+    DEFAULT_LAYOUT,
+  );
 }
 
+/** Per-device convenience only: a failed write is ignored. */
 export function saveLayout(layout: Layout): void {
-  try {
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
-  } catch {
-    // per-device convenience only
-  }
+  writeLocal(LAYOUT_KEY, JSON.stringify(layout));
 }

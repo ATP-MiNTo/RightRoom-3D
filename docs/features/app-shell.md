@@ -17,9 +17,9 @@ Not built: a settings UI (site, north, storage, converter), export and import, a
 
 ## Data model
 
-- `UiState {tool, selection, helpers, planGrid, rotationStep, openingKind, ceilingHeight, wallThickness, message}` and its actions in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Only `helpers` is persisted (to `localStorage`, per device). The rest resets on reload. The layout (mode, arrangement and sizes) lives in a separate store described in [layout.md](layout.md).
+- `UiState {tool, selection, helpers, planGrid, rotationStep, openingKind, ceilingHeight, wallThickness, message}` and its actions in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Only `helpers` is persisted (to `localStorage`, per device, through [localPrefs.ts](../../apps/web/src/persistence/localPrefs.ts) `readLocal` and `writeLocal`). The rest resets on reload. The layout (mode, arrangement and sizes) lives in a separate store described in [layout.md](layout.md).
 - `saveStatus` and `saveMessage` in [projectStore.ts](../../apps/web/src/store/projectStore.ts).
-- Local component state: the Projects and Library booleans in `Shell`, the name field in `ProjectsDialog`.
+- Local component state: the Projects and Library booleans in `Shell`, the name field in `ProjectsDialog`, the measured sizes in `PaneGrid`.
 
 ## Code map
 
@@ -27,12 +27,12 @@ Web UI:
 
 - [main.tsx](../../apps/web/src/main.tsx) - `installTestHooks`, then renders `App` in StrictMode. [index.html](../../apps/web/index.html), [styles.css](../../apps/web/src/styles.css) - page and layout (`narrow-note` under 1024 px, `touch-action: none` on the plan).
 - [App.tsx](../../apps/web/src/app/App.tsx) - bootstrap effect and the "Opening your project" message.
-- [Shell.tsx](../../apps/web/src/app/Shell.tsx) - the three `ModuleFrame` windows, lazy `Viewport`, narrow note, footer, `installShortcuts`, and the `Splitter` dividers. See [layout.md](layout.md) for [ModuleFrame.tsx](../../apps/web/src/app/ModuleFrame.tsx), [Splitter.tsx](../../apps/web/src/app/Splitter.tsx), [layout.ts](../../apps/web/src/app/layout.ts) and [layoutStore.ts](../../apps/web/src/app/layoutStore.ts).
+- [Shell.tsx](../../apps/web/src/app/Shell.tsx) - toolbar, narrow note, footer, `installShortcuts`, the Projects and Library state, and the three `ModuleFrame` windows (`PlanView`, lazy `Viewport`, panels) that it passes to `PaneGrid`. See [layout.md](layout.md) for [PaneGrid.tsx](../../apps/web/src/app/PaneGrid.tsx), [ModuleFrame.tsx](../../apps/web/src/app/ModuleFrame.tsx), [Splitter.tsx](../../apps/web/src/app/Splitter.tsx), [layout.ts](../../apps/web/src/app/layout.ts) and [layoutStore.ts](../../apps/web/src/app/layoutStore.ts).
 - [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - `TOOLS`, `HELPERS`, `OPENING_KINDS`, `PRESETS`.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - selection routing to wall, opening, ceiling and object editors; the message banner; the empty-selection hint.
 - [SaveStatus.tsx](../../apps/web/src/app/SaveStatus.tsx), [ProjectsDialog.tsx](../../apps/web/src/app/ProjectsDialog.tsx), [bootstrap.ts](../../apps/web/src/app/bootstrap.ts).
 - [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField`.
-- [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `handleKey`, `installShortcuts`, `shortcutsInstalled`, `isTyping`, `stepBack`, `TOOL_KEYS`.
+- [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `handleKey`, `installShortcuts` (reference-counted: the listener is attached by the first owner and removed when the last cleanup runs; each cleanup is idempotent), `shortcutsInstalled` (true while any owner holds it), `isTyping`, `stepBack`, `TOOL_KEYS`.
 - [testHooks.ts](../../apps/web/src/app/testHooks.ts) - E2E hooks; see [testing.md](testing.md).
 
 Web store:
@@ -41,14 +41,14 @@ Web store:
 
 ## Key flows
 
-1. `Shell` renders `Toolbar`, the narrow note, `PlanView`, `Viewport` (lazy), `LibraryPanel` (when toggled) and `PropertiesPanel`, each inside a `ModuleFrame`, `SaveStatus` and `ProjectsDialog` (when toggled).
+1. `Shell` renders `Toolbar`, the narrow note, `PaneGrid` (which holds a `ModuleFrame` each for `PlanView`, `Viewport` (lazy) and `LibraryPanel` when toggled with `PropertiesPanel`), `SaveStatus` and `ProjectsDialog` (when toggled).
 2. Messages: store actions call `fail(message)` -> `uiStore.setMessage` -> the `PropertiesPanel` banner. Many actions return false with a message. The banner shows one message at a time.
 3. Save status: `projectStore.saveStatus` -> `SaveStatus` (saved, saving, unsaved, error with message).
 4. Keys (`handleKey`): Ctrl/Cmd+Z, with Shift for redo, Ctrl+Y; Ctrl+G, Ctrl+Shift+G; Ctrl+D; Escape (also leaves Full screen when it had nothing else to do); Delete or Backspace; R to rotate; arrow keys to nudge (10 mm, Shift 100 mm); V, W, D, C, B, S, M for tools; 1 to 6 toggle helpers.
 
 ## Rules and invariants
 
-- Shortcuts are ignored while typing in INPUT, TEXTAREA, SELECT or contentEditable, and while a divider (`role="separator"`) has focus (`isTyping`).
+- Shortcuts are ignored while typing in INPUT, TEXTAREA, SELECT or contentEditable (`isTyping`). While a divider (`role="separator"`) has focus, only its movement keys (arrows, Home, End) are ignored; all other shortcuts still work, and Escape clears the selection and cancels the tool.
 - Escape cancels the tool, then steps the selection back (part, object, group, nothing). When neither had anything to do it leaves the Full screen layout.
 - Panels read the store through per-entity selectors, so an edit re-renders only the affected panel.
 - UI shows lengths through `formatLength` and `LengthField` (see [units-and-length-input.md](units-and-length-input.md)).

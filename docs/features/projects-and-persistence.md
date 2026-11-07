@@ -30,6 +30,7 @@ Web store:
 
 Persistence:
 
+- [localPrefs.ts](../../apps/web/src/persistence/localPrefs.ts) - `readLocal`, `writeLocal`: the only access to `localStorage`, for per-device UI preferences (used by `uiStore`). Imports nothing from `store/` or `app/`.
 - [db.ts](../../apps/web/src/persistence/db.ts) - `RoomPlannerDb`, `getDb`, `setDbForTests`.
 - [projects.ts](../../apps/web/src/persistence/projects.ts) - `listProjects`, `createProject`, `renameProject`, `deleteProject`, `lastProjectId`, `setLastProject`.
 - [load.ts](../../apps/web/src/persistence/load.ts) - `openProject`: one transaction reads the project, newest history rows, cursor and library; `meshAssetHashes` picks the assets to load.

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 
 const STEP = 16;
 const STEP_LARGE = 64;
@@ -50,8 +50,24 @@ export function Splitter({
     drag.current = null;
     cancelAnimationFrame(d.frame);
     document.body.classList.remove('resizing-col', 'resizing-row');
-    if (commit && d.latest !== d.startValue) onCommit(d.latest);
+    if (commit && d.latest !== d.startValue) {
+      onCommit(d.latest);
+      return;
+    }
+    // Cancelled, or dragged out and back: put the pane and the divider back at the start size.
+    onLive(d.startValue);
+    el.current?.setAttribute('aria-valuenow', String(d.startValue));
   };
+
+  // An unmount mid-drag must not leave a pending frame or the body cursor class behind.
+  useEffect(
+    () => () => {
+      if (drag.current) cancelAnimationFrame(drag.current.frame);
+      drag.current = null;
+      document.body.classList.remove('resizing-col', 'resizing-row');
+    },
+    [],
+  );
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -89,7 +105,8 @@ export function Splitter({
     else return;
     e.preventDefault();
     e.stopPropagation();
-    onCommit(clamp(next));
+    const v = clamp(next);
+    if (v !== value) onCommit(v);
   };
 
   return (
@@ -108,6 +125,7 @@ export function Splitter({
       onPointerMove={onPointerMove}
       onPointerUp={() => finish(true)}
       onPointerCancel={() => finish(false)}
+      onLostPointerCapture={() => finish(false)}
       onDoubleClick={onReset}
       onKeyDown={onKeyDown}
     />
