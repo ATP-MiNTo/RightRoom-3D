@@ -25,15 +25,16 @@ test('the plan draws a cylinder as a circle and an L-shape as its L', async ({ p
       ),
     )
     .toEqual([cyl.id]);
+  // the miss falls through to the room underneath, which a click now selects
   await clickAt(page, cyl.position.x + 290, cyl.position.z + 290);
   await expect
     .poll(async () =>
       page.evaluate(
         () =>
-          (window.__RP_TEST__.getUi() as unknown as { selection: { ids: string[] } }).selection.ids,
+          (window.__RP_TEST__.getUi() as unknown as { selection: { kind: string } }).selection.kind,
       ),
     )
-    .toEqual([]);
+    .toBe('room');
 
   await page.getByTestId('add-lshape').click();
   await expect.poll(async () => Object.keys((await project(page)).objects).length).toBe(2);

@@ -473,6 +473,11 @@ footer {
 .room-fill {
   fill: color-mix(in srgb, var(--accent) 7%, transparent);
 }
+.room-selected {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+  stroke: var(--accent);
+  stroke-width: calc(var(--px) * 2px);
+}
 .wall {
   fill: var(--wall);
   stroke: var(--ink);

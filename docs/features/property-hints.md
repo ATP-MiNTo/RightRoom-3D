@@ -6,11 +6,11 @@ Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requi
 
 A small circled "i" button sits beside a property label and explains the property in one plain-language sentence, so a user does not need to know terms such as sill, hinge or resize rule. The explanation opens when the mouse is over the icon, when the icon has keyboard focus, or after a click or tap (a click pins it open; a second click closes it). It closes on Escape (only when the icon is focused or the hint is pinned), on blur, when the mouse leaves, and when the pointer goes down elsewhere. A pinned hint stays open while you click or select text inside it. Every other key pressed on a focused icon still reaches the app's shortcuts.
 
-Hints appear on wall, opening and ceiling fields, object, part and resize-rule fields, the Import GLB size fields, the library item fields, the multi-selection Align group, and in the toolbar next to Grid, the opening type, section height, Rotate by, and each placement helper. The PRD does not ask for hints.
+Hints appear on wall, opening, room and ceiling fields, object, part and resize-rule fields, the Import GLB size fields, the library item fields, the multi-selection Align group, and in the toolbar next to Grid, the opening type, section height, Rotate by, and each placement helper. The PRD does not ask for hints.
 
 ## Data model
 
-- `HINTS` and `HintKey` in [hints.ts](../../apps/web/src/app/hints.ts): a constant map from a hint key to its sentence. Keys are grouped by area (`wall-*`, `opening-*`, `ceiling-*`, `object-*`, `part-*` (including the two L-shape arm fields), `resize-*`, `glb-*`, `library-*`, `multi-align`, and toolbar keys such as `grid`, `rotate-by`, `helper-*`).
+- `HINTS` and `HintKey` in [hints.ts](../../apps/web/src/app/hints.ts): a constant map from a hint key to its sentence. Keys are grouped by area (`wall-*`, `opening-*`, `room-*`, `ceiling-*`, `object-*`, `part-*` (including the two L-shape arm fields), `resize-*`, `glb-*`, `library-*`, `multi-align`, and toolbar keys such as `grid`, `rotate-by`, `helper-*`).
 - Nothing is stored or persisted. Open state is local component state in `InfoHint` (hover, focus, pinned).
 
 ## Code map

@@ -6,7 +6,7 @@ Status: Partial. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md
 
 Rooms are never drawn. They are the closed faces of the wall graph and are re-detected on every structural edit. A room keeps its id when its old walls overlap the new face (largest overlap wins, ties go to the lowest id). New rooms get the name "Room N" and one variant "Design A". A room that disappears is removed together with its variants, lights and the objects that belong to it (objects outside every room are kept), with their parts. Display and measurement use the room-side (inner) polygon.
 
-Built: shared walls, dividing walls that split a room, typed inner lengths. Not built: a room rename UI, a variant UI, materials per room.
+Built: shared walls, dividing walls that split a room, typed inner lengths, selecting a room on the plan and renaming it. Not built: a variant UI, materials per room.
 
 ## Data model
 
@@ -32,14 +32,15 @@ Web store:
 
 - [reconcile.ts](../../apps/web/src/store/reconcile.ts) - `reconcile`, `roomsAtRisk`, `nextRoomName`, `removeRoom`.
 - [derived.ts](../../apps/web/src/store/derived.ts) - `derive`.
-- [actions.ts](../../apps/web/src/store/actions.ts) - `roomsOfWall`, `renameRoom` (no caller).
+- [actions.ts](../../apps/web/src/store/actions.ts) - `roomsOfWall`, `renameRoom`, which refuses an unknown id and an empty or blank name with a message, trims the name and commits nothing when it is unchanged.
 
 Web UI:
 
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `RoomFill`, `DimensionLabels`.
 - [measure.tsx](../../apps/web/src/plan2d/tools/measure.tsx), [placement.tsx](../../apps/web/src/plan2d/tools/placement.tsx) - snap to inner corners.
-- [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - a room click clears the selection and pans.
-- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - "Length in <room> (inner face)".
+- [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - a room click selects the room on release; a drag past the threshold pans instead.
+- [RoomPanel.tsx](../../apps/web/src/app/RoomPanel.tsx) - the Room panel: name field and the read-only size. [roomSize.ts](../../apps/web/src/store/roomSize.ts) - `roomSize`: inner width, depth and floor area.
+- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - routes a room selection to `RoomPanel`, and shows "Length in <room> (inner face)" for a wall.
 - [actions.ts](../../apps/web/src/objects/actions.ts) - `roomAt`, `reassignRooms`: which room an object belongs to.
 
 Workers:
@@ -51,7 +52,8 @@ Workers:
 1. Structural commit -> `reconcile`: `detectRooms(graphOf(p))` -> `matchRooms` against existing rooms -> `removeRoom` for rooms that vanished -> matched rooms get new `wallIds` -> new rooms get a new id, variant "Design A" and name "Room N" -> ceilings are clipped to room polygons and uncovered room area gets a 2700 mm section.
 2. `derive` recomputes `detectRooms` and `innerRoom` when the level is dirty.
 3. Wall delete -> `previewDeleteWalls` -> `roomsAtRisk` -> confirm text.
-4. Object to room: `roomAt` does point-in-polygon on inner polygons and returns null outside every room; `reassignRooms` runs after moves and sets or deletes `roomId` and `variantId` on the moved object (and on its group, by the group's centre).
+4. Select a room: the select tool records the press on a room and selects it on release. Past 4 px of movement the gesture becomes a pan and the selection is cleared. `RoomPanel` edits the name through `renameRoom` and shows the size.
+5. Object to room: `roomAt` does point-in-polygon on inner polygons and returns null outside every room; `reassignRooms` runs after moves and sets or deletes `roomId` and `variantId` on the moved object (and on its group, by the group's centre).
 
 ## Rules and invariants
 
@@ -59,19 +61,23 @@ Workers:
 - One room per face; the id is stable by overlap.
 - The room key is the sorted wall ids joined by `|`.
 - Each room has at least one variant, and `activeVariantId` is one of them.
+- A room's size in the panel comes from its inner polygon (`derived.rooms[id].inner`): width and depth of its bounding box, and the floor area through `formatArea` (m², 2 decimals). It is read only. `RoomDerived.area` is the centre-line area and is not shown.
+- A room has a non-empty name. Selecting, renaming and Escape do not change the walls; Delete with a room selected does nothing.
 
 ## Tests
 
 - [topology.test.ts](../../packages/geometry/src/topology.test.ts) - `detectRooms`, `matchRooms`.
 - [innerPolygon.test.ts](../../packages/geometry/src/innerPolygon.test.ts) - inner polygons.
 - [store.test.ts](../../apps/web/src/store/store.test.ts) - "rooms from drawn walls", "refills a room that grows".
+- [selectRoom.test.ts](../../apps/web/src/plan2d/tools/selectRoom.test.ts) - click selects, drag pans, Ctrl-click does nothing.
+- [RoomPanel.test.tsx](../../apps/web/src/app/RoomPanel.test.tsx) - the panel's size, rename and the empty-panel hint. [shortcuts.test.ts](../../apps/web/src/app/shortcuts.test.ts) - Delete and Escape with a room selected. [index.test.ts](../../packages/units/src/index.test.ts) - `formatArea`.
+- [room-select.spec.ts](../../e2e/room-select.spec.ts) - select, rename (project and grow labels), drag to pan, Delete keeps the walls.
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts), [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - rooms in the full app.
 
 ## Known gaps and decisions
 
-- No room rename UI: `renameRoom` has no caller.
 - Only variant "Design A" is ever created. No add, switch or compare UI (PRD variants and compare are not built).
 - An object outside every room belongs to no room (`roomId` is optional): it is not counted by `roomsAtRisk` and `removeRoom` never deletes it.
 - Only outer faces are rooms. Islands and holes are not modelled.
 - Rooms removed by a wall move or a thickness change vanish silently.
-- Rooms are not selectable.
+- One room can be selected at a time: Ctrl-click on a room does nothing and there is no multi-select of rooms.

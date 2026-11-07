@@ -9,7 +9,7 @@ export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling'
 export type RotationStep = 1 | 15 | 90;
 
 export interface Selection {
-  kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'object';
+  kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'room' | 'object';
   ids: Id[];
   /** When drilled into an object, the selected part. */
   partId: Id | null;

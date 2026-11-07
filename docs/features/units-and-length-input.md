@@ -17,7 +17,7 @@ All lengths are stored as integer millimetres and shown in centimetres with at m
 
 Units:
 
-- [index.ts](../../packages/units/src/index.ts) - `LengthParseError`, `roundMm`, `assertMm`, `tryParseLength`, `parseLength`, `formatLengthValue`, `formatLength`, `toMetres`.
+- [index.ts](../../packages/units/src/index.ts) - `LengthParseError`, `roundMm`, `assertMm`, `tryParseLength`, `parseLength`, `formatLengthValue`, `formatLength`, `formatArea` (mm² as m² with 2 decimals, for display only), `toMetres`.
 
 Schema:
 

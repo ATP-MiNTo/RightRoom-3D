@@ -41,6 +41,7 @@ import { gapsOf } from '../store/graph';
 import { endLabels, faceLabels } from '../store/wallRooms';
 import { LengthField } from './fields';
 import type { HintKey } from './hints';
+import { RoomPanel } from './RoomPanel';
 import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from './InfoHint';
 
 const FACE_HINTS: Record<'left' | 'right', HintKey> = {
@@ -459,7 +460,7 @@ export function PropertiesPanel() {
         </div>
       )}
       {selection.kind === 'none' && (
-        <p className="hint">Select a wall, opening, ceiling section or object to edit it.</p>
+        <p className="hint">Select a room, wall, opening, ceiling section or object to edit it.</p>
       )}
       {selection.kind === 'wall' && first && selection.ids.length === 1 && <WallPanel id={first} />}
       {selection.kind === 'wall' && selection.ids.length > 1 && (
@@ -467,6 +468,7 @@ export function PropertiesPanel() {
       )}
       {selection.kind === 'opening' && first && <OpeningPanel id={first} />}
       {selection.kind === 'ceiling' && first && <CeilingPanel id={first} />}
+      {selection.kind === 'room' && first && <RoomPanel id={first} />}
       {selection.kind === 'object' && selection.ids.length === 1 && first && (
         <ObjectInspector id={first} />
       )}

@@ -1170,3 +1170,48 @@ describe('wall snap index', () => {
     expect(Object.keys(store().derived.wallSnap.graph.nodes)).toHaveLength(4);
   });
 });
+
+describe('renameRoom guards', () => {
+  const setup = () => {
+    drawRect(4100, 3600);
+    return Object.keys(store().project.rooms)[0]!;
+  };
+
+  it('renames, trims, and commits once', () => {
+    const id = setup();
+    const seq = store().history.lastSeq;
+    expect(renameRoom(id, '  Kitchen  ')).toBe(true);
+    expect(store().project.rooms[id]!.name).toBe('Kitchen');
+    expect(store().history.lastSeq).toBe(seq + 1);
+    store().undo();
+    expect(store().project.rooms[id]!.name).toBe('Room 1');
+  });
+
+  it('makes no commit when the trimmed name is unchanged', () => {
+    const id = setup();
+    renameRoom(id, 'Kitchen');
+    const seq = store().history.lastSeq;
+    expect(renameRoom(id, ' Kitchen ')).toBe(false);
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('refuses an empty or blank name with a plain message', () => {
+    const id = setup();
+    const seq = store().history.lastSeq;
+    expect(renameRoom(id, '')).toBe(false);
+    expect(useUiStore.getState().message).toBe('A room needs a name');
+    useUiStore.setState({ message: '' });
+    expect(renameRoom(id, '   ')).toBe(false);
+    expect(useUiStore.getState().message).toBe('A room needs a name');
+    expect(store().project.rooms[id]!.name).toBe('Room 1');
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('refuses an unknown room id with a plain message', () => {
+    setup();
+    const seq = store().history.lastSeq;
+    expect(renameRoom('nope', 'Kitchen')).toBe(false);
+    expect(useUiStore.getState().message).toBe('That room no longer exists');
+    expect(store().history.lastSeq).toBe(seq);
+  });
+});

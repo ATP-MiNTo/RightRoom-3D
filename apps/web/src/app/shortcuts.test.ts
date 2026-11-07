@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { createEmptyProject } from '@rp/schema';
+import { drawWall } from '../store/actions';
+import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { installShortcuts, shortcutsInstalled } from './shortcuts';
 
@@ -32,5 +35,40 @@ describe('installShortcuts', () => {
     expect(shortcutsInstalled()).toBe(true);
     b();
     expect(shortcutsInstalled()).toBe(false);
+  });
+});
+
+describe('a selected room', () => {
+  const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+
+  const drawRoom = () => {
+    useProjectStore.getState().loadProject(createEmptyProject('Test'));
+    drawWall({ x: 0, y: 0 }, { x: 4100, y: 0 }, 100);
+    drawWall({ x: 4100, y: 0 }, { x: 4100, y: 3600 }, 100);
+    drawWall({ x: 4100, y: 3600 }, { x: 0, y: 3600 }, 100);
+    drawWall({ x: 0, y: 3600 }, { x: 0, y: 0 }, 100);
+    const id = Object.keys(useProjectStore.getState().project.rooms)[0]!;
+    useUiStore.getState().select('room', [id]);
+    return id;
+  };
+
+  it('is left alone by Delete and Backspace, and every wall stays', () => {
+    const release = installShortcuts();
+    const id = drawRoom();
+    const before = useProjectStore.getState().project;
+    press('Delete');
+    press('Backspace');
+    expect(useProjectStore.getState().project).toBe(before);
+    expect(Object.keys(useProjectStore.getState().project.walls)).toHaveLength(4);
+    expect(useUiStore.getState().selection.ids).toEqual([id]);
+    release();
+  });
+
+  it('is cleared by Escape', () => {
+    const release = installShortcuts();
+    drawRoom();
+    press('Escape');
+    expect(useUiStore.getState().selection.kind).toBe('none');
+    release();
   });
 });

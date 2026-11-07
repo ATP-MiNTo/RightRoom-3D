@@ -44,6 +44,10 @@ export const HINTS = {
   'opening-fixed-panel':
     'Which end panel stays put while the others slide over it, or None if every panel slides.',
 
+  'room-name': 'The name shown for this room in the wall panel, for example "Length in Kitchen".',
+  'room-size':
+    'Measured between the room-side faces of the walls, so it changes when you edit the walls; it cannot be typed here.',
+
   'ceiling-height': `How high this ceiling section is above the floor, from ${CEILING_RANGE}.`,
   'ceiling-new-height': `The height given to each new ceiling section you draw, from ${CEILING_RANGE}.`,
 

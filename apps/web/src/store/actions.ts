@@ -516,5 +516,10 @@ export function setCeilingHeight(id: Id, height: number): boolean {
 }
 
 export function renameRoom(id: Id, name: string): boolean {
-  return state().commit('Rename room', (d) => void (d.rooms[id]!.name = name));
+  const room = state().project.rooms[id];
+  if (!room) return fail('That room no longer exists');
+  const next = name.trim();
+  if (!next) return fail('A room needs a name');
+  if (next === room.name) return false;
+  return state().commit('Rename room', (d) => void (d.rooms[id]!.name = next));
 }

@@ -62,8 +62,16 @@ export function GridLayer() {
 
 export const RoomFill = memo(function RoomFill({ id }: { id: Id }) {
   const d = useRoomDerived(id);
+  const selected = useSelected('room', id);
   if (!d) return null;
-  return <polygon points={pts(d.inner)} className="room-fill" data-kind="room" data-id={id} />;
+  return (
+    <polygon
+      points={pts(d.inner)}
+      className={selected ? 'room-fill room-selected' : 'room-fill'}
+      data-kind="room"
+      data-id={id}
+    />
+  );
 });
 
 export const WallShape = memo(function WallShape({ id }: { id: Id }) {
