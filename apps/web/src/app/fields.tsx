@@ -15,6 +15,8 @@ interface LengthFieldProps {
   hint?: HintKey;
   /** Name for the hint icon when the label changes with the selection. */
   hintLabel?: string;
+  /** Test id suffix for the hint icon where the same hint occurs more than once. */
+  hintSuffix?: string;
 }
 
 /** Typed length input: accepts "40", "40 cm", "0.4 m", "400 mm"; commits on Enter or blur. */
@@ -27,6 +29,7 @@ export function LengthField({
   clearOnCommit,
   hint,
   hintLabel,
+  hintSuffix,
 }: LengthFieldProps) {
   const id = useId();
   // While the box has focus the typed text is kept; otherwise it mirrors the stored value.
@@ -57,7 +60,7 @@ export function LengthField({
 
   return (
     <div className="field">
-      <FieldLabel htmlFor={id} hint={hint} hintLabel={hintLabel}>
+      <FieldLabel htmlFor={id} hint={hint} hintLabel={hintLabel} hintSuffix={hintSuffix}>
         {label}
       </FieldLabel>
       <input

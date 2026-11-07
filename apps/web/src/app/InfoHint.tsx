@@ -22,13 +22,15 @@ interface InfoHintProps {
   label: string;
   /** Popover id; pass one so a control can point at it with aria-describedby. */
   popId?: string;
+  /** Appended to the test id (`hint-<key>-<suffix>`) where the same hint occurs more than once. */
+  suffix?: string;
 }
 
 /**
  * A small circled "i" button that explains a property. The explanation opens on hover, keyboard focus or
  * tap, and closes on Escape, blur, leaving with the mouse or pressing elsewhere.
  */
-export function InfoHint({ hint, label, popId }: InfoHintProps) {
+export function InfoHint({ hint, label, popId, suffix }: InfoHintProps) {
   const ownId = useId();
   const id = popId ?? hintIdFor(ownId);
   const [hover, setHover] = useState(false);
@@ -38,6 +40,8 @@ export function InfoHint({ hint, label, popId }: InfoHintProps) {
   const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLSpanElement>(null);
+  // True when the last press went down inside the popover, so the blur it causes does not close a pin.
+  const pressInPop = useRef(false);
 
   const close = useCallback(() => {
     setHover(false);
@@ -68,27 +72,38 @@ export function InfoHint({ hint, label, popId }: InfoHintProps) {
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      // Dismissing the explanation should not also clear the selection.
-      e.stopPropagation();
-      close();
-    };
     const onPointerDown = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!wrap.current?.contains(t) && !pop.current?.contains(t)) close();
+      pressInPop.current = !!pop.current?.contains(t);
+      if (!wrap.current?.contains(t) && !pressInPop.current) close();
     };
-    document.addEventListener('keydown', onKey);
+    // Blur fires on press, before release, so the flag can be cleared once the press ends.
+    const onPointerUp = () => {
+      pressInPop.current = false;
+    };
     document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointerup', onPointerUp);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     return () => {
-      document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
   }, [open, close, place]);
+
+  // A pinned hint closes on Escape wherever focus is. Dismissing it should not also clear the selection.
+  useEffect(() => {
+    if (!pinned) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pinned, close]);
 
   return (
     <span
@@ -97,9 +112,10 @@ export function InfoHint({ hint, label, popId }: InfoHintProps) {
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onKeyDown={(e) => {
-        // Keys pressed here must never reach the app's global shortcuts.
+        // Only Escape on a focused or pinned hint is consumed; every other key reaches the app.
+        if (e.key !== 'Escape' || !(focus || pinned)) return;
         e.stopPropagation();
-        if (e.key === 'Escape') close();
+        close();
       }}
     >
       <button
@@ -109,11 +125,12 @@ export function InfoHint({ hint, label, popId }: InfoHintProps) {
         aria-label={`About ${label}`}
         aria-describedby={id}
         aria-expanded={open}
-        data-testid={`hint-${hint}`}
+        data-testid={suffix ? `hint-${hint}-${suffix}` : `hint-${hint}`}
         onFocus={() => setFocus(true)}
         onBlur={() => {
           setFocus(false);
-          setPinned(false);
+          if (!pressInPop.current) setPinned(false);
+          pressInPop.current = false;
         }}
         onClick={() => (pinned ? close() : setPinned(true))}
       >
@@ -136,33 +153,73 @@ interface FieldLabelProps {
   hint?: HintKey;
   /** Name for the icon when the label text is long or changes; defaults to the label text. */
   hintLabel?: string;
+  /** Test id suffix for the icon where the same hint occurs more than once. */
+  hintSuffix?: string;
 }
 
 /** A field label, followed by its info icon when it has a hint. The icon stays outside the label. */
-export function FieldLabel({ htmlFor, children, hint, hintLabel }: FieldLabelProps) {
+export function FieldLabel({ htmlFor, children, hint, hintLabel, hintSuffix }: FieldLabelProps) {
   if (!hint) return <label htmlFor={htmlFor}>{children}</label>;
   return (
     <div className="field-label">
       <label htmlFor={htmlFor}>{children}</label>
-      <InfoHint hint={hint} label={hintLabel ?? children} popId={hintIdFor(htmlFor)} />
+      <InfoHint
+        hint={hint}
+        label={hintLabel ?? children}
+        popId={hintIdFor(htmlFor)}
+        suffix={hintSuffix}
+      />
     </div>
   );
 }
 
-/** A checkbox row with its info icon beside the label, so clicking the icon never toggles the box. */
+/**
+ * A checkbox row with its info icon beside the label, so clicking the icon never toggles the box. The
+ * checkbox must carry `id={controlId}` and `aria-describedby={hintIdFor(controlId)}`.
+ */
 export function CheckWithHint({
   hint,
   label,
+  controlId,
+  hintSuffix,
   children,
 }: {
   hint: HintKey;
   label: string;
+  controlId: string;
+  hintSuffix?: string;
   children: ReactNode;
 }) {
   return (
     <div className="check-with-hint">
       {children}
-      <InfoHint hint={hint} label={label} />
+      <InfoHint hint={hint} label={label} popId={hintIdFor(controlId)} suffix={hintSuffix} />
     </div>
+  );
+}
+
+/** A fieldset whose legend is the title alone; the info icon sits inside it but outside its name. */
+export function HintGroup({
+  title,
+  hint,
+  label,
+  suffix,
+  children,
+}: {
+  title: string;
+  hint: HintKey;
+  label?: string;
+  suffix?: string;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  return (
+    <fieldset aria-labelledby={titleId}>
+      <legend>
+        <span id={titleId}>{title}</span>{' '}
+        <InfoHint hint={hint} label={label ?? title} suffix={suffix} />
+      </legend>
+      {children}
+    </fieldset>
   );
 }

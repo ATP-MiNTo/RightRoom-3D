@@ -144,10 +144,12 @@ export function ImportGlb() {
               <span className="unit">cm</span>
             </div>
           ))}
-          <CheckWithHint hint="glb-keep-ratio" label="keep proportions">
+          <CheckWithHint hint="glb-keep-ratio" label="keep proportions" controlId="glb-keep-ratio">
             <label className="check">
               <input
                 type="checkbox"
+                id="glb-keep-ratio"
+                aria-describedby={hintIdFor('glb-keep-ratio')}
                 data-testid="glb-keep-ratio"
                 checked={keepRatio}
                 onChange={(e) => setKeepRatio(e.target.checked)}

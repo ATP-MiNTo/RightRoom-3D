@@ -21,7 +21,7 @@ import { useCeiling, useOpening, useWall } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
 import { LengthField } from './fields';
 import type { HintKey } from './hints';
-import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
+import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from './InfoHint';
 
 const FACES: Record<'left' | 'right', { title: string; hint: HintKey }> = {
   left: { title: 'Left face', hint: 'wall-face-left' },
@@ -84,6 +84,7 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
           label={`Length in ${names[i]} (inner face)`}
           hint="wall-length"
           hintLabel="length"
+          hintSuffix={String(i)}
           value={Number(lengths[r])}
           testId={`wall-length-${i}`}
           onCommit={(mm) => setWallInnerLength(id, r, mm)}
@@ -105,14 +106,18 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
         onCommit={(mm) => moveWall(id, mm)}
       />
       {(['left', 'right'] as const).map((side) => (
-        <fieldset key={side}>
-          <legend>
-            {FACES[side].title} <InfoHint hint={FACES[side].hint} label={FACES[side].title} />
-          </legend>
-          <CheckWithHint hint="wall-skirting" label="skirting">
+        <HintGroup key={side} title={FACES[side].title} hint={FACES[side].hint} suffix={side}>
+          <CheckWithHint
+            hint="wall-skirting"
+            label="skirting"
+            controlId={`skirting-${side}`}
+            hintSuffix={side}
+          >
             <label className="check">
               <input
                 type="checkbox"
+                id={`skirting-${side}`}
+                aria-describedby={hintIdFor(`skirting-${side}`)}
                 data-testid={`skirting-${side}`}
                 checked={!!trim(side).skirting}
                 onChange={(e) =>
@@ -122,10 +127,17 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
               Skirting ({formatLength(trim(side).skirting?.height ?? DEFAULT_SKIRTING.height)})
             </label>
           </CheckWithHint>
-          <CheckWithHint hint="wall-crown" label="crown moulding">
+          <CheckWithHint
+            hint="wall-crown"
+            label="crown moulding"
+            controlId={`crown-${side}`}
+            hintSuffix={side}
+          >
             <label className="check">
               <input
                 type="checkbox"
+                id={`crown-${side}`}
+                aria-describedby={hintIdFor(`crown-${side}`)}
                 data-testid={`crown-${side}`}
                 checked={!!trim(side).crown}
                 onChange={(e) =>
@@ -140,7 +152,7 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
               Crown moulding ({formatLength(trim(side).crown?.height ?? 60)})
             </label>
           </CheckWithHint>
-        </fieldset>
+        </HintGroup>
       ))}
       <button
         type="button"

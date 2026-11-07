@@ -2,7 +2,7 @@ import { memo } from 'react';
 import type { AxisRule, Id, Part } from '@rp/schema';
 import { LengthField, NumberField, TextField } from '../app/fields';
 import type { HintKey } from '../app/hints';
-import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from '../app/InfoHint';
+import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from '../app/InfoHint';
 import { useProjectStore } from '../store/projectStore';
 import { useObject, usePart } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
@@ -38,10 +38,7 @@ function RuleEditor({ part }: { part: Part }) {
   const set = (axis: (typeof AXES)[number], rule: AxisRule) =>
     updatePart(part.id, { resize: { ...part.resize, [axis]: rule } });
   return (
-    <fieldset>
-      <legend>
-        Resize rules <InfoHint hint="resize-rules" label="resize rules" />
-      </legend>
+    <HintGroup title="Resize rules" hint="resize-rules" label="resize rules">
       {AXES.map((axis) => (
         <div className="field" key={axis}>
           <FieldLabel htmlFor={`rule-${axis}`} hint={RESIZE_HINTS[axis]}>
@@ -73,7 +70,7 @@ function RuleEditor({ part }: { part: Part }) {
           </select>
         </div>
       ))}
-    </fieldset>
+    </HintGroup>
   );
 }
 
@@ -218,10 +215,12 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
           }
         />
       )}
-      <CheckWithHint hint="object-locked" label="locked">
+      <CheckWithHint hint="object-locked" label="locked" controlId="object-locked">
         <label className="check">
           <input
             type="checkbox"
+            id="object-locked"
+            aria-describedby={hintIdFor('object-locked')}
             data-testid="object-locked"
             checked={obj.locked}
             onChange={(e) =>
@@ -235,10 +234,12 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
           Locked
         </label>
       </CheckWithHint>
-      <CheckWithHint hint="object-hidden" label="hidden">
+      <CheckWithHint hint="object-hidden" label="hidden" controlId="object-hidden">
         <label className="check">
           <input
             type="checkbox"
+            id="object-hidden"
+            aria-describedby={hintIdFor('object-hidden')}
             data-testid="object-hidden"
             checked={obj.hidden}
             onChange={(e) =>
@@ -252,10 +253,12 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
           Hidden
         </label>
       </CheckWithHint>
-      <CheckWithHint hint="object-plan-export" label="plan export">
+      <CheckWithHint hint="object-plan-export" label="plan export" controlId="object-plan-export">
         <label className="check">
           <input
             type="checkbox"
+            id="object-plan-export"
+            aria-describedby={hintIdFor('object-plan-export')}
             data-testid="object-plan-export"
             checked={obj.includeInPlanExport}
             onChange={(e) =>

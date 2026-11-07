@@ -28,8 +28,7 @@ const isTyping = (t: EventTarget | null): boolean => {
     (el.tagName === 'INPUT' ||
       el.tagName === 'TEXTAREA' ||
       el.tagName === 'SELECT' ||
-      el.isContentEditable ||
-      !!el.closest?.('.info-hint'))
+      el.isContentEditable)
   );
 };
 

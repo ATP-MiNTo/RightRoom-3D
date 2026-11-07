@@ -49,8 +49,8 @@ Web store:
 
 ## Rules and invariants
 
-- Shortcuts are ignored while typing in INPUT, TEXTAREA, SELECT or contentEditable, and when the event target is inside a hint icon (`isTyping`).
-- Escape cancels the tool, then steps the selection back (part, object, group, nothing).
+- Shortcuts are ignored while typing in INPUT, TEXTAREA, SELECT or contentEditable, (`isTyping`). A hint icon is not treated as typing: every key pressed on it reaches the shortcuts except Escape, which a focused or pinned hint consumes (see [property-hints.md](property-hints.md)).
+- Escape cancels the tool, then steps the selection back (part, object, group, nothing). An Escape that closes a focused or pinned hint is consumed by the hint and does not reach `handleKey`; a hint that is only hovered does not consume it.
 - Panels read the store through per-entity selectors, so an edit re-renders only the affected panel.
 - UI shows lengths through `formatLength` and `LengthField` (see [units-and-length-input.md](units-and-length-input.md)).
 - E2E specs rely on the `data-testid` attributes in `Toolbar` and `PropertiesPanel`; keep them stable.

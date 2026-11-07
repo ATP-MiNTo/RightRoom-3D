@@ -94,10 +94,16 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
         </button>
       )}
       {obj.libraryItemId && (
-        <CheckWithHint hint="library-linked" label="linked to library item">
+        <CheckWithHint
+          hint="library-linked"
+          label="linked to library item"
+          controlId="library-linked"
+        >
           <label className="check">
             <input
               type="checkbox"
+              id="library-linked"
+              aria-describedby={hintIdFor('library-linked')}
               data-testid="library-linked"
               checked={obj.linkMode === 'linked'}
               onChange={(e) =>

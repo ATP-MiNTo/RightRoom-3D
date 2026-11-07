@@ -169,10 +169,17 @@ export function Toolbar({
       </div>
       <div className="group helpers" role="group" aria-label="Placement helpers">
         {HELPERS.map(({ key, label, hint }) => (
-          <CheckWithHint key={key} hint={hint} label={label.toLowerCase()}>
+          <CheckWithHint
+            key={key}
+            hint={hint}
+            label={label.toLowerCase()}
+            controlId={`helper-${key}`}
+          >
             <label className="check">
               <input
                 type="checkbox"
+                id={`helper-${key}`}
+                aria-describedby={hintIdFor(`helper-${key}`)}
                 data-testid={`helper-${key}`}
                 checked={helpers[key]}
                 onChange={(e) => useUiStore.getState().setHelper(key, e.target.checked)}

@@ -1,3 +1,8 @@
+import { MAX_CEILING_HEIGHT, MIN_CEILING_HEIGHT } from '@rp/geometry';
+import { formatLength } from '@rp/units';
+
+const CEILING_RANGE = `${formatLength(MIN_CEILING_HEIGHT)} to ${formatLength(MAX_CEILING_HEIGHT)}`;
+
 /** Plain-language explanations shown by the info icons next to property labels. */
 export const HINTS = {
   'wall-length':
@@ -24,15 +29,14 @@ export const HINTS = {
     "How far along the wall, measured from the wall's start point, the opening's nearest edge sits.",
   'opening-frame-width': 'How wide the visible frame is around the opening.',
   'opening-frame-depth':
-    'How far the frame reaches through the wall, which can never be more than the wall is thick.',
+    "How far the frame reaches through the wall; in 3D it stops at the wall's thickness however deep it is set.",
   'opening-opens':
     'Which side of the wall a swing or double door opens towards; sliding doors ignore this.',
   'opening-hinge':
     "Whether the hinge is on the end of the door nearer the wall's start (Left) or its end (Right); sliding doors ignore this.",
 
-  'ceiling-height': 'How high this ceiling section is above the floor, from 150 to 600 cm.',
-  'ceiling-new-height':
-    'The height given to each new ceiling section you draw, from 150 to 600 cm.',
+  'ceiling-height': `How high this ceiling section is above the floor, from ${CEILING_RANGE}.`,
+  'ceiling-new-height': `The height given to each new ceiling section you draw, from ${CEILING_RANGE}.`,
 
   'object-width':
     'The overall left-to-right size of the object; its parts follow their resize rules.',

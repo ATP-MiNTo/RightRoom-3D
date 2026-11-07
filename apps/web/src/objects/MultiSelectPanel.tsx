@@ -1,5 +1,5 @@
 import type { Id } from '@rp/schema';
-import { InfoHint } from '../app/InfoHint';
+import { HintGroup } from '../app/InfoHint';
 import { useUiStore } from '../store/uiStore';
 import {
   alignObjects,
@@ -46,10 +46,7 @@ export function MultiSelectPanel({ ids }: { ids: readonly Id[] }) {
           Delete
         </button>
       </div>
-      <fieldset>
-        <legend>
-          Align <InfoHint hint="multi-align" label="align" />
-        </legend>
+      <HintGroup title="Align" hint="multi-align">
         {(['x', 'z'] as const).map((axis) => (
           <div className="row" key={axis}>
             {(['min', 'center', 'max'] as const).map((mode) => (
@@ -64,7 +61,7 @@ export function MultiSelectPanel({ ids }: { ids: readonly Id[] }) {
             ))}
           </div>
         ))}
-      </fieldset>
+      </HintGroup>
     </section>
   );
 }
