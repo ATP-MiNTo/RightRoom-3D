@@ -14,6 +14,7 @@ import {
   type WallFaceLine,
 } from '@rp/geometry';
 import type { Id, Project, Vec3 } from '@rp/schema';
+import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
 import { expandToLeaves } from '../objects/selection';
 import { placeObjects } from '../objects/actions';
@@ -43,11 +44,11 @@ export const infoOf = (p: Project, id: Id): Info | null => {
     d: size.d,
     h: size.h,
     yaw: o.rotation.y,
-    ...(o.clearance ? { clearance: o.clearance } : {}),
+    ...(o.clearance ? { clearance: planClearance(o.clearance, o.mirrorX) } : {}),
   };
 };
 
-const itemOf = (i: Info, pos: Vec3, withClearance: boolean): PlacedItem => ({
+export const itemOf = (i: Info, pos: Vec3, withClearance: boolean): PlacedItem => ({
   id: i.id,
   obb: footprintOBB({ x: pos.x, z: pos.z }, { w: i.w, d: i.d }, i.yaw),
   y0: pos.y,

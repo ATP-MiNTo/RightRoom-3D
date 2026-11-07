@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Euler, Matrix4, Vector3 } from 'three';
 import { createEmptyProject, type Id, type LibraryItem } from '@rp/schema';
 import { deleteWalls, drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
@@ -79,6 +78,16 @@ describe('resizing', () => {
     expect(store().history.cursor).toBe(store().history.lastSeq);
   });
 
+  it('keeps local anchors when the object is mirrored', () => {
+    const id = add('cabinet');
+    mirrorObject(id);
+    expect(resizeObject(id, { w: 1200, d: 600, h: 720 })).toBe(true);
+    expect(project().objects[id]!.mirrorX).toBe(true);
+    const leg = partsOf(project(), id).find((p) => p.name === 'Leg front-left')!;
+    expect(leg.position.x - 25).toBe(-600);
+    expect(sizeOfObject(project(), id).w).toBe(1200);
+  });
+
   it('does nothing for the same size, rejects tiny sizes and locked objects', () => {
     const id = add('box');
     const size = sizeOfObject(project(), id);
@@ -132,52 +141,15 @@ describe('edits', () => {
     expect(project().objects[b]!.position.z).toBe(1000);
   });
 
-  it('mirrors a cabinet by flipping its part positions', () => {
+  it('mirrors a cabinet by setting only mirrorX, leaving every part untouched', () => {
     const id = add('cabinet');
-    const before = partsOf(project(), id).map((p) => p.position.x);
+    const before = structuredClone(partsOf(project(), id));
     mirrorObject(id);
-    expect(partsOf(project(), id).map((p) => p.position.x)).toEqual(before.map((x) => 0 - x));
     expect(project().objects[id]!.mirrorX).toBe(true);
+    expect(partsOf(project(), id)).toEqual(before);
   });
 
-  it('mirrors rotated parts into the reflection of the original', () => {
-    const id = add('cabinet');
-    const part = partsOf(project(), id).find((x) => x.name === 'Door left')!;
-    updatePart(part.id, { rotation: { x: 10, y: 30, z: 20 } });
-    const corners = (partId: Id) => {
-      const x = project().parts[partId]!;
-      const e = x.shape as { size: { x: number; y: number; z: number } };
-      const rot = new Matrix4().makeRotationFromEuler(
-        new Euler(
-          (x.rotation.x * Math.PI) / 180,
-          (x.rotation.y * Math.PI) / 180,
-          (x.rotation.z * Math.PI) / 180,
-          'XYZ',
-        ),
-      );
-      const out: string[] = [];
-      for (const sx of [-1, 1])
-        for (const sy of [-1, 1])
-          for (const sz of [-1, 1]) {
-            const v = new Vector3((sx * e.size.x) / 2, (sy * e.size.y) / 2, (sz * e.size.z) / 2)
-              .applyMatrix4(rot)
-              .add(new Vector3(x.position.x, x.position.y, x.position.z));
-            out.push([v.x, v.y, v.z].map((n) => n.toFixed(6)).join(','));
-          }
-      return out.sort();
-    };
-    const reflected = corners(part.id)
-      .map((c) => c.split(',').map(Number))
-      .map(([cx, cy, cz]) => [(0 - cx!).toFixed(6), cy!.toFixed(6), cz!.toFixed(6)].join(','))
-      .map((c) => c.replace(/^-0\.000000/, '0.000000'))
-      .sort();
-    mirrorObject(id);
-    const after = corners(part.id).map((c) => c.replace(/^-0\.000000/, '0.000000'));
-    expect(after).toEqual(reflected);
-    expect(project().parts[part.id]!.rotation).toEqual({ x: 10, y: -30, z: -20 });
-  });
-
-  it('returns exactly to the original after mirroring twice', () => {
+  it('returns exactly to the original after mirroring twice, leaving no mirrorX key', () => {
     const id = add('cabinet');
     const part = partsOf(project(), id)[0]!;
     updatePart(part.id, { rotation: { x: 0, y: 30, z: 0 } });
@@ -186,16 +158,17 @@ describe('edits', () => {
     expect(project()).not.toEqual(before);
     mirrorObject(id);
     expect(project()).toEqual(before);
-    for (const p of partsOf(project(), id)) {
-      expect(Object.is(p.position.x, -0)).toBe(false);
-      expect('flipX' in p).toBe(false);
-    }
+    expect('mirrorX' in project().objects[id]!).toBe(false);
   });
 
-  it('flags every part as reflected so asymmetric shapes follow', () => {
-    const id = add('cabinet');
-    mirrorObject(id);
-    expect(partsOf(project(), id).every((p) => p.flipX === true)).toBe(true);
+  it('refuses to mirror locked objects and groups', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    expect(mirrorObject(g)).toBe(false);
+    updateObject(a, { locked: true });
+    expect(mirrorObject(a)).toBe(false);
+    expect('mirrorX' in project().objects[a]!).toBe(false);
   });
 
   it('deletes objects with their parts', () => {
@@ -356,6 +329,56 @@ describe('library items', () => {
     expect(legWidth(detached)).toBe(50);
     expect(syncLinkedItems([edited])).toBe(0);
     expect(syncLinkedItems([])).toBe(0);
+  });
+
+  it('keeps a mirrored linked copy equal to its item and mirrored', () => {
+    const { item, linked } = withLibrary();
+    mirrorObject(linked);
+    expect(project().objects[linked]!.mirrorX).toBe(true);
+    expect(partsOf(project(), linked).map(({ id: _i, objectId: _o, ...tpl }) => tpl)).toEqual(
+      item.parts,
+    );
+  });
+
+  it('does not count a mirrored linked copy as stale when the project reopens', () => {
+    const { item, linked } = withLibrary();
+    mirrorObject(linked);
+    const before = structuredClone(project());
+    expect(syncLinkedItems([item])).toBe(0);
+    expect(project()).toEqual(before);
+    expect(project().objects[linked]!.mirrorX).toBe(true);
+  });
+
+  it('propagates an edited item into a mirrored copy without un-mirroring it', () => {
+    const { item, linked } = withLibrary();
+    mirrorObject(linked);
+    const edited: LibraryItem = {
+      ...item,
+      parts: item.parts.map((p) =>
+        p.name === 'Leg front-left'
+          ? { ...p, shape: { kind: 'box', size: { x: 80, y: 100, z: 50 } } }
+          : p,
+      ),
+    };
+    expect(propagateLibraryItem(edited)).toBe(1);
+    expect(legWidth(linked)).toBe(80);
+    expect(project().objects[linked]!.mirrorX).toBe(true);
+    expect(syncLinkedItems([edited])).toBe(0);
+  });
+
+  it('saves a mirrored object with unmirrored parts and its mirror, and places mirrored copies', () => {
+    const src = add('cabinet', 1000, 1000);
+    const plain = makeLibraryItem(project(), src, { name: 'C', category: 'f', tags: [] })!;
+    expect('mirrorX' in plain).toBe(false);
+    mirrorObject(src);
+    const item = makeLibraryItem(project(), src, { name: 'C', category: 'f', tags: [] })!;
+    expect(item.mirrorX).toBe(true);
+    expect(item.parts).toEqual(plain.parts);
+    const copy = placeLibraryItem(item, 3000, 1000, 'linked')!;
+    expect(project().objects[copy]!.mirrorX).toBe(true);
+    const unmirrored = placeLibraryItem(plain, 3000, 2000, 'linked')!;
+    expect('mirrorX' in project().objects[unmirrored]!).toBe(false);
+    expect(syncLinkedItems([item, plain])).toBe(0);
   });
 
   it('refuses to place when the project has no room', () => {

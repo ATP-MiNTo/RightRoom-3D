@@ -9,7 +9,8 @@ export function partAtPoint(p: Project, objectId: Id, mm: Vec2): Id | null {
   const dx = mm.x - o.position.x;
   const dz = mm.y - o.position.z;
   // into object-local x / z (inverse of the yaw used for rendering)
-  const lx = dx * Math.cos(t) - dz * Math.sin(t);
+  const rx = dx * Math.cos(t) - dz * Math.sin(t);
+  const lx = o.mirrorX ? -rx : rx;
   const lz = dx * Math.sin(t) + dz * Math.cos(t);
   let best: { id: Id; top: number } | null = null;
   for (const pid of o.partIds) {

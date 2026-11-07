@@ -337,15 +337,6 @@ export function mirrorObject(id: Id): boolean {
     const obj = d.objects[id]!;
     if (obj.mirrorX) delete obj.mirrorX;
     else obj.mirrorX = true;
-    for (const pid of obj.partIds) {
-      const part = d.parts[pid]!;
-      // Reflecting across x = 0 maps a rotation R to M R M, which negates the y and z angles.
-      part.position.x = 0 - part.position.x;
-      part.rotation.y = 0 - part.rotation.y;
-      part.rotation.z = 0 - part.rotation.z;
-      if (part.flipX) delete part.flipX;
-      else part.flipX = true;
-    }
   });
 }
 
@@ -476,9 +467,11 @@ export function makeLibraryItem(
     createdAt: new Date().toISOString(),
     dims: sizeOfObject(p, objectId),
     parts: libraryPartsOf(p, objectId),
+    ...(o.mirrorX ? { mirrorX: true } : {}),
   };
 }
 
+/** Parts only: mirroring is a per-copy setting that library updates never touch. */
 const signature = (parts: readonly PartTemplate[]): string =>
   JSON.stringify(parts.map((part) => TEMPLATE_KEYS.map((k) => part[k] ?? null)));
 
@@ -501,6 +494,7 @@ export function placeLibraryItem(
   });
   object.libraryItemId = item.id;
   object.linkMode = mode;
+  if (item.mirrorX) object.mirrorX = true;
   s.commit(`Place ${item.name}`, (d) => insertObject(d, object, parts));
   return object.id;
 }

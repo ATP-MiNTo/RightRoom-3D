@@ -34,33 +34,22 @@ function signedVolume(g: BufferGeometry): number {
   return v;
 }
 
-const mirrored = (g: BufferGeometry): string[] =>
-  vertices(g).map((s) => {
-    const [x, y, z] = s.split(',').map(Number);
-    return [(0 - x!).toFixed(5), y!.toFixed(5), z!.toFixed(5)]
-      .join(',')
-      .replace(/^-0\.00000/, '0.00000');
-  });
-
-describe('partGeometry with flipX', () => {
+describe('partGeometry', () => {
   it.each([
     ['lshape', lshape],
     ['wedge', wedge],
-  ])('reflects a %s across x = 0 and keeps its faces outward', (_name, shape) => {
-    const plain = partGeometry(shape)!;
-    const flipped = partGeometry(shape, true)!;
-    expect(vertices(flipped)).toEqual(mirrored(plain).sort());
-    expect(vertices(flipped)).not.toEqual(vertices(plain));
-    expect(signedVolume(plain)).toBeGreaterThan(0);
-    expect(signedVolume(flipped)).toBeCloseTo(signedVolume(plain), 8);
+  ])('builds a %s with outward faces and the right volume', (_name, shape) => {
+    const g = partGeometry(shape)!;
+    expect(signedVolume(g)).toBeGreaterThan(0);
+    expect(vertices(g).length).toBeGreaterThan(0);
   });
 
-  it('leaves symmetric shapes alone', () => {
-    const box: PartShape = { kind: 'box', size: { x: 800, y: 700, z: 600 } };
-    expect(vertices(partGeometry(box, true)!)).toEqual(vertices(partGeometry(box)!));
-    const cylinder: PartShape = { kind: 'cylinder', radius: 100, height: 400 };
-    expect(partGeometry(cylinder, true)!.getAttribute('position').count).toBe(
-      partGeometry(cylinder)!.getAttribute('position').count,
-    );
+  it('builds the l-shape from its outline and the wedge from its triangle', () => {
+    expect(signedVolume(partGeometry(lshape)!)).toBeCloseTo((0.8 * 0.6 - 0.3 * 0.2) * 0.7, 6);
+    expect(signedVolume(partGeometry(wedge)!)).toBeCloseTo((0.8 * 0.5 * 0.4) / 2, 6);
+  });
+
+  it('has no geometry for mesh parts', () => {
+    expect(partGeometry({ kind: 'mesh', assetId: 'a', size: { x: 1, y: 1, z: 1 } })).toBeNull();
   });
 });

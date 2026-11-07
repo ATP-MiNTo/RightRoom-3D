@@ -115,8 +115,6 @@ export interface Part {
   materialId?: Id;
   resize: { x: AxisRule; y: AxisRule; z: AxisRule };
   splitGroup?: string;
-  /** The shape is reflected across its own x = 0 plane (set when the object is mirrored). */
-  flipX?: boolean;
 }
 export interface LightSource {
   id: Id;
@@ -143,6 +141,8 @@ export interface LibraryItem {
   createdAt: string;
   dims: Size;
   parts: PartTemplate[];
+  /** Copies are placed reflected across the object's local x = 0 plane. */
+  mirrorX?: boolean;
   thumbnailAssetId?: Id;
 }
 

@@ -14,11 +14,9 @@ function prism(points: [number, number][], height: number): BufferGeometry {
 }
 
 /**
- * Geometry for a part, in metres, centred on the part origin. `flipX` reflects the shape across
- * its x = 0 plane. Mesh parts are handled elsewhere.
+ * Geometry for a part, in metres, centred on the part origin. Mesh parts are handled elsewhere.
  */
-export function partGeometry(shape: PartShape, flipX = false): BufferGeometry | null {
-  const side = flipX ? -1 : 1;
+export function partGeometry(shape: PartShape): BufferGeometry | null {
   switch (shape.kind) {
     case 'box':
       return new BoxGeometry(
@@ -40,12 +38,12 @@ export function partGeometry(shape: PartShape, flipX = false): BufferGeometry | 
       const cz = toMetres(shape.cut.y);
       return prism(
         [
-          [(-sx / 2) * side, -sz / 2],
-          [(sx / 2) * side, -sz / 2],
-          [(sx / 2) * side, sz / 2 - cz],
-          [(sx / 2 - cx) * side, sz / 2 - cz],
-          [(sx / 2 - cx) * side, sz / 2],
-          [(-sx / 2) * side, sz / 2],
+          [-sx / 2, -sz / 2],
+          [sx / 2, -sz / 2],
+          [sx / 2, sz / 2 - cz],
+          [sx / 2 - cx, sz / 2 - cz],
+          [sx / 2 - cx, sz / 2],
+          [-sx / 2, sz / 2],
         ],
         toMetres(shape.size.y),
       );
@@ -55,9 +53,9 @@ export function partGeometry(shape: PartShape, flipX = false): BufferGeometry | 
       const sy = toMetres(shape.size.y);
       const sz = toMetres(shape.size.z);
       const tri = new Shape([
-        { x: (-sx / 2) * side, y: -sy / 2 },
-        { x: (sx / 2) * side, y: -sy / 2 },
-        { x: (sx / 2) * side, y: sy / 2 },
+        { x: -sx / 2, y: -sy / 2 },
+        { x: sx / 2, y: -sy / 2 },
+        { x: sx / 2, y: sy / 2 },
       ] as never);
       tri.closePath();
       const g = new ExtrudeGeometry(tri, { depth: sz, bevelEnabled: false });

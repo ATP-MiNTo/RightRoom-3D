@@ -17,12 +17,14 @@ const ratio = (target: number, model: number): number => (model > 0 ? toMetres(t
 
 /**
  * Scale that stretches a model's bounds to the part size in mm, and the offset that centres it.
- * Mirroring flips the sign of the x scale; the centring offset stays in model space.
  */
-export function glbFit(bounds: ModelBounds, size: Vec3, mirror: boolean): GlbFit {
-  const kx = ratio(size.x, bounds.size.x);
+export function glbFit(bounds: ModelBounds, size: Vec3): GlbFit {
   return {
-    scale: [mirror ? -kx : kx, ratio(size.y, bounds.size.y), ratio(size.z, bounds.size.z)],
+    scale: [
+      ratio(size.x, bounds.size.x),
+      ratio(size.y, bounds.size.y),
+      ratio(size.z, bounds.size.z),
+    ],
     offset: [-bounds.centre.x, -bounds.centre.y, -bounds.centre.z],
   };
 }

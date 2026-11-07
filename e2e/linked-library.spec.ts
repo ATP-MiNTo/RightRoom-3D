@@ -87,3 +87,53 @@ test('a linked library item placed in two projects updates in both when edited',
   await expect.poll(() => legWidths(page, 'linked')).toEqual([80]);
   expect(await legWidths(page, 'detached')).toEqual([50]);
 });
+
+test('a mirrored linked copy stays mirrored after a reload and after the item is updated', async ({
+  page,
+}) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await page.getByTestId('add-cabinet').click();
+  await page.getByTestId('library-name').fill('Kitchen cabinet');
+  await page.getByTestId('library-save').click();
+  await expect
+    .poll(async () => Object.values((await project(page)).objects)[0]?.linkMode)
+    .toBe('linked');
+  const [object] = Object.values((await project(page)).objects);
+  const id = object!.id;
+
+  const extent = () =>
+    page.evaluate((objectId) => {
+      const box = window.__RP_TEST__.objectBox(objectId);
+      return box ? [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z] : null;
+    }, id);
+  const mirrored = async () => (await project(page)).objects[id]?.mirrorX;
+  const partsBefore = object!.partIds;
+  const size = [expect.closeTo(800, 2), expect.closeTo(720, 2), expect.closeTo(600, 2)];
+  await expect.poll(extent).toEqual(size);
+
+  await page.getByTestId('mirror-object').click();
+  await expect.poll(mirrored).toBe(true);
+  await expect.poll(extent).toEqual(size);
+  await waitSaved(page);
+
+  await page.reload();
+  await page.waitForFunction(() => !!window.__RP_TEST__);
+  await expect.poll(mirrored).toBe(true);
+  expect((await project(page)).objects[id]!.partIds).toEqual(partsBefore);
+  await expect.poll(extent).toEqual(size);
+
+  await page.getByTestId('tool-select').click();
+  await page.evaluate((objectId) => {
+    window.__RP_TEST__.getUi().select('object', [objectId]);
+  }, id);
+  await page.getByTestId('part-row-Leg front-left').click();
+  await page.getByTestId('part-w').fill('8');
+  await page.getByTestId('part-w').press('Enter');
+  await page.getByTestId('library-update').click();
+  await expect.poll(() => legWidths(page, 'linked')).toEqual([80]);
+  expect(await mirrored()).toBe(true);
+  await expect
+    .poll(extent)
+    .toEqual([expect.closeTo(815, 2), expect.closeTo(720, 2), expect.closeTo(600, 2)]);
+});

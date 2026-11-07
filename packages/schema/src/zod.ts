@@ -85,7 +85,6 @@ export const partSchema = z.object({
   materialId: id.optional(),
   resize: z.object({ x: axisRule, y: axisRule, z: axisRule }),
   splitGroup: z.string().optional(),
-  flipX: z.boolean().optional(),
 });
 export const objectSchema = z.object({
   id,
@@ -150,6 +149,7 @@ export const libraryItemSchema = z.object({
   createdAt: z.string(),
   dims: size,
   parts: z.array(partSchema.omit({ id: true, objectId: true })),
+  mirrorX: z.boolean().optional(),
   thumbnailAssetId: id.optional(),
 });
 

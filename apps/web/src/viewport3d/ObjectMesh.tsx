@@ -6,20 +6,20 @@ import { toMetres } from '@rp/units';
 import { useDragStore } from '../store/dragStore';
 import { useObject, usePart } from '../store/selectors';
 import { GlbPart } from './GlbPart';
+import { mirrorScale } from './objectTransform';
 import { partGeometry } from './partGeometry';
 
 /** Live three.js groups by object id, so tests and tools can measure rendered bounds. */
 export const objectGroups = new Map<Id, Object3D>();
 
-const PartMesh = memo(function PartMesh({ id, mirror }: { id: Id; mirror: boolean }) {
+const PartMesh = memo(function PartMesh({ id }: { id: Id }) {
   const part = usePart(id);
   const shapeKey = part ? JSON.stringify(part.shape) : '';
-  const flipX = part?.flipX === true;
   const geometry = useMemo(
-    () => (part ? partGeometry(part.shape, flipX) : null),
+    () => (part ? partGeometry(part.shape) : null),
     // the shape key stands in for the shape object, which changes identity on unrelated edits
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shapeKey, flipX],
+    [shapeKey],
   );
   useEffect(() => () => geometry?.dispose(), [geometry]);
   if (!part) return null;
@@ -30,7 +30,7 @@ const PartMesh = memo(function PartMesh({ id, mirror }: { id: Id; mirror: boolea
       rotation={[MathUtils.degToRad(r.x), MathUtils.degToRad(r.y), MathUtils.degToRad(r.z)]}
     >
       {part.shape.kind === 'mesh' ? (
-        <GlbPart assetId={part.shape.assetId} size={part.shape.size} mirror={mirror} />
+        <GlbPart assetId={part.shape.assetId} size={part.shape.size} />
       ) : (
         geometry && (
           <mesh geometry={geometry}>
@@ -59,9 +59,11 @@ export const ObjectMesh = memo(function ObjectMesh({ id }: { id: Id }) {
       position={[toMetres(pos.x), toMetres(pos.y), toMetres(pos.z)]}
       rotation-y={MathUtils.degToRad(obj.rotation.y)}
     >
-      {obj.partIds.map((pid) => (
-        <PartMesh key={pid} id={pid} mirror={obj.mirrorX === true} />
-      ))}
+      <group scale={mirrorScale(obj.mirrorX === true)}>
+        {obj.partIds.map((pid) => (
+          <PartMesh key={pid} id={pid} />
+        ))}
+      </group>
     </group>
   );
 });

@@ -17,6 +17,7 @@ interface RpHooks {
         partIds: string[];
         libraryItemId?: string;
         linkMode?: string;
+        mirrorX?: boolean;
         childObjectIds?: string[];
         groupId?: string;
       }
@@ -37,6 +38,7 @@ interface RpHooks {
     >;
     id: string;
   };
+  getUi: () => { select: (kind: string, ids: string[]) => void };
   getHistory: () => { cursor: number; lastSeq: number };
   lastMeshUpdateMs: number;
   sceneVersion: number;

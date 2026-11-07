@@ -12,6 +12,7 @@ import {
   useWall,
 } from '../store/selectors';
 import { useUiStore, type Selection } from '../store/uiStore';
+import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
 import { usePlanView } from './viewStore';
 
@@ -220,7 +221,7 @@ export const ObjectRect = memo(function ObjectRect({ id }: { id: Id }) {
     flags?.collides ? 'object-collides' : '',
     obj.locked ? 'object-locked' : '',
   ].join(' ');
-  const c = obj.clearance;
+  const c = obj.clearance && planClearance(obj.clearance, obj.mirrorX);
   return (
     <g
       transform={`translate(${pos.x} ${pos.z}) rotate(${-obj.rotation.y})`}

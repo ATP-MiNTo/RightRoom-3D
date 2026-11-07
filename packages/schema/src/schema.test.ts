@@ -34,7 +34,7 @@ describe('parseProject', () => {
     expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(p);
   });
 
-  it('keeps the optional flipX flag on a part and accepts parts without it', () => {
+  it('ignores the retired per-part flipX flag in stored documents', () => {
     const p = sample();
     const part = {
       id: 'p1',
@@ -49,12 +49,10 @@ describe('parseProject', () => {
         z: { mode: 'stretch' as const, anchor: 'min' as const },
       },
     };
-    p.parts.p1 = { ...part, flipX: true };
-    p.parts.p2 = { ...part, id: 'p2' };
+    p.parts.p1 = { ...part, flipX: true } as typeof part;
     const back = parseProject(JSON.parse(JSON.stringify(p)));
-    expect(back.parts.p1!.flipX).toBe(true);
-    expect('flipX' in back.parts.p2!).toBe(false);
-    expect(() => parseProject({ ...p, parts: { p1: { ...part, flipX: 'yes' } } })).toThrow();
+    expect('flipX' in back.parts.p1!).toBe(false);
+    expect(back.parts.p1).toEqual(part);
   });
 
   it('rejects fractional millimetres and names the field path', () => {
@@ -226,6 +224,9 @@ describe('other parsers', () => {
       parts: [],
     };
     expect(parseLibraryItem(item).name).toBe('Cab');
+    expect('mirrorX' in parseLibraryItem(item)).toBe(false);
+    expect(parseLibraryItem({ ...item, mirrorX: true }).mirrorX).toBe(true);
+    expect(() => parseLibraryItem({ ...item, mirrorX: 'yes' })).toThrow();
     expect(() => parseLibraryItem({ ...item, dims: { w: 1.5, d: 1, h: 1 } })).toThrow();
     const entry = {
       projectId: 'p',

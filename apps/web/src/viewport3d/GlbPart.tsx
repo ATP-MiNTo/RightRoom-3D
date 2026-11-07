@@ -39,15 +39,7 @@ async function parseGlb(hash: string): Promise<ParsedModel> {
 }
 
 /** An imported model scaled to the part's real size (mm), centred on the part origin. */
-export function GlbPart({
-  assetId,
-  size,
-  mirror,
-}: {
-  assetId: string;
-  size: Vec3;
-  mirror: boolean;
-}) {
+export function GlbPart({ assetId, size }: { assetId: string; size: Vec3 }) {
   const invalidate = useThree((s) => s.invalidate);
   const [model, setModel] = useState<ParsedModel | null>(null);
 
@@ -64,8 +56,8 @@ export function GlbPart({
   }, [assetId]);
 
   const fit = useMemo(
-    () => (model ? glbFit(model.bounds, { x: size.x, y: size.y, z: size.z }, mirror) : null),
-    [model, size.x, size.y, size.z, mirror],
+    () => (model ? glbFit(model.bounds, { x: size.x, y: size.y, z: size.z }) : null),
+    [model, size.x, size.y, size.z],
   );
   useEffect(() => invalidate(), [fit, invalidate]);
   if (!model || !fit) return null;
