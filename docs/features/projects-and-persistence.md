@@ -47,7 +47,7 @@ Web UI:
 
 ## Key flows
 
-1. Boot: `App` effect calls `bootstrap` -> `startAutosave` -> `lastProjectId` -> `switchProject(id)`: `flushSave`, `openProject`, then `cancelAllTools`, `clearSelection`, library set, `loadProject`, `syncLinkedItems`, `setLastProject`. If nothing opens, `createProject(db, "My home")` then `loadProject`.
+1. Boot: `App` effect calls `bootstrap` -> `startAutosave` -> `lastProjectId` -> `switchProject(id)`: `flushSave`, `openProject`, then `cancelAllTools`, `clearSelection`, library set, `loadProject`, `syncLinkedItems` (one unrecorded commit, see [library.md](library.md)), `setLastProject`. If nothing opens, `createProject(db, "My home")` then `loadProject`.
 2. Save: `commit` -> autosave subscription (ignores `load` and `init` changes) -> 500 ms timer -> `flushNow`: `drainJournal`, status "saving", `requestPersistence`, one transaction that puts the full project document, deletes history rows after `journal.deleteAfter`, bulk-puts new rows, trims rows beyond the cap, and puts the cursor and `lastProject`. On error `mergeJournal` returns the rows to the journal and status becomes "error".
 3. Projects dialog: open -> `switchProject`. Rename the current project -> `commit("Rename project")` plus `flushSave` (this is a history entry). Rename another project -> `renameProject` (direct write, no history). Delete -> `deleteProject` removes project, history rows and cursor in one transaction; the UI disables delete for the open project. Create -> `createProject` then `switchProject`.
 4. Assets: GLB import calls `putAsset`; bytes are cached in memory, and `loadAssets` bulk-reads the project's mesh assets when a project opens.
@@ -62,7 +62,7 @@ Web UI:
 
 ## Tests
 
-- [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - autosave, `openProject`, project list operations, history load.
+- [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - autosave, `openProject`, project list operations, history load, open-time library sync saved without history rows.
 - [ProjectsDialog.test.tsx](../../apps/web/src/app/ProjectsDialog.test.tsx) - rename.
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - `parseProject`, migration framework, `checkIntegrity`.
 - [persistence.spec.ts](../../e2e/persistence.spec.ts) - reload keeps the drawing and undo; reloading twice keeps the same project.
@@ -75,6 +75,6 @@ Web UI:
 - Assets are never garbage-collected. Deleting a project leaves its assets.
 - `checkIntegrity` is never run on open; dangling references load silently.
 - No migration exists yet, only the framework.
-- Possible bug: opening a project with stale linked library copies runs `syncLinkedItems`, which commits "Update <name>" entries and marks the project unsaved. Opening alone changes the undo log.
+- Opening a project with stale linked library copies marks it unsaved, so autosave rewrites the document and cursor, but no history rows are written. An older undo entry can bring stale part data back until the next open re-syncs it.
 - Possible bug (read from code, not confirmed in a browser): `loadAssets` only covers the opened project's own mesh parts. A GLB library item placed into a different project in a later session may have no bytes in memory, and `GlbPart` throws "asset ... is not loaded".
 - `DEFAULT_WALL_THICKNESS` and `DEFAULT_CEILING_HEIGHT` in `defaults.ts` are unused.

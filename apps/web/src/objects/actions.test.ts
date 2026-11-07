@@ -371,6 +371,55 @@ describe('library items', () => {
     expect(syncLinkedItems([])).toBe(0);
   });
 
+  describe('syncing on open', () => {
+    const edit = (item: LibraryItem, width: number): LibraryItem => ({
+      ...item,
+      parts: item.parts.map((p) =>
+        p.name === 'Leg front-left'
+          ? { ...p, shape: { kind: 'box', size: { x: width, y: 100, z: 50 } } }
+          : p,
+      ),
+    });
+
+    it('keeps the history cursor and redo branch intact', () => {
+      const { item, linked } = withLibrary();
+      const moved = add('box', 500, 500);
+      store().undo();
+      const { lastSeq, cursor, entries } = store().history;
+      const journal = store().journal;
+      expect(cursor).toBeLessThan(lastSeq);
+      expect(syncLinkedItems([edit(item, 90)])).toBe(1);
+      expect(legWidth(linked)).toBe(90);
+      expect(store().history.lastSeq).toBe(lastSeq);
+      expect(store().history.cursor).toBe(cursor);
+      expect(store().history.entries).toBe(entries);
+      expect(store().journal).toBe(journal);
+      expect(store().saveStatus).toBe('unsaved');
+      expect(store().redo()).toBe(true);
+      expect(project().objects[moved]).toBeDefined();
+    });
+
+    it('applies two stale items in one commit', () => {
+      const first = withLibrary();
+      const src2 = add('cabinet', 1000, 2500);
+      const item2 = makeLibraryItem(project(), src2, { name: 'Cab 2', category: 'f', tags: [] })!;
+      const linked2 = placeLibraryItem(item2, 2000, 2500, 'linked')!;
+      const version = store().change.version;
+      expect(syncLinkedItems([edit(first.item, 90), edit(item2, 70)])).toBe(2);
+      expect(store().change.version).toBe(version + 1);
+      expect(legWidth(first.linked)).toBe(90);
+      expect(legWidth(linked2)).toBe(70);
+      expect(legWidth(first.detached)).toBe(50);
+    });
+
+    it('does not commit when nothing is stale', () => {
+      const { item } = withLibrary();
+      const version = store().change.version;
+      expect(syncLinkedItems([item])).toBe(0);
+      expect(store().change.version).toBe(version);
+    });
+  });
+
   it('keeps a mirrored linked copy equal to its item and mirrored', () => {
     const { item, linked } = withLibrary();
     mirrorObject(linked);

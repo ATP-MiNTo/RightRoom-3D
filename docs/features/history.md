@@ -38,7 +38,7 @@ Persistence:
 
 ## Key flows
 
-1. `commit(label, recipe, opts)`: `produceWithPatches` (with `reconcile` appended when structural) -> no patches means return false -> `computeDirty` -> `describeEntry` -> drop the redo branch -> cap at 5,000 -> set `project`, `derived` (via `derive`), `history`, `journal`, `change` (version + 1, kind `commit`) and `saveStatus` "unsaved".
+1. `commit(label, recipe, opts)`: `produceWithPatches` (with `reconcile` appended when structural) -> no patches means return false -> `computeDirty` -> `describeEntry` -> drop the redo branch -> cap at 5,000 -> set `project`, `derived` (via `derive`), `history`, `journal`, `change` (version + 1, kind `commit`) and `saveStatus` "unsaved". With `{ record: false }` the commit stops after `computeDirty`: it sets `project`, `derived`, `change` and `saveStatus` only, with no entry, no journal row and no redo truncation (used by the open-time library sync, see [library.md](library.md)).
 2. Undo: `undo()` -> `step(-1)`: `applyPatches` with the entry's `inverse` at the cursor, cursor - 1. Redo applies `patches` at cursor + 1. Both run `computeDirty` and `derive` and bump `change` with kind `undo` or `redo`. Neither adds an entry.
 3. Keys: `handleKey` in `shortcuts.ts` calls `undo` or `redo` unless `isTyping`.
 

@@ -500,6 +500,19 @@ export function placeLibraryItem(
   return object.id;
 }
 
+/** Replaces the parts of one linked copy with the item's templates, reusing part ids by index. */
+function rewriteFromItem(d: Draft<Project>, objectId: Id, item: LibraryItem): void {
+  const obj = d.objects[objectId]!;
+  const old = obj.partIds;
+  const next = item.parts.map((tpl, i) => {
+    const id = old[i] ?? newId();
+    return { ...structuredClone(tpl), id, objectId };
+  });
+  for (const id of old.slice(item.parts.length)) delete d.parts[id];
+  for (const part of next) d.parts[part.id] = part;
+  obj.partIds = next.map((x) => x.id);
+}
+
 /**
  * Rewrites the parts of every linked copy of `item` from the item, in a single commit.
  * Copies whose parts already match are skipped; detached copies are never touched.
@@ -513,32 +526,31 @@ export function propagateLibraryItem(item: LibraryItem): number {
   const stale = targets.filter((o) => signature(partsOf(p, o.id)) !== signature(item.parts));
   if (stale.length === 0) return 0;
   state().commit(`Update ${item.name}`, (d) => {
-    for (const o of stale) {
-      const obj = d.objects[o.id]!;
-      const old = obj.partIds;
-      const next = item.parts.map((tpl, i) => {
-        const id = old[i] ?? newId();
-        return { ...structuredClone(tpl), id, objectId: o.id };
-      });
-      for (const id of old.slice(item.parts.length)) delete d.parts[id];
-      for (const part of next) d.parts[part.id] = part;
-      obj.partIds = next.map((x) => x.id);
-    }
+    for (const o of stale) rewriteFromItem(d, o.id, item);
   });
   return stale.length;
 }
 
-/** After opening a project: bring linked copies up to date with the shared library, one commit per changed item. */
+/**
+ * After opening a project: brings every stale linked copy up to date with the shared library in
+ * one commit that is not recorded in the history. Returns the number of objects updated.
+ */
 export function syncLinkedItems(library: readonly LibraryItem[]): number {
   const p = state().project;
   const byId = new Map(library.map((l) => [l.id, l]));
-  const stale = Object.values(p.objects).filter((o) => {
+  const stale: { id: Id; item: LibraryItem }[] = [];
+  for (const o of Object.values(p.objects)) {
     const item = o.libraryItemId ? byId.get(o.libraryItemId) : undefined;
-    return item && o.linkMode === 'linked' && signature(partsOf(p, o.id)) !== signature(item.parts);
-  });
+    if (item && o.linkMode === 'linked' && signature(partsOf(p, o.id)) !== signature(item.parts))
+      stale.push({ id: o.id, item });
+  }
   if (stale.length === 0) return 0;
-  const touched = new Set(stale.map((o) => o.libraryItemId!));
-  let count = 0;
-  for (const id of touched) count += propagateLibraryItem(byId.get(id)!);
-  return count;
+  state().commit(
+    'Sync library items',
+    (d) => {
+      for (const { id, item } of stale) rewriteFromItem(d, id, item);
+    },
+    { record: false },
+  );
+  return stale.length;
 }
