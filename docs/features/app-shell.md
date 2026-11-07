@@ -1,6 +1,6 @@
 # App shell
 
-Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [plan-view.md](plan-view.md), [objects.md](objects.md), [object-snapping.md](object-snapping.md), [projects-and-persistence.md](projects-and-persistence.md), [history.md](history.md).
+Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [property-hints.md](property-hints.md), [plan-view.md](plan-view.md), [objects.md](objects.md), [object-snapping.md](object-snapping.md), [projects-and-persistence.md](projects-and-persistence.md), [history.md](history.md).
 
 ## Purpose
 
@@ -8,6 +8,7 @@ A single page with a fixed layout. Today's layout is not responsive and is not u
 
 - Toolbar (top): project name (opens the Projects dialog), Undo, Redo, tool buttons, opening type (while the Door/window tool is active), section height (while the Ceiling tool is active), grid step, add-preset buttons, Import GLB, Library, six helper checkboxes with a grid-step select and All on / All off, and the rotation step.
 - Left: the plan. Right: the 3D view above; below it the Library panel (when open) and the Properties panel (selection editor and message banner).
+- Most property labels, and the toolbar's grid, rotation and helper controls, carry a circled "i" hint; see [property-hints.md](property-hints.md).
 - Footer: save status and a hint line that lists the plan tool keys and the Alt rule.
 - Shortcuts are global except while typing in an input.
 
@@ -28,10 +29,10 @@ Web UI:
 - [main.tsx](../../apps/web/src/main.tsx) - `installTestHooks`, then renders `App` in StrictMode. [index.html](../../apps/web/index.html), [styles.css](../../apps/web/src/styles.css) - page and layout (`narrow-note` under 1024 px, `touch-action: none` on the plan).
 - [App.tsx](../../apps/web/src/app/App.tsx) - bootstrap effect and the "Opening your project" message.
 - [Shell.tsx](../../apps/web/src/app/Shell.tsx) - layout, lazy `Viewport`, narrow note, footer, `installShortcuts`.
-- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - `TOOLS`, `HELPERS`, `OPENING_KINDS`, `PRESETS`.
+- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - `TOOLS`, `HELPERS`, `OPENING_KINDS`, `PRESETS`. Helper checkboxes use `CheckWithHint`, and Grid and Rotate by use `FieldLabel`; see [property-hints.md](property-hints.md).
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - selection routing to wall, opening, ceiling and object editors; the message banner; the empty-selection hint.
 - [SaveStatus.tsx](../../apps/web/src/app/SaveStatus.tsx), [ProjectsDialog.tsx](../../apps/web/src/app/ProjectsDialog.tsx), [bootstrap.ts](../../apps/web/src/app/bootstrap.ts).
-- [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField`.
+- [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField` (each takes an optional `hint`). [InfoHint.tsx](../../apps/web/src/app/InfoHint.tsx) and [hints.ts](../../apps/web/src/app/hints.ts) are described in [property-hints.md](property-hints.md).
 - [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `handleKey`, `installShortcuts`, `shortcutsInstalled`, `isTyping`, `stepBack`, `TOOL_KEYS`.
 - [testHooks.ts](../../apps/web/src/app/testHooks.ts) - E2E hooks; see [testing.md](testing.md).
 
@@ -48,7 +49,7 @@ Web store:
 
 ## Rules and invariants
 
-- Shortcuts are ignored while typing in INPUT, TEXTAREA, SELECT or contentEditable (`isTyping`).
+- Shortcuts are ignored while typing in INPUT, TEXTAREA, SELECT or contentEditable, and when the event target is inside a hint icon (`isTyping`).
 - Escape cancels the tool, then steps the selection back (part, object, group, nothing).
 - Panels read the store through per-entity selectors, so an edit re-renders only the affected panel.
 - UI shows lengths through `formatLength` and `LengthField` (see [units-and-length-input.md](units-and-length-input.md)).
@@ -57,6 +58,7 @@ Web store:
 ## Tests
 
 - [fields.test.tsx](../../apps/web/src/app/fields.test.tsx), [ProjectsDialog.test.tsx](../../apps/web/src/app/ProjectsDialog.test.tsx), [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - fields, projects dialog, toolbar helper toggles.
+- Hint tests are listed in [property-hints.md](property-hints.md).
 - All e2e specs in [e2e](../../e2e) drive the toolbar and panels.
 
 ## Known gaps and decisions
