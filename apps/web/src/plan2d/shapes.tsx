@@ -87,13 +87,14 @@ export const OpeningSymbol = memo(function OpeningSymbol({ id }: { id: Id }) {
   const a = useProjectStore((s) => (wall ? s.project.nodes[wall.startNodeId]?.pos : undefined));
   const b = useProjectStore((s) => (wall ? s.project.nodes[wall.endNodeId]?.pos : undefined));
   const selected = useSelected('opening', id);
+  const previewOffset = useDragStore((s) => s.openingOffsets[id]);
   if (!o || !wall || !a || !b) return null;
   const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   const h = wall.thickness / 2;
   const door = isDoorKind(o.kind);
   const side = openingSwing(o) === 'in' ? -1 : 1;
-  const u0 = o.offset;
-  const u1 = o.offset + o.width;
+  const u0 = previewOffset ?? o.offset;
+  const u1 = u0 + o.width;
   const hingeU = openingHinge(o) === 'right' ? u1 : u0;
   const farU = openingHinge(o) === 'right' ? u0 : u1;
   const tipY = side * o.width;

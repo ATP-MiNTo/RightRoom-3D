@@ -28,6 +28,7 @@ Geometry:
 - [wallMesh.ts](../../packages/geometry/src/wallMesh.ts) - `holeOf`, frames, door leaf, window glass, skirting cut.
 - [holes.ts](../../packages/geometry/src/holes.ts) - `subtractHoles`.
 - [collision.ts](../../packages/geometry/src/collision.ts) - `swingZone`, `DOOR_HEIGHT`, door-swing collision.
+- [openingDrag.ts](../../packages/geometry/src/openingDrag.ts) - `wallAxisU` (cursor projected onto the wall axis) and `dragOpeningOffset` (grid snap, then clamp to [0, length - width]).
 
 Web store:
 
@@ -39,7 +40,8 @@ Web UI:
 - [placement.tsx](../../apps/web/src/plan2d/tools/placement.tsx) - `openingTool`; the side comes from the pointer.
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `OpeningSymbol`.
 - [objectDrag.ts](../../apps/web/src/plan2d/objectDrag.ts) - `swingZones` (swing and double doors only).
-- [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - openings are click targets.
+- [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - openings are click targets and, in Select mode, drag handles.
+- [openingDrag.ts](../../apps/web/src/plan2d/openingDrag.ts) - `beginOpeningDrag`; the preview lives in `openingOffsets` in [dragStore.ts](../../apps/web/src/store/dragStore.ts).
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `OpeningPanel`, `KINDS`.
 - [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - opening-type select. [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - D key, Delete.
 
@@ -51,13 +53,14 @@ Workers:
 
 1. Place: `openingTool.down` (wall targets only) -> side from the pointer -> `addOpening(wallId, u, kind, side)`. The offset is clamped to [50, length - width - 50]; frame depth is `min(thickness, 100)` and frame width 50; `hinge` ("left") and `swing` ("in" or "out", from the side) are set for door kinds only. `commit("Add opening")`, not structural; `computeDirty` marks the wall and the worker rebuilds it.
 2. Edit: `OpeningPanel` field -> `updateOpening`: the opening must fit inside the wall and width and height must be at least 100 mm -> `commit("Edit opening")`. Changing the kind to a door kind fills in a missing `hinge` ("left") and `swing` ("in"); changing it to a window kind deletes both keys.
-3. Delete: Delete key or the panel button. No confirmation.
-4. Geometry: wall pieces minus holes; frame jambs and head; sill rail for windows; a 40 mm door leaf; 6 mm window glass; skirting cut at door holes.
+3. Drag: in Select mode, pressing on an opening selects it; moving more than 4 px starts `beginOpeningDrag`. The cursor is projected onto the host wall axis and the offset becomes `clamp(startOffset + (u - startU), 0, length - width)`, snapped to the plan grid when it is on. The preview is `openingOffsets[id]` in the drag store, read only by that opening's symbol. Release calls `updateOpening(id, { offset })` once, and only when the offset changed; Escape drops the preview with no commit. Ctrl-click only toggles the selection. The drag clamps to the wall ends only; there is no overlap rule.
+4. Delete: Delete key or the panel button. No confirmation.
+5. Geometry: wall pieces minus holes; frame jambs and head; sill rail for windows; a 40 mm door leaf; 6 mm window glass; skirting cut at door holes.
 
 ## Rules and invariants
 
 - A door kind always reads a missing `swing` as "in" (the -n side) and a missing `hinge` as "left", in the plan symbol, the swing zones and the panel alike.
-- Openings stay inside their wall at creation and on edit. They follow wall splits and node moves, or are removed.
+- Openings stay inside their wall at creation, on edit and while dragged. Creation keeps a 50 mm margin from the wall ends; edit and drag allow 0 to length - width. They follow wall splits and node moves, or are removed.
 - Schema: sill >= 0, width and height > 0. `updateOpening` also requires width and height >= 100 mm.
 - Frame depth is clamped to the wall thickness in 3D geometry only. The field and the stored value accept any depth, and the hint says so.
 
@@ -65,9 +68,11 @@ Workers:
 
 - [store.test.ts](../../apps/web/src/store/store.test.ts) - "openings when walls move", "openings when a wall is split", "opening kind changes".
 - [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts) - "swingZones".
+- [openingDrag.test.ts](../../packages/geometry/src/openingDrag.test.ts) - the clamp and axis projection.
+- [selectOpening.test.ts](../../apps/web/src/plan2d/tools/selectOpening.test.ts) - one commit per drag, undo, cancel, grid snap.
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - "opening helpers".
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - "collision" covers `swingZone` and `collisionFlags`.
-- [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - doors and windows are placed on a wall and edited.
+- [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - doors and windows are placed on a wall and edited, and a door is dragged along its wall.
 
 ## Known gaps and decisions
 

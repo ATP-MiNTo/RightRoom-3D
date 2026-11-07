@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clickAt, drawStandardRoom, openApp, project, tool } from './helpers';
+import { clickAt, dragMm, drawStandardRoom, openApp, project, tool } from './helpers';
 
 test('a room drawn by typed lengths measures 400 x 350 cm on its inner faces', async ({ page }) => {
   await openApp(page);
@@ -50,4 +50,32 @@ test('doors and windows are placed on a wall and edited', async ({ page }) => {
         )[0]?.width,
     )
     .toBe(1000);
+});
+
+test('a door is dragged along its wall and stops at the wall end', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  const openings = async () =>
+    Object.values(
+      (
+        (await project(page)) as unknown as {
+          openings: Record<string, { offset: number; width: number }>;
+        }
+      ).openings,
+    );
+  await tool(page, 'opening');
+  await clickAt(page, 3000, 1000);
+  await expect.poll(async () => (await openings()).length).toBe(1);
+  const start = (await openings())[0]!;
+  const seq = await page.evaluate(() => window.__RP_TEST__.getHistory().cursor);
+
+  await tool(page, 'select');
+  await dragMm(page, [3000, 1000], [3600, 1000]);
+  await expect.poll(async () => (await openings())[0]!.offset).toBeCloseTo(start.offset + 600, -2);
+  expect(await page.evaluate(() => window.__RP_TEST__.getHistory().cursor)).toBe(seq + 1);
+
+  // the wall is 4100 mm long (centre line from x = 1000), so a far drag stops at its end
+  const moved = (await openings())[0]!;
+  await dragMm(page, [moved.offset + 1000 + moved.width / 2, 1000], [5400, 1000]);
+  await expect.poll(async () => (await openings())[0]!.offset).toBe(4100 - moved.width);
 });

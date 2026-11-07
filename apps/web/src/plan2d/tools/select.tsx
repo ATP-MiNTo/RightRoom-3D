@@ -5,12 +5,14 @@ import { useProjectStore } from '../../store/projectStore';
 import { useUiStore } from '../../store/uiStore';
 import { usePlanView } from '../viewStore';
 import { beginDrag, type DragController } from '../objectDrag';
+import { beginOpeningDrag, type OpeningDrag } from '../openingDrag';
 import type { PlanPointer, PlanTool } from './types';
 import { partAtPoint } from '../hitTest';
 
 type Gesture =
   | { kind: 'pan'; lastPx: Vec2 }
   | { kind: 'object'; id: Id; startPx: Vec2; startMm: Vec2; controller: DragController | null }
+  | { kind: 'opening'; startPx: Vec2; startMm: Vec2; id: Id; drag: OpeningDrag | null }
   | null;
 
 let gesture: Gesture = null;
@@ -65,6 +67,8 @@ export const selectTool: PlanTool = {
     }
     selectTarget(p);
     if (!t || t.kind === 'room') gesture = { kind: 'pan', lastPx: p.px };
+    else if (t.kind === 'opening' && !p.ctrl)
+      gesture = { kind: 'opening', id: t.id, startPx: p.px, startMm: p.mm, drag: null };
     else gesture = null;
   },
   move: (p) => {
@@ -72,6 +76,16 @@ export const selectTool: PlanTool = {
     if (gesture.kind === 'pan') {
       usePlanView.getState().panBy(p.px.x - gesture.lastPx.x, p.px.y - gesture.lastPx.y);
       gesture.lastPx = p.px;
+      return;
+    }
+    if (gesture.kind === 'opening') {
+      const o = gesture;
+      if (!o.drag) {
+        if (Math.hypot(p.px.x - o.startPx.x, p.px.y - o.startPx.y) < DRAG_THRESHOLD_PX) return;
+        o.drag = beginOpeningDrag(o.id, o.startMm);
+        if (!o.drag) return;
+      }
+      o.drag.move(p.mm);
       return;
     }
     const g = gesture;
@@ -94,6 +108,7 @@ export const selectTool: PlanTool = {
     const g = gesture;
     gesture = null;
     if (g?.kind === 'object' && g.controller) g.controller.end();
+    if (g?.kind === 'opening') g.drag?.end();
   },
   dblclick: (p) => {
     if (p.target?.kind !== 'object') return;
@@ -106,6 +121,7 @@ export const selectTool: PlanTool = {
   cancel: () => {
     const was = gesture !== null;
     if (gesture?.kind === 'object') gesture.controller?.cancel();
+    if (gesture?.kind === 'opening') gesture.drag?.cancel();
     gesture = null;
     return was;
   },

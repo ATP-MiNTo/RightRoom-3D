@@ -22,3 +22,4 @@ export * from './snap';
 export * from './glbScale';
 export * from './interiorPoint';
 export * from './wallSnap';
+export * from './openingDrag';
