@@ -321,17 +321,25 @@ test('the mini window returns to its chosen corner after the window shrinks and 
   await dragWindowTo(page, 'view3d', area.x + area.width - 200, area.y + area.height - 150);
   await expect(mini).toHaveAttribute('data-corner', 'br');
 
+  // The window's corner follows the work area through a ResizeObserver, the store and a render,
+  // so it settles after the viewport changes. Wait for each real condition instead of reading at once.
   await page.setViewportSize({ width: 1400, height: 700 });
-  const small = await mainBox(page);
-  expect(small.height).toBeLessThan(area.height - 100);
-  expect(overlap(await box(page, 'module-view3d'), await box(page, 'module-props'))).toBe(false);
+  await expect.poll(async () => (await mainBox(page)).height).toBeLessThan(area.height - 100);
+  await expect
+    .poll(async () => overlap(await box(page, 'module-view3d'), await box(page, 'module-props')))
+    .toBe(false);
 
   await page.setViewportSize({ width: 1400, height: 900 });
   await expect(mini).toHaveAttribute('data-corner', 'br');
-  const back = await mainBox(page);
-  const m = await box(page, 'module-view3d');
-  expect(m.x + m.width).toBeCloseTo(back.x + back.width - 12, 0);
-  expect(m.y + m.height).toBeCloseTo(back.y + back.height - 12, 0);
+  await expect
+    .poll(async () => {
+      const back = await mainBox(page);
+      const m = await box(page, 'module-view3d');
+      return [m.x + m.width - (back.x + back.width), m.y + m.height - (back.y + back.height)].map(
+        Math.round,
+      );
+    })
+    .toEqual([-12, -12]);
   const stored = JSON.parse((await storedLayout(page)) ?? '{}') as { miniCorner?: string };
   expect(stored.miniCorner).toBe('br');
 });
