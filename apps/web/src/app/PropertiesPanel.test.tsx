@@ -57,6 +57,62 @@ describe('wall face headings', () => {
   });
 });
 
+describe('opening panel fields', () => {
+  const FIELDS = [
+    'opening-swing',
+    'opening-hinge',
+    'opening-active-leaf',
+    'opening-leaf-split',
+    'opening-panels',
+    'opening-fixed-panel',
+  ];
+  const shown = (kind: Parameters<typeof addOpening>[2]) => {
+    drawWall({ x: 0, y: 0 }, { x: 6000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, kind, 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    return FIELDS.filter((f) => screen.queryByTestId(f));
+  };
+
+  it('shows Opens and Hinge for a swing door', () => {
+    expect(shown('swingDoor')).toEqual(['opening-swing', 'opening-hinge']);
+  });
+  it('shows Opens and Hinge for a casement window', () => {
+    expect(shown('casementWindow')).toEqual(['opening-swing', 'opening-hinge']);
+  });
+  it('shows Opens, Active leaf and Leaf split for a double door', () => {
+    expect(shown('doubleDoor')).toEqual([
+      'opening-swing',
+      'opening-active-leaf',
+      'opening-leaf-split',
+    ]);
+  });
+  it('shows Panels and Fixed panel for sliding doors and windows', () => {
+    expect(shown('slidingDoor')).toEqual(['opening-panels', 'opening-fixed-panel']);
+  });
+  it('shows Panels and Fixed panel for a sliding window', () => {
+    expect(shown('slidingWindow')).toEqual(['opening-panels', 'opening-fixed-panel']);
+  });
+  it('shows none of them for a fixed window', () => {
+    expect(shown('fixedWindow')).toEqual([]);
+  });
+
+  it('edits the leaf split and panels, and gives each field a hint', () => {
+    drawWall({ x: 0, y: 0 }, { x: 6000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, 'doubleDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    fireEvent.change(screen.getByTestId('opening-leaf-split'), { target: { value: '65' } });
+    expect(useProjectStore.getState().project.openings[oid]!.leafSplit).toBe(65);
+    fireEvent.change(screen.getByTestId('opening-active-leaf'), { target: { value: 'right' } });
+    expect(useProjectStore.getState().project.openings[oid]!.activeLeaf).toBe('right');
+    for (const f of ['opening-swing', 'opening-active-leaf', 'opening-leaf-split'])
+      expect(screen.getByTestId(f)).toHaveAccessibleDescription(/\w+/);
+  });
+});
+
 describe('PropertiesPanel hints', () => {
   it('shows hint icons next to the wall fields', () => {
     selectTopWall();

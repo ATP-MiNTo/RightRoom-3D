@@ -1,7 +1,14 @@
 import { formatLength } from '@rp/units';
 import {
-  isDoorKind,
+  hasHinge,
+  hasLeaves,
+  hasPanels,
+  hasSwing,
+  openingActiveLeaf,
+  openingFixedPanel,
   openingHinge,
+  openingLeafSplit,
+  openingPanels,
   openingSwing,
   type GrowSide,
   type Id,
@@ -201,6 +208,43 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
   );
 });
 
+/** Leaf split choices: 50 to 80 percent, plus the stored value if it is off the 5 step grid. */
+function splitOptions(current: number): [string, string][] {
+  const values = [50, 55, 60, 65, 70, 75, 80];
+  if (!values.includes(current)) values.push(current);
+  return values.sort((x, y) => x - y).map((v) => [String(v), `${v}%`]);
+}
+
+function SelectField(props: {
+  id: string;
+  label: string;
+  hint: HintKey;
+  value: string;
+  options: [string, string][];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="field">
+      <FieldLabel htmlFor={props.id} hint={props.hint}>
+        {props.label}
+      </FieldLabel>
+      <select
+        id={props.id}
+        aria-describedby={hintIdFor(props.id)}
+        data-testid={props.id}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+      >
+        {props.options.map(([v, label]) => (
+          <option key={v} value={v}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
   const o = useOpening(id);
   const wallId = o?.wallId ?? '';
@@ -270,36 +314,81 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
         value={o.frame.depth}
         onCommit={(mm) => set({ frame: { ...o.frame, depth: mm } })}
       />
-      {isDoorKind(o.kind) && (
+      {hasSwing(o.kind) && (
+        <SelectField
+          id="opening-swing"
+          label="Opens"
+          hint="opening-opens"
+          value={openingSwing(o)}
+          options={[
+            ['in', `Towards ${leftLabel}`],
+            ['out', `Towards ${rightLabel}`],
+          ]}
+          onChange={(v) => set({ swing: v as 'in' | 'out' })}
+        />
+      )}
+      {hasHinge(o.kind) && (
+        <SelectField
+          id="opening-hinge"
+          label="Hinge"
+          hint="opening-hinge"
+          value={openingHinge(o)}
+          options={[
+            ['left', 'Left'],
+            ['right', 'Right'],
+          ]}
+          onChange={(v) => set({ hinge: v as 'left' | 'right' })}
+        />
+      )}
+      {hasLeaves(o.kind) && (
         <>
-          <div className="field">
-            <FieldLabel htmlFor="opening-swing" hint="opening-opens">
-              Opens
-            </FieldLabel>
-            <select
-              id="opening-swing"
-              aria-describedby={hintIdFor('opening-swing')}
-              value={openingSwing(o)}
-              onChange={(e) => set({ swing: e.target.value as 'in' | 'out' })}
-            >
-              <option value="in">{`Towards ${leftLabel}`}</option>
-              <option value="out">{`Towards ${rightLabel}`}</option>
-            </select>
-          </div>
-          <div className="field">
-            <FieldLabel htmlFor="opening-hinge" hint="opening-hinge">
-              Hinge
-            </FieldLabel>
-            <select
-              id="opening-hinge"
-              aria-describedby={hintIdFor('opening-hinge')}
-              value={openingHinge(o)}
-              onChange={(e) => set({ hinge: e.target.value as 'left' | 'right' })}
-            >
-              <option value="left">Left</option>
-              <option value="right">Right</option>
-            </select>
-          </div>
+          <SelectField
+            id="opening-active-leaf"
+            label="Active leaf"
+            hint="opening-active-leaf"
+            value={openingActiveLeaf(o)}
+            options={[
+              ['left', 'Left'],
+              ['right', 'Right'],
+            ]}
+            onChange={(v) => set({ activeLeaf: v as 'left' | 'right' })}
+          />
+          <SelectField
+            id="opening-leaf-split"
+            label="Leaf split"
+            hint="opening-leaf-split"
+            value={String(openingLeafSplit(o))}
+            options={splitOptions(openingLeafSplit(o))}
+            onChange={(v) => set({ leafSplit: Number(v) })}
+          />
+        </>
+      )}
+      {hasPanels(o.kind) && (
+        <>
+          <SelectField
+            id="opening-panels"
+            label="Panels"
+            hint="opening-panels"
+            value={String(openingPanels(o))}
+            options={[
+              ['2', '2'],
+              ['3', '3'],
+              ['4', '4'],
+            ]}
+            onChange={(v) => set({ panels: Number(v) as 2 | 3 | 4 })}
+          />
+          <SelectField
+            id="opening-fixed-panel"
+            label="Fixed panel"
+            hint="opening-fixed-panel"
+            value={openingFixedPanel(o)}
+            options={[
+              ['none', 'None'],
+              ['left', 'Left'],
+              ['right', 'Right'],
+            ]}
+            onChange={(v) => set({ fixedPanel: v as 'left' | 'right' | 'none' })}
+          />
         </>
       )}
       <button type="button" onClick={() => deleteOpening(id)}>

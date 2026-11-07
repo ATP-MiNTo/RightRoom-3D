@@ -75,6 +75,14 @@ export interface Opening {
   frame: { depth: Mm; width: Mm };
   hinge?: 'left' | 'right';
   swing?: 'in' | 'out';
+  /** Double doors: the leaf that opens first. */
+  activeLeaf?: 'left' | 'right';
+  /** Double doors: the active leaf's share of the width, an integer percent from 50 to 80. */
+  leafSplit?: number;
+  /** Sliding doors and windows: how many panels there are. */
+  panels?: 2 | 3 | 4;
+  /** Sliding doors and windows: which end panel stays put, if any. */
+  fixedPanel?: 'left' | 'right' | 'none';
 }
 export type CeilingShape =
   { kind: 'flat'; height: Mm } | { kind: 'plane'; points: [Vec3, Vec3, Vec3] };

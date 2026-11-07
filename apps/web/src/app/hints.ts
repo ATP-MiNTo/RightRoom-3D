@@ -31,9 +31,16 @@ export const HINTS = {
   'opening-frame-depth':
     "How far the frame reaches through the wall; in 3D it stops at the wall's thickness however deep it is set.",
   'opening-opens':
-    'Which side of the wall a swing or double door opens towards; sliding doors ignore this.',
+    'Which side of the wall a swing door, double door or casement window opens towards.',
   'opening-hinge':
-    "Whether the hinge is on the end of the door nearer the wall's start (Left) or its end (Right); sliding doors ignore this.",
+    "Whether the hinge is on the end of the door or window nearer the wall's start (Left) or its end (Right).",
+  'opening-active-leaf':
+    'Which leaf of a double door opens first; it is the wider one, or the same width at 50%.',
+  'opening-leaf-split':
+    "The active leaf's share of the double door's width, from 50% (two equal leaves) to 80%.",
+  'opening-panels': 'How many sliding panels there are, from 2 to 4.',
+  'opening-fixed-panel':
+    'Which end panel stays put while the others slide over it, or None if every panel slides.',
 
   'ceiling-height': `How high this ceiling section is above the floor, from ${CEILING_RANGE}.`,
   'ceiling-new-height': `The height given to each new ceiling section you draw, from ${CEILING_RANGE}.`,

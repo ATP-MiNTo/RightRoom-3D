@@ -11,10 +11,15 @@ import {
   type MoveResult,
 } from '@rp/geometry';
 import {
-  isDoorKind,
   newId,
+  KIND_FIELDS,
+  MAX_LEAF_SPLIT,
+  MIN_LEAF_SPLIT,
+  openingActiveLeaf,
+  openingFixedPanel,
   openingHinge,
-  openingSwing,
+  openingLeafSplit,
+  openingPanels,
   type GrowSide,
   type Id,
   type Opening,
@@ -339,6 +344,33 @@ export const OPENING_DEFAULTS: Record<OpeningKind, OpeningDefaults> = {
   slidingWindow: { width: 1600, height: 1200, sill: 900 },
 };
 
+/**
+ * Makes an opening carry exactly the optional fields its kind uses: every field the kind
+ * does not use is deleted and every one it lacks gets its default. `swing` is the default
+ * for a swing that is missing.
+ */
+function applyKindFields(o: Opening, swing: 'in' | 'out' = 'in'): void {
+  const f = KIND_FIELDS[o.kind];
+  if (f.swing) o.swing = o.swing ?? swing;
+  else delete o.swing;
+  if (f.hinge) o.hinge = openingHinge(o);
+  else delete o.hinge;
+  if (f.leaves) {
+    o.activeLeaf = openingActiveLeaf(o);
+    o.leafSplit = openingLeafSplit(o);
+  } else {
+    delete o.activeLeaf;
+    delete o.leafSplit;
+  }
+  if (f.panels) {
+    o.panels = openingPanels(o);
+    o.fixedPanel = openingFixedPanel(o);
+  } else {
+    delete o.panels;
+    delete o.fixedPanel;
+  }
+}
+
 export function addOpening(
   wallId: Id,
   centreU: number,
@@ -367,13 +399,8 @@ export function addOpening(
     height: def.height,
     sill: def.sill,
     frame: { depth: Math.min(wall.thickness, 100), width: 50 },
-    ...(isDoorKind(kind)
-      ? {
-          hinge: openingHinge({}),
-          swing: side === 'left' ? ('in' as const) : ('out' as const),
-        }
-      : {}),
   };
+  applyKindFields(opening, side === 'left' ? 'in' : 'out');
   state().commit('Add opening', (d) => void (d.openings[id] = opening));
   return id;
 }
@@ -384,13 +411,7 @@ export function updateOpening(id: Id, patch: Partial<Omit<Opening, 'id' | 'wallI
   if (!o) return false;
   const next: Opening = { ...o, ...patch };
   if (patch.kind !== undefined && patch.kind !== o.kind) {
-    if (isDoorKind(next.kind)) {
-      next.hinge = openingHinge(next);
-      next.swing = openingSwing(next);
-    } else {
-      delete next.hinge;
-      delete next.swing;
-    }
+    applyKindFields(next);
   }
   const w = p.walls[o.wallId]!;
   const a = p.nodes[w.startNodeId]!.pos;
@@ -399,6 +420,15 @@ export function updateOpening(id: Id, patch: Partial<Omit<Opening, 'id' | 'wallI
   if (next.offset < 0 || next.offset + next.width > length)
     return fail('The opening has to fit inside its wall');
   if (next.width < 100 || next.height < 100) return fail('The opening is too small');
+  if (next.leafSplit !== undefined) {
+    const n = next.leafSplit;
+    if (!Number.isInteger(n) || n < MIN_LEAF_SPLIT || n > MAX_LEAF_SPLIT)
+      return fail(
+        `Leaf split has to be a whole number from ${MIN_LEAF_SPLIT} to ${MAX_LEAF_SPLIT}`,
+      );
+  }
+  if (next.panels !== undefined && ![2, 3, 4].includes(next.panels))
+    return fail('Panels has to be 2, 3 or 4');
   return state().commit('Edit opening', (d) => void (d.openings[id] = next));
 }
 

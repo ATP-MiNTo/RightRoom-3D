@@ -664,7 +664,7 @@ describe('opening kind changes', () => {
   };
 
   it('gives a window turned into a swing door the default swing and hinge', () => {
-    const id = addOpening(topWall(), 2000, 'casementWindow', 'left')!;
+    const id = addOpening(topWall(), 2000, 'fixedWindow', 'left')!;
     expect(store().project.openings[id]).not.toHaveProperty('swing');
     expect(updateOpening(id, { kind: 'swingDoor' })).toBe(true);
     const o = store().project.openings[id]!;
@@ -672,21 +672,105 @@ describe('opening kind changes', () => {
     expect(o.hinge).toBe('left');
   });
 
-  it('keeps an explicit swing and hinge when the kind changes to a door', () => {
+  it('keeps an explicit swing and hinge when the kind changes to a swing door', () => {
     const id = addOpening(topWall(), 2000, 'fixedWindow', 'left')!;
-    updateOpening(id, { kind: 'doubleDoor', swing: 'out', hinge: 'right' });
+    updateOpening(id, { kind: 'swingDoor', swing: 'out', hinge: 'right' });
     const o = store().project.openings[id]!;
     expect(o.swing).toBe('out');
     expect(o.hinge).toBe('right');
   });
 
-  it('removes both keys when a door becomes a window', () => {
+  it('keeps swing and hinge when a swing door becomes a casement window', () => {
     const id = addOpening(topWall(), 2000, 'swingDoor', 'right')!;
     expect(store().project.openings[id]!.swing).toBe('out');
     expect(updateOpening(id, { kind: 'casementWindow' })).toBe(true);
     const o = store().project.openings[id]!;
+    expect(o.swing).toBe('out');
+    expect(o.hinge).toBe('left');
+  });
+
+  it('removes swing and hinge when a swing door becomes a fixed window', () => {
+    const id = addOpening(topWall(), 2000, 'swingDoor', 'right')!;
+    expect(updateOpening(id, { kind: 'fixedWindow' })).toBe(true);
+    const o = store().project.openings[id]!;
     expect('swing' in o).toBe(false);
     expect('hinge' in o).toBe(false);
+  });
+
+  /** The optional keys an opening carries, sorted. */
+  const extras = (id: string) =>
+    Object.keys(store().project.openings[id]!)
+      .filter((k) =>
+        ['swing', 'hinge', 'activeLeaf', 'leafSplit', 'panels', 'fixedPanel'].includes(k),
+      )
+      .sort();
+
+  it('adds each kind with exactly the keys it uses', () => {
+    const wall = topWall();
+    const want: Record<string, string[]> = {
+      swingDoor: ['hinge', 'swing'],
+      doubleDoor: ['activeLeaf', 'leafSplit', 'swing'],
+      slidingDoor: ['fixedPanel', 'panels'],
+      fixedWindow: [],
+      casementWindow: ['hinge', 'swing'],
+      slidingWindow: ['fixedPanel', 'panels'],
+    };
+    for (const [kind, keys] of Object.entries(want)) {
+      const id = addOpening(wall, 2000, kind as never, 'left')!;
+      expect(extras(id), kind).toEqual(keys);
+    }
+  });
+
+  it('adds and removes the right keys on every kind change, never setting undefined', () => {
+    const kinds = [
+      'swingDoor',
+      'doubleDoor',
+      'slidingDoor',
+      'fixedWindow',
+      'casementWindow',
+      'slidingWindow',
+    ] as const;
+    const wall = topWall();
+    const id = addOpening(wall, 2000, 'swingDoor', 'left')!;
+    for (const from of kinds) {
+      for (const to of kinds) {
+        updateOpening(id, { kind: from });
+        updateOpening(id, { kind: to });
+        const fresh = addOpening(wall, 2000, to, 'left')!;
+        expect(extras(id), `${from} to ${to}`).toEqual(extras(fresh));
+        for (const v of Object.values(store().project.openings[id]!)) expect(v).not.toBeUndefined();
+      }
+    }
+  });
+
+  it('gives a double door the default leaf split and active leaf', () => {
+    const id = addOpening(topWall(), 2000, 'doubleDoor', 'left')!;
+    const o = store().project.openings[id]!;
+    expect(o.activeLeaf).toBe('left');
+    expect(o.leafSplit).toBe(50);
+  });
+
+  it('gives a sliding door 2 panels and no fixed panel, and keeps edits', () => {
+    const id = addOpening(topWall(), 2000, 'slidingDoor', 'left')!;
+    const o = store().project.openings[id]!;
+    expect(o.panels).toBe(2);
+    expect(o.fixedPanel).toBe('none');
+    expect(updateOpening(id, { panels: 3, fixedPanel: 'right' })).toBe(true);
+    updateOpening(id, { kind: 'slidingWindow' });
+    expect(store().project.openings[id]!.panels).toBe(3);
+    expect(store().project.openings[id]!.fixedPanel).toBe('right');
+  });
+
+  it('rejects a leaf split outside 50 to 80 and panels outside 2 to 4', () => {
+    const id = addOpening(topWall(), 2000, 'doubleDoor', 'left')!;
+    expect(updateOpening(id, { leafSplit: 49 })).toBe(false);
+    expect(updateOpening(id, { leafSplit: 81 })).toBe(false);
+    expect(updateOpening(id, { leafSplit: 62.5 })).toBe(false);
+    expect(store().project.openings[id]!.leafSplit).toBe(50);
+    expect(updateOpening(id, { leafSplit: 80 })).toBe(true);
+    const s = addOpening(topWall(), 2000, 'slidingDoor', 'left');
+    expect(s).not.toBeNull();
+    expect(updateOpening(s!, { panels: 5 as never })).toBe(false);
   });
 
   it('leaves the swing alone when other fields change', () => {

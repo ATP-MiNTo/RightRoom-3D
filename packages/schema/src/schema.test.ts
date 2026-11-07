@@ -4,8 +4,18 @@ import {
   SchemaValidationError,
   checkIntegrity,
   isDoorKind,
+  KIND_FIELDS,
+  hasHinge,
+  hasLeaves,
+  hasPanels,
+  hasSwing,
+  openingActiveLeaf,
+  openingFixedPanel,
   openingHinge,
+  openingLeafSplit,
+  openingPanels,
   openingSwing,
+  type Opening,
   createEmptyProject,
   migrateProject,
   newId,
@@ -317,5 +327,86 @@ describe('opening helpers', () => {
     expect(openingSwing({ swing: 'out' })).toBe('out');
     expect(openingHinge({})).toBe('left');
     expect(openingHinge({ hinge: 'right' })).toBe('right');
+  });
+});
+
+describe('opening kind fields', () => {
+  it('says which kinds swing, have a hinge, leaves or panels', () => {
+    expect(['swingDoor', 'doubleDoor', 'casementWindow'].every((k) => hasSwing(k as never))).toBe(
+      true,
+    );
+    expect(hasSwing('slidingDoor')).toBe(false);
+    expect(hasSwing('fixedWindow')).toBe(false);
+    expect(hasHinge('swingDoor')).toBe(true);
+    expect(hasHinge('casementWindow')).toBe(true);
+    expect(hasHinge('doubleDoor')).toBe(false);
+    expect(hasLeaves('doubleDoor')).toBe(true);
+    expect(hasLeaves('swingDoor')).toBe(false);
+    expect(hasPanels('slidingDoor')).toBe(true);
+    expect(hasPanels('slidingWindow')).toBe(true);
+    expect(hasPanels('doubleDoor')).toBe(false);
+    expect(Object.keys(KIND_FIELDS)).toHaveLength(6);
+  });
+
+  it('defaults the new fields', () => {
+    expect(openingActiveLeaf({})).toBe('left');
+    expect(openingActiveLeaf({ activeLeaf: 'right' })).toBe('right');
+    expect(openingLeafSplit({})).toBe(50);
+    expect(openingLeafSplit({ leafSplit: 65 })).toBe(65);
+    expect(openingPanels({})).toBe(2);
+    expect(openingPanels({ panels: 4 })).toBe(4);
+    expect(openingFixedPanel({})).toBe('none');
+    expect(openingFixedPanel({ fixedPanel: 'right' })).toBe('right');
+  });
+
+  const door = (extra: Partial<Opening>): Opening => ({
+    id: 'o1',
+    wallId: 'w1',
+    kind: 'doubleDoor',
+    offset: 500,
+    width: 1600,
+    height: 2100,
+    sill: 0,
+    frame: { depth: 100, width: 50 },
+    ...extra,
+  });
+
+  it('round-trips the new fields through the zod schema', () => {
+    const p = sample();
+    p.openings.o1 = door({ activeLeaf: 'right', leafSplit: 65, swing: 'out' });
+    p.openings.o2 = door({
+      id: 'o2',
+      kind: 'slidingDoor',
+      panels: 3,
+      fixedPanel: 'left',
+      offset: 2400,
+      width: 1200,
+    });
+    const back = parseProject(JSON.parse(JSON.stringify(p)));
+    expect(back.openings.o1).toEqual(p.openings.o1);
+    expect(back.openings.o2).toEqual(p.openings.o2);
+  });
+
+  it('rejects out-of-range values when parsing', () => {
+    for (const bad of [{ leafSplit: 49 }, { leafSplit: 81 }, { leafSplit: 60.5 }, { panels: 5 }]) {
+      const p = sample();
+      p.openings.o1 = door(bad as Partial<Opening>);
+      expect(() => parseProject(JSON.parse(JSON.stringify(p)))).toThrow(SchemaValidationError);
+    }
+  });
+
+  it('integrity accepts the limits and rejects values outside them', () => {
+    const check = (extra: Partial<Opening>) => {
+      const p = sample();
+      p.openings.o1 = door(extra);
+      return checkIntegrity(p);
+    };
+    expect(check({ leafSplit: 50 })).toEqual([]);
+    expect(check({ leafSplit: 80 })).toEqual([]);
+    expect(check({ kind: 'slidingWindow', panels: 4 })).toEqual([]);
+    expect(check({ leafSplit: 49 }).join()).toContain('leaf split 49');
+    expect(check({ leafSplit: 81 }).join()).toContain('leaf split 81');
+    expect(check({ leafSplit: 60.5 }).join()).toContain('leaf split 60.5');
+    expect(check({ panels: 5 as never }).join()).toContain('5 panels');
   });
 });

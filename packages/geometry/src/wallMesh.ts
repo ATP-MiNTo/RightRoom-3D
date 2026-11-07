@@ -1,4 +1,4 @@
-import type { Id, Vec3 } from '@rp/schema';
+import { isDoorKind, type Id, type Opening, type Vec3 } from '@rp/schema';
 import type { Mm } from '@rp/units';
 import { wallShape, type Topology, type WallShape } from './footprints';
 import { subtractHoles } from './holes';
@@ -9,13 +9,18 @@ import type { GraphIn, Rect } from './types';
 export interface OpeningIn {
   id: Id;
   wallId: Id;
-  kind:
-    'swingDoor' | 'slidingDoor' | 'doubleDoor' | 'fixedWindow' | 'casementWindow' | 'slidingWindow';
+  kind: Opening['kind'];
   offset: Mm;
   width: Mm;
   height: Mm;
   sill: Mm;
   frame: { depth: Mm; width: Mm };
+  hinge?: Opening['hinge'];
+  swing?: Opening['swing'];
+  activeLeaf?: Opening['activeLeaf'];
+  leafSplit?: Opening['leafSplit'];
+  panels?: Opening['panels'];
+  fixedPanel?: Opening['fixedPanel'];
 }
 
 export interface FaceTrim {
@@ -39,8 +44,6 @@ export interface WallChunk {
   pieces: WallPiece[];
 }
 
-const isDoor = (k: OpeningIn['kind']): boolean =>
-  k === 'swingDoor' || k === 'slidingDoor' || k === 'doubleDoor';
 const GLASS_THICKNESS = 6;
 const LEAF_THICKNESS = 40;
 
@@ -99,7 +102,7 @@ export function buildWallChunk(
     const h = holeOf(o);
     const s0 = -fd / 2;
     const s1 = fd / 2;
-    const door = isDoor(o.kind);
+    const door = isDoorKind(o.kind);
     // jambs, head, and a sill rail for windows
     addWallBox(trim, shape, h.u0, h.u0 + fw, s0, s1, h.h0, h.h1);
     addWallBox(trim, shape, h.u1 - fw, h.u1, s0, s1, h.h0, h.h1);
@@ -131,7 +134,7 @@ export function buildWallChunk(
     }
   }
 
-  const doorHoles = input.openings.filter((o) => isDoor(o.kind)).map(holeOf);
+  const doorHoles = input.openings.filter((o) => isDoorKind(o.kind)).map(holeOf);
   const sides: ['left' | 'right', number][] = [
     // The schema's "left" is the visual left of start -> end, i.e. -n in plan space.
     ['left', -1],
