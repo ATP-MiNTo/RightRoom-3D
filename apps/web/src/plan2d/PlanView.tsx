@@ -129,6 +129,9 @@ export function PlanView() {
         className={`plan-svg tool-${tool}`}
         viewBox={viewBox}
         style={{ ['--px' as string]: 1 / view.scale }}
+        onMouseDown={(e) => {
+          if (current().keepsFocus?.({ button: e.button })) e.preventDefault();
+        }}
         onPointerDown={(e) => {
           if (e.button === 1) e.preventDefault();
           current().down(toPointer(e));

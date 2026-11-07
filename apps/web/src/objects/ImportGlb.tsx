@@ -2,6 +2,8 @@ import { scaleFromTarget } from '@rp/geometry';
 import { newId, type Part } from '@rp/schema';
 import { formatLengthValue, roundMm, tryParseLength } from '@rp/units';
 import { useRef, useState } from 'react';
+import type { HintKey } from '../app/hints';
+import { CheckWithHint, FieldLabel, hintIdFor } from '../app/InfoHint';
 import { cacheAsset, putAsset } from '../persistence/assets';
 import { getDb } from '../persistence/db';
 import { guarded } from '../persistence/storage';
@@ -9,6 +11,12 @@ import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { addImported } from './importObject';
 import { TRIANGLE_LIMIT, inspectGlb, type GlbInfo } from './glbImport';
+
+const GLB_HINTS: Record<'w' | 'd' | 'h', HintKey> = {
+  w: 'glb-width',
+  d: 'glb-depth',
+  h: 'glb-height',
+};
 
 interface Pending {
   name: string;
@@ -123,11 +131,12 @@ export function ImportGlb() {
           <h3>Real size of “{pending.name}”</h3>
           {(['w', 'd', 'h'] as const).map((axis) => (
             <div className="field" key={axis}>
-              <label htmlFor={`glb-${axis}`}>
+              <FieldLabel htmlFor={`glb-${axis}`} hint={GLB_HINTS[axis]}>
                 {{ w: 'Width (W)', d: 'Depth (D)', h: 'Height (H)' }[axis]}
-              </label>
+              </FieldLabel>
               <input
                 id={`glb-${axis}`}
+                aria-describedby={hintIdFor(`glb-${axis}`)}
                 data-testid={`glb-${axis}`}
                 value={fields[axis]}
                 onChange={(e) => edit(axis, e.target.value)}
@@ -135,15 +144,19 @@ export function ImportGlb() {
               <span className="unit">cm</span>
             </div>
           ))}
-          <label className="check">
-            <input
-              type="checkbox"
-              data-testid="glb-keep-ratio"
-              checked={keepRatio}
-              onChange={(e) => setKeepRatio(e.target.checked)}
-            />
-            Keep proportions
-          </label>
+          <CheckWithHint hint="glb-keep-ratio" label="keep proportions" controlId="glb-keep-ratio">
+            <label className="check">
+              <input
+                type="checkbox"
+                id="glb-keep-ratio"
+                aria-describedby={hintIdFor('glb-keep-ratio')}
+                data-testid="glb-keep-ratio"
+                checked={keepRatio}
+                onChange={(e) => setKeepRatio(e.target.checked)}
+              />
+              Keep proportions
+            </label>
+          </CheckWithHint>
           <p data-testid="glb-triangles">{pending.info.triangles.toLocaleString()} triangles</p>
           {heavy && (
             <p className="warn" role="alert">

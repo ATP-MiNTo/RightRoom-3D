@@ -23,6 +23,13 @@ import { useCeiling, useOpening, useWall } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
 import { faceLabels } from '../store/wallRooms';
 import { LengthField } from './fields';
+import type { HintKey } from './hints';
+import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from './InfoHint';
+
+const FACES: Record<'left' | 'right', { title: string; hint: HintKey }> = {
+  left: { title: 'Left face', hint: 'wall-face-left' },
+  right: { title: 'Right face', hint: 'wall-face-right' },
+};
 
 const KINDS: [OpeningKind, string][] = [
   ['swingDoor', 'Swing door'],
@@ -82,6 +89,9 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
         <LengthField
           key={r}
           label={`Length in ${names[i]} (inner face)`}
+          hint="wall-length"
+          hintLabel="length"
+          hintSuffix={String(i)}
           value={Number(lengths[r])}
           testId={`wall-length-${i}`}
           onCommit={(mm) => setWallInnerLength(id, r, mm)}
@@ -89,6 +99,7 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
       ))}
       <LengthField
         label="Thickness"
+        hint="wall-thickness"
         value={wall.thickness}
         testId="wall-thickness"
         onCommit={(mm) => setWallThickness(id, mm)}
@@ -111,37 +122,60 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
       </div>
       <LengthField
         label="Move sideways by"
+        hint="wall-offset"
         value={0}
         clearOnCommit
         testId="wall-offset"
         onCommit={(mm) => moveWall(id, mm)}
       />
       {(['left', 'right'] as const).map((side) => (
-        <fieldset key={side}>
-          <legend>{side === 'left' ? 'Left face' : 'Right face'}</legend>
-          <label className="check">
-            <input
-              type="checkbox"
-              data-testid={`skirting-${side}`}
-              checked={!!trim(side).skirting}
-              onChange={(e) =>
-                setWallTrim(id, side, 'skirting', e.target.checked ? DEFAULT_SKIRTING : null)
-              }
-            />
-            Skirting ({formatLength(trim(side).skirting?.height ?? DEFAULT_SKIRTING.height)})
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              data-testid={`crown-${side}`}
-              checked={!!trim(side).crown}
-              onChange={(e) =>
-                setWallTrim(id, side, 'crown', e.target.checked ? { height: 60, depth: 20 } : null)
-              }
-            />
-            Crown moulding ({formatLength(trim(side).crown?.height ?? 60)})
-          </label>
-        </fieldset>
+        <HintGroup key={side} title={FACES[side].title} hint={FACES[side].hint} suffix={side}>
+          <CheckWithHint
+            hint="wall-skirting"
+            label="skirting"
+            controlId={`skirting-${side}`}
+            hintSuffix={side}
+          >
+            <label className="check">
+              <input
+                type="checkbox"
+                id={`skirting-${side}`}
+                aria-describedby={hintIdFor(`skirting-${side}`)}
+                data-testid={`skirting-${side}`}
+                checked={!!trim(side).skirting}
+                onChange={(e) =>
+                  setWallTrim(id, side, 'skirting', e.target.checked ? DEFAULT_SKIRTING : null)
+                }
+              />
+              Skirting ({formatLength(trim(side).skirting?.height ?? DEFAULT_SKIRTING.height)})
+            </label>
+          </CheckWithHint>
+          <CheckWithHint
+            hint="wall-crown"
+            label="crown moulding"
+            controlId={`crown-${side}`}
+            hintSuffix={side}
+          >
+            <label className="check">
+              <input
+                type="checkbox"
+                id={`crown-${side}`}
+                aria-describedby={hintIdFor(`crown-${side}`)}
+                data-testid={`crown-${side}`}
+                checked={!!trim(side).crown}
+                onChange={(e) =>
+                  setWallTrim(
+                    id,
+                    side,
+                    'crown',
+                    e.target.checked ? { height: 60, depth: 20 } : null,
+                  )
+                }
+              />
+              Crown moulding ({formatLength(trim(side).crown?.height ?? 60)})
+            </label>
+          </CheckWithHint>
+        </HintGroup>
       ))}
       <button
         type="button"
@@ -162,9 +196,12 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
     <section aria-label="Opening properties" data-testid="opening-panel">
       <h3>Door or window</h3>
       <div className="field">
-        <label htmlFor="opening-kind">Type</label>
+        <FieldLabel htmlFor="opening-kind" hint="opening-type">
+          Type
+        </FieldLabel>
         <select
           id="opening-kind"
+          aria-describedby={hintIdFor('opening-kind')}
           data-testid="opening-kind"
           value={o.kind}
           onChange={(e) => set({ kind: e.target.value as OpeningKind })}
@@ -178,44 +215,53 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
       </div>
       <LengthField
         label="Width"
+        hint="opening-width"
         value={o.width}
         testId="opening-width"
         onCommit={(mm) => set({ width: mm })}
       />
       <LengthField
         label="Height"
+        hint="opening-height"
         value={o.height}
         testId="opening-height"
         onCommit={(mm) => set({ height: mm })}
       />
       <LengthField
         label="Sill height"
+        hint="opening-sill"
         value={o.sill}
         testId="opening-sill"
         onCommit={(mm) => set({ sill: mm })}
       />
       <LengthField
         label="Offset from wall start"
+        hint="opening-offset"
         value={o.offset}
         testId="opening-offset"
         onCommit={(mm) => set({ offset: mm })}
       />
       <LengthField
         label="Frame width"
+        hint="opening-frame-width"
         value={o.frame.width}
         onCommit={(mm) => set({ frame: { ...o.frame, width: mm } })}
       />
       <LengthField
         label="Frame depth"
+        hint="opening-frame-depth"
         value={o.frame.depth}
         onCommit={(mm) => set({ frame: { ...o.frame, depth: mm } })}
       />
       {o.kind.endsWith('Door') && (
         <>
           <div className="field">
-            <label htmlFor="opening-swing">Opens</label>
+            <FieldLabel htmlFor="opening-swing" hint="opening-opens">
+              Opens
+            </FieldLabel>
             <select
               id="opening-swing"
+              aria-describedby={hintIdFor('opening-swing')}
               value={o.swing ?? 'in'}
               onChange={(e) => set({ swing: e.target.value as 'in' | 'out' })}
             >
@@ -224,9 +270,12 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
             </select>
           </div>
           <div className="field">
-            <label htmlFor="opening-hinge">Hinge</label>
+            <FieldLabel htmlFor="opening-hinge" hint="opening-hinge">
+              Hinge
+            </FieldLabel>
             <select
               id="opening-hinge"
+              aria-describedby={hintIdFor('opening-hinge')}
               value={o.hinge ?? 'left'}
               onChange={(e) => set({ hinge: e.target.value as 'left' | 'right' })}
             >
@@ -252,6 +301,7 @@ const CeilingPanel = memo(function CeilingPanel({ id }: { id: Id }) {
       <h3>Ceiling section</h3>
       <LengthField
         label="Height"
+        hint="ceiling-height"
         value={height}
         testId="ceiling-height"
         onCommit={(mm) => setCeilingHeight(id, mm)}

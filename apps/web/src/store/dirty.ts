@@ -6,6 +6,8 @@ export interface DirtySet {
   walls: Set<Id>;
   /** Walls that no longer exist. */
   removedWalls: Set<Id>;
+  /** Nodes that were added, moved or removed. */
+  nodes: Set<Id>;
   /** Floors, ceilings and bulkheads are rebuilt as a unit when anything structural changed. */
   level: boolean;
   /** Everything (project load). */
@@ -15,12 +17,14 @@ export interface DirtySet {
 export const emptyDirty = (): DirtySet => ({
   walls: new Set(),
   removedWalls: new Set(),
+  nodes: new Set(),
   level: false,
   all: false,
 });
 export const allDirty = (): DirtySet => ({
   walls: new Set(),
   removedWalls: new Set(),
+  nodes: new Set(),
   level: true,
   all: true,
 });
@@ -83,6 +87,7 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
     switch (table) {
       case 'nodes':
         d.level = true;
+        d.nodes.add(id);
         addAtNode(id);
         break;
       case 'walls': {

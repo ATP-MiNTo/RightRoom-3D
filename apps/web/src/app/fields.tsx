@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { formatLengthValue, tryParseLength } from '@rp/units';
+import { FieldLabel, hintIdFor } from './InfoHint';
+import type { HintKey } from './hints';
 
 interface LengthFieldProps {
   label: string;
@@ -10,6 +12,11 @@ interface LengthFieldProps {
   disabled?: boolean;
   /** Clear the box after a commit instead of showing the stored value (relative edits). */
   clearOnCommit?: boolean;
+  hint?: HintKey;
+  /** Name for the hint icon when the label changes with the selection. */
+  hintLabel?: string;
+  /** Test id suffix for the hint icon where the same hint occurs more than once. */
+  hintSuffix?: string;
 }
 
 /** Typed length input: accepts "40", "40 cm", "0.4 m", "400 mm"; commits on Enter or blur. */
@@ -20,6 +27,9 @@ export function LengthField({
   testId,
   disabled,
   clearOnCommit,
+  hint,
+  hintLabel,
+  hintSuffix,
 }: LengthFieldProps) {
   const id = useId();
   // While the box has focus the typed text is kept; otherwise it mirrors the stored value.
@@ -50,9 +60,12 @@ export function LengthField({
 
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <FieldLabel htmlFor={id} hint={hint} hintLabel={hintLabel} hintSuffix={hintSuffix}>
+        {label}
+      </FieldLabel>
       <input
         id={id}
+        aria-describedby={hint ? hintIdFor(id) : undefined}
         data-testid={testId}
         value={shown}
         disabled={disabled}
@@ -90,6 +103,7 @@ interface NumberFieldProps {
   testId?: string;
   suffix?: string;
   disabled?: boolean;
+  hint?: HintKey;
 }
 
 export function NumberField({
@@ -99,6 +113,7 @@ export function NumberField({
   testId,
   suffix,
   disabled,
+  hint,
 }: NumberFieldProps) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -111,9 +126,12 @@ export function NumberField({
   };
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <FieldLabel htmlFor={id} hint={hint}>
+        {label}
+      </FieldLabel>
       <input
         id={id}
+        aria-describedby={hint ? hintIdFor(id) : undefined}
         data-testid={testId}
         value={shown}
         disabled={disabled}
@@ -138,11 +156,13 @@ export function TextField({
   value,
   onCommit,
   testId,
+  hint,
 }: {
   label: string;
   value: string;
   onCommit: (v: string) => void;
   testId?: string;
+  hint?: HintKey;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -154,9 +174,12 @@ export function TextField({
   };
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <FieldLabel htmlFor={id} hint={hint}>
+        {label}
+      </FieldLabel>
       <input
         id={id}
+        aria-describedby={hint ? hintIdFor(id) : undefined}
         data-testid={testId}
         value={shown}
         onFocus={() => setDraft((d) => d ?? shown)}

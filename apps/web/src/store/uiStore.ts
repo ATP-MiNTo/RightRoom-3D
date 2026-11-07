@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { DEFAULT_HELPERS, type HelperSettings } from '@rp/geometry';
 import type { Id, OpeningKind } from '@rp/schema';
+import { loadThemePref, saveThemePref, systemPrefersDark, type ThemePref } from './theme';
+import { ceilingHeightError } from './ceilingHeight';
+import { readLocal, writeLocal } from '../persistence/localPrefs';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling' | 'measure';
 export type RotationStep = 1 | 15 | 90;
@@ -15,21 +18,15 @@ export interface Selection {
 const HELPERS_KEY = 'rp.helpers';
 
 function loadHelpers(): HelperSettings {
-  try {
-    const raw = localStorage.getItem(HELPERS_KEY);
-    if (raw) return { ...DEFAULT_HELPERS, ...(JSON.parse(raw) as Partial<HelperSettings>) };
-  } catch {
-    // storage blocked or corrupt: fall back to defaults
-  }
-  return DEFAULT_HELPERS;
+  return readLocal(
+    HELPERS_KEY,
+    (raw) => ({ ...DEFAULT_HELPERS, ...(JSON.parse(raw) as Partial<HelperSettings>) }),
+    DEFAULT_HELPERS,
+  );
 }
 
 function saveHelpers(h: HelperSettings): void {
-  try {
-    localStorage.setItem(HELPERS_KEY, JSON.stringify(h));
-  } catch {
-    // per-device convenience only
-  }
+  writeLocal(HELPERS_KEY, JSON.stringify(h));
 }
 
 export interface UiState {
@@ -43,6 +40,9 @@ export interface UiState {
   ceilingHeight: number;
   wallThickness: number;
   message: string;
+  /** App colour preference (per device) and the system scheme. The theme is `selectTheme`. */
+  themePref: ThemePref;
+  systemDark: boolean;
   setTool: (t: Tool) => void;
   select: (kind: Selection['kind'], ids: Id[], partId?: Id | null) => void;
   toggleSelect: (kind: Selection['kind'], id: Id) => void;
@@ -54,6 +54,8 @@ export interface UiState {
   setOpeningKind: (k: OpeningKind) => void;
   setCeilingHeight: (h: number) => void;
   setMessage: (m: string) => void;
+  setThemePref: (p: ThemePref) => void;
+  setSystemDark: (dark: boolean) => void;
 }
 
 const none: Selection = { kind: 'none', ids: [], partId: null };
@@ -68,6 +70,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   ceilingHeight: 2400,
   wallThickness: 100,
   message: '',
+  themePref: loadThemePref(),
+  systemDark: systemPrefersDark(),
   setTool: (tool) => set({ tool }),
   select: (kind, ids, partId = null) =>
     set({ selection: ids.length ? { kind, ids, partId } : none }),
@@ -100,6 +104,15 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setPlanGrid: (planGrid) => set({ planGrid }),
   setRotationStep: (rotationStep) => set({ rotationStep }),
   setOpeningKind: (openingKind) => set({ openingKind }),
-  setCeilingHeight: (ceilingHeight) => set({ ceilingHeight }),
+  setCeilingHeight: (ceilingHeight) => {
+    const bad = ceilingHeightError(ceilingHeight);
+    if (bad) set({ message: bad });
+    else set({ ceilingHeight });
+  },
   setMessage: (message) => set({ message }),
+  setThemePref: (themePref) => {
+    saveThemePref(themePref);
+    set({ themePref });
+  },
+  setSystemDark: (systemDark) => set({ systemDark }),
 }));

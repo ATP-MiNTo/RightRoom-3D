@@ -1,6 +1,6 @@
 # Units and length input
 
-Status: Built. PRD: [Room builder](../PRD.md#room-builder), [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [walls.md](walls.md), [objects.md](objects.md), [app-shell.md](app-shell.md).
+Status: Built. PRD: [Room builder](../PRD.md#room-builder), [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [property-hints.md](property-hints.md), [walls.md](walls.md), [objects.md](objects.md), [app-shell.md](app-shell.md).
 
 ## Purpose
 
@@ -25,7 +25,7 @@ Schema:
 
 Web UI:
 
-- [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField`; the unit label is always "cm".
+- [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField`; the unit label is always "cm". Each field takes an optional `hint` (and `LengthField` a `hintLabel`) that adds an info icon beside the label; see [property-hints.md](property-hints.md).
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx), [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx) - field use.
 - [wall.tsx](../../apps/web/src/plan2d/tools/wall.tsx) - `commitTypedLength`.
 - [ImportGlb.tsx](../../apps/web/src/objects/ImportGlb.tsx) - `tryParseLength`, `formatLengthValue`.
@@ -47,7 +47,7 @@ Metre conversion (three.js boundary only): [mesh.ts](../../packages/geometry/src
 ## Tests
 
 - [index.test.ts](../../packages/units/src/index.test.ts) - rounding, parsing, formatting.
-- [fields.test.tsx](../../apps/web/src/app/fields.test.tsx) - length field behaviour.
+- [fields.test.tsx](../../apps/web/src/app/fields.test.tsx) - length field behaviour, including a `LengthField` with a hint.
 
 ## Known gaps and decisions
 

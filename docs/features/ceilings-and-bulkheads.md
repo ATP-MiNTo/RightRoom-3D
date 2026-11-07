@@ -12,9 +12,10 @@ Differences from the PRD: sections are rectangles (L shapes come only from clipp
 
 - `CeilingShape` = `{kind: 'flat', height}` or `{kind: 'plane', points}` (plane has no runtime path) and `CeilingSection {id, levelId, polygon, shape, materialId?}` in [types.ts](../../packages/schema/src/types.ts). `materialId` is unused.
 - `ceilingSchema` in [zod.ts](../../packages/schema/src/zod.ts).
-- `SectionIn` and `Bulkhead {a, b, lowMm, highMm, normal}` in [ceilings.ts](../../packages/geometry/src/ceilings.ts); `SectionHeight` and `WallPiece` in [wallPieces.ts](../../packages/geometry/src/wallPieces.ts); `DEFAULT_CEILING_MM` (2700) in [constants.ts](../../packages/geometry/src/constants.ts).
+- `SectionIn` and `Bulkhead {a, b, lowMm, highMm, normal}` in [ceilings.ts](../../packages/geometry/src/ceilings.ts); `SectionHeight` and `WallPiece` in [wallPieces.ts](../../packages/geometry/src/wallPieces.ts); `DEFAULT_CEILING_MM` (2700), `MIN_CEILING_HEIGHT` (1500) and `MAX_CEILING_HEIGHT` (6000) in [constants.ts](../../packages/geometry/src/constants.ts).
 - `CeilingReport` and `LevelMeshes` in [geometryProtocol.ts](../../apps/web/src/workers/geometryProtocol.ts).
-- `ceilingHeight` (default 2400) in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
+- `ceilingHeight` (default 2400) in [uiStore.ts](../../apps/web/src/store/uiStore.ts); `setCeilingHeight` there rejects values outside the range.
+- `ceilingHeightError` in [ceilingHeight.ts](../../apps/web/src/store/ceilingHeight.ts): the one range check and message, used by the store action and by the toolbar value.
 
 ## Code map
 
@@ -55,7 +56,7 @@ Workers:
 
 - Sections do not overlap (`applyNewSection`). The overlap area is reported and should be zero.
 - After `reconcile`, sections lie inside rooms and every room area is covered.
-- Height is 1500 to 6000 mm. Minimum section side is 100 mm.
+- Height is 1500 to 6000 mm (the geometry constants), for an existing section and for the toolbar's new-section height. An out-of-range value is rejected with "Ceiling height must be between 150 cm and 600 cm" through `setMessage`, and the stored value is left unchanged. Minimum section side is 100 mm.
 - Wall pieces take the tallest adjacent section height, else 2700.
 - Bulkheads exist only where two sections of different height share a collinear edge, minus the parts covered by walls.
 
@@ -63,7 +64,7 @@ Workers:
 
 - [ceilings.test.ts](../../packages/geometry/src/ceilings.test.ts) - boolean ops, coverage gaps, `applyNewSection`, bulkheads.
 - [walls.test.ts](../../packages/geometry/src/walls.test.ts) - `wallPieces`.
-- [store.test.ts](../../apps/web/src/store/store.test.ts) - "ceiling sections".
+- [store.test.ts](../../apps/web/src/store/store.test.ts) - "ceiling sections", including the height range for `setCeilingHeight` in the actions and in the ui store.
 - [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - level surface materials.
 - [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - an L-shaped room with 270 and 240 cm sections gives one bulkhead.
 
