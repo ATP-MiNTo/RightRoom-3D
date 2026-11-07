@@ -22,6 +22,7 @@ export class MeshCache {
   private walls = new Map<Id, WallChunk>();
   private mergedCache = new Map<WallKind, MeshData>();
   level: LevelMeshes | null = null;
+  swings: MeshData | null = null;
   version = 0;
   report: CeilingReport | null = null;
 
@@ -32,6 +33,7 @@ export class MeshCache {
       this.level = res.level;
       this.report = res.level.report;
     }
+    if (res.swings) this.swings = res.swings;
     this.mergedCache.clear();
     this.version++;
   }
@@ -40,6 +42,7 @@ export class MeshCache {
     this.walls.clear();
     this.mergedCache.clear();
     this.level = null;
+    this.swings = null;
     this.report = null;
     this.version++;
   }

@@ -21,6 +21,12 @@ import {
 import { orthoIntersectionArea } from '@rp/geometry';
 import type { BuildRequest, BuildResponse, CeilingReport, LevelMeshes } from './geometryProtocol';
 
+function buildSwings(g: GraphIn, req: BuildRequest): MeshData {
+  return mergeMesh(
+    swingSectors(g, req.scene.swings).map((p) => polygonMesh(p, SWING_FLOOR_Y, 'up')),
+  );
+}
+
 function buildLevel(g: GraphIn, req: BuildRequest): LevelMeshes {
   const rooms = detectRooms(g);
   const roomPolys = rooms.map((r) => innerRoom(g, r).polygon);
@@ -48,9 +54,6 @@ function buildLevel(g: GraphIn, req: BuildRequest): LevelMeshes {
     floors: mergeMesh(roomPolys.map((p) => polygonMesh(p, 0, 'up'))),
     ceilings: mergeMesh(sections.map((s) => polygonMesh(s.polygon, s.height, 'down'))),
     bulkheads: mergeMesh(bs.map(bulkheadMesh)),
-    swings: mergeMesh(
-      swingSectors(g, req.scene.swings).map((p) => polygonMesh(p, SWING_FLOOR_Y, 'up')),
-    ),
     report,
   };
 }
@@ -61,6 +64,7 @@ export function buildScene(req: BuildRequest): BuildResponse {
   const errors: string[] = [];
   const walls: WallChunk[] = [];
   let level: LevelMeshes | null = null;
+  let swings: MeshData | null = null;
   try {
     if (req.wallIds.length > 0) {
       const topo = topologyOf(g);
@@ -82,17 +86,18 @@ export function buildScene(req: BuildRequest): BuildResponse {
       }
     }
     if (req.level) level = buildLevel(g, req);
+    if (req.level || req.swings) swings = buildSwings(g, req);
   } catch (e) {
     errors.push(e instanceof Error ? e.message : String(e));
   }
-  return { requestId: req.requestId, walls, level, errors };
+  return { requestId: req.requestId, walls, level, swings, errors };
 }
 
 export const transferablesOf = (res: BuildResponse): ArrayBuffer[] => {
   const meshes: MeshData[] = [];
   for (const c of res.walls) meshes.push(c.wall, c.trim, c.glass);
-  if (res.level)
-    meshes.push(res.level.floors, res.level.ceilings, res.level.bulkheads, res.level.swings);
+  if (res.level) meshes.push(res.level.floors, res.level.ceilings, res.level.bulkheads);
+  if (res.swings) meshes.push(res.swings);
   return meshes.flatMap(
     (m) => [m.positions.buffer, m.normals.buffer, m.uvs.buffer, m.indices.buffer] as ArrayBuffer[],
   );

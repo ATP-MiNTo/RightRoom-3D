@@ -50,6 +50,7 @@ const merge = (a: DirtySet | null, b: DirtySet): DirtySet =>
         removedWalls: new Set([...a.removedWalls, ...b.removedWalls]),
         nodes: new Set([...a.nodes, ...b.nodes]),
         level: a.level || b.level,
+        swings: a.swings || b.swings,
         all: a.all || b.all,
       };
 
@@ -90,6 +91,7 @@ export function startGeometry(): () => void {
       requestId: nextId++,
       wallIds,
       level: dirty.level || dirty.all,
+      swings: dirty.swings || dirty.level || dirty.all,
       scene: sliceOf(p, wallIds),
     };
     const removed = new Set(dirty.removedWalls);
@@ -117,7 +119,13 @@ export function startGeometry(): () => void {
   const handle = () => {
     const { change } = useProjectStore.getState();
     const dirty = change.dirty;
-    if (!dirty.all && !dirty.level && dirty.walls.size === 0 && dirty.removedWalls.size === 0)
+    if (
+      !dirty.all &&
+      !dirty.level &&
+      !dirty.swings &&
+      dirty.walls.size === 0 &&
+      dirty.removedWalls.size === 0
+    )
       return;
     if (inFlight) {
       pending = { dirty: merge(pending?.dirty ?? null, dirty), since: pending?.since ?? change.at };

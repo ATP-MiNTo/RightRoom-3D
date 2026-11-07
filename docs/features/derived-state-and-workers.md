@@ -8,16 +8,16 @@ Three things update after each commit so that the plan and the 3D view react wit
 
 1. Store-derived state: wall footprints, room inner polygons and room sides are recomputed for dirty walls, or for the whole level after a structural change.
 2. The wall snap index (`Derived.wallSnap`), used by the wall tool and described in [wall-snapping.md](wall-snapping.md), is updated in place for the dirty nodes and walls only (`updateWallSnapIndex`), and built whole only on a project load.
-3. A single geometry Web Worker builds wall chunks (walls, trim, glass) for dirty walls and the level meshes (floors, ceilings, bulkheads, door swing sectors) when flagged. The main thread merges chunks and swaps buffers into three.js. Requests coalesce while one is in flight.
+3. A single geometry Web Worker builds wall chunks (walls, trim, glass) for dirty walls, the level meshes (floors, ceilings, bulkheads) when flagged, and the door swing sectors when `swings` or `level` is flagged. The main thread merges chunks and swaps buffers into three.js. Requests coalesce while one is in flight.
 
 The PRD expects image and texture workers (calibration); none exist.
 
 ## Data model
 
-- `DirtySet {walls, removedWalls, nodes, level, all}` (`nodes` are the nodes added, moved or removed), `emptyDirty`, `allDirty` in [dirty.ts](../../apps/web/src/store/dirty.ts).
+- `DirtySet {walls, removedWalls, nodes, level, swings, all}` (`nodes` are the nodes added, moved or removed), `emptyDirty`, `allDirty` in [dirty.ts](../../apps/web/src/store/dirty.ts).
 - `ChangeInfo {version, dirty, at, kind}` in [projectStore.ts](../../apps/web/src/store/projectStore.ts).
 - `RoomDerived`, `Derived {footprints, rooms, roomSides, wallSnap}` in [derived.ts](../../apps/web/src/store/derived.ts).
-- Worker messages in [geometryProtocol.ts](../../apps/web/src/workers/geometryProtocol.ts): `SceneSlice` (with `swings`, every swing door and double door), `BuildRequest {requestId, wallIds, level, scene}`, `CeilingReport`, `LevelMeshes` (with `swings`), `BuildResponse {requestId, walls, level, errors}`.
+- Worker messages in [geometryProtocol.ts](../../apps/web/src/workers/geometryProtocol.ts): `SceneSlice` (with `swings`, every swing door and double door), `BuildRequest {requestId, wallIds, level, swings, scene}`, `CeilingReport`, `LevelMeshes`, `BuildResponse {requestId, walls, level, swings, errors}`.
 - `MeshData` (typed arrays, metres) in [mesh.ts](../../packages/geometry/src/mesh.ts); `MeshCache` in [meshCache.ts](../../apps/web/src/viewport3d/meshCache.ts).
 - Nothing here is persisted.
 
@@ -25,7 +25,7 @@ The PRD expects image and texture workers (calibration); none exist.
 
 Web store:
 
-- [dirty.ts](../../apps/web/src/store/dirty.ts) - `computeDirty`: patches to dirty walls, level and ceilings. A patch on a wall's `grow` field alone dirties nothing. An opening patch dirties its wall, and also the level when the opening is a swing door or double door (their floor swing sectors are level meshes). `hasGeometryWork` is unused.
+- [dirty.ts](../../apps/web/src/store/dirty.ts) - `computeDirty`: patches to dirty walls, level and ceilings. A patch on a wall's `grow` field alone dirties nothing. An opening patch dirties its wall, and also sets `swings` when the opening is a swing door or double door, or when a dirty wall hosts one. `swings` rebuilds only the door swing mesh; `level` (and `all`) implies it. `hasGeometryWork` is unused.
 - [derived.ts](../../apps/web/src/store/derived.ts) - `derive`, `emptyDerived`. `derive` also keeps `wallSnap` when the graph object is unchanged, builds it with `buildWallSnapIndex` on `dirty.all`, and otherwise updates it with `updateWallSnapIndex` from [wallSnap.ts](../../packages/geometry/src/wallSnap.ts).
 - [graph.ts](../../apps/web/src/store/graph.ts) - `graphOf`. [selectors.ts](../../apps/web/src/store/selectors.ts) - per-entity hooks.
 - [projectStore.ts](../../apps/web/src/store/projectStore.ts) - sets `change` on every commit, undo, redo and load.

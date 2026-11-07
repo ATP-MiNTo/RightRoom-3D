@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useUiStore } from '../store/uiStore';
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
 import { useSceneVersion } from './geometryClient';
@@ -86,6 +86,7 @@ export function LevelGeometry() {
   const invalidate = useThree((s) => s.invalidate);
   const version = useSceneVersion((s) => s.version);
   const [surfaces] = useState(createSurfaces);
+  const seen = useRef<{ level: unknown; swings: unknown }>({ level: null, swings: null });
 
   useEffect(() => {
     const { meshes } = surfaces;
@@ -94,14 +95,23 @@ export function LevelGeometry() {
       const merged = meshCache.merged(kind);
       setGeometry(meshes[kind], tri(merged) ? toGeometry(merged) : null);
     }
+    // floors, ceilings and bulkheads are swapped only when a new level build arrived, and the
+    // door swings only when a new swing mesh did
     const level = meshCache.level;
-    setGeometry(meshes.floor, level && tri(level.floors) ? toGeometry(level.floors) : null);
-    setGeometry(meshes.ceiling, level && tri(level.ceilings) ? toGeometry(level.ceilings) : null);
-    setGeometry(
-      meshes.bulkhead,
-      level && tri(level.bulkheads) ? toGeometry(level.bulkheads) : null,
-    );
-    setGeometry(meshes.swing, level && tri(level.swings) ? toGeometry(level.swings) : null);
+    if (seen.current.level !== level) {
+      seen.current.level = level;
+      setGeometry(meshes.floor, level && tri(level.floors) ? toGeometry(level.floors) : null);
+      setGeometry(meshes.ceiling, level && tri(level.ceilings) ? toGeometry(level.ceilings) : null);
+      setGeometry(
+        meshes.bulkhead,
+        level && tri(level.bulkheads) ? toGeometry(level.bulkheads) : null,
+      );
+    }
+    const swings = meshCache.swings;
+    if (seen.current.swings !== swings) {
+      seen.current.swings = swings;
+      setGeometry(meshes.swing, swings && tri(swings) ? toGeometry(swings) : null);
+    }
     invalidate();
   }, [version, invalidate, surfaces]);
 

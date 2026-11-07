@@ -18,6 +18,8 @@ export interface BuildRequest {
   wallIds: Id[];
   /** Also rebuild floors, ceilings and bulkheads. */
   level: boolean;
+  /** Rebuild the door swing sectors (implied by `level`). */
+  swings: boolean;
   scene: SceneSlice;
 }
 
@@ -35,8 +37,6 @@ export interface LevelMeshes {
   floors: MeshData;
   ceilings: MeshData;
   bulkheads: MeshData;
-  /** Quarter-circle floor sectors where doors swing. */
-  swings: MeshData;
   report: CeilingReport;
 }
 
@@ -44,5 +44,7 @@ export interface BuildResponse {
   requestId: number;
   walls: WallChunk[];
   level: LevelMeshes | null;
+  /** Quarter-circle floor sectors where doors swing; null when not rebuilt. */
+  swings: MeshData | null;
   errors: string[];
 }

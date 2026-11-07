@@ -25,7 +25,7 @@ import {
   updateOpening,
   setWallThickness,
 } from './actions';
-import { computeDirty } from './dirty';
+import { allDirty, computeDirty, emptyDirty } from './dirty';
 import { gapsOf } from './graph';
 import { mergeJournal } from './journal';
 import { useProjectStore } from './projectStore';
@@ -518,23 +518,42 @@ describe('wall thickness and grow side', () => {
     expect(dirty.level).toBe(false);
   });
 
-  it('rebuilds the level for a door change, so its floor swing follows, but not a window', () => {
+  it('flags only the swing meshes for a door change, and nothing of the sort for a window', () => {
     drawRect(4000, 3000);
     const wall = topWall().id;
     let before = store().project;
     const door = addOpening(wall, 1500, 'swingDoor', 'left')!;
     let dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
     expect(dirty.walls.has(wall)).toBe(true);
-    expect(dirty.level).toBe(true);
+    expect(dirty.swings).toBe(true);
+    expect(dirty.level).toBe(false);
     before = store().project;
     updateOpening(door, { hinge: 'right' });
     dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
-    expect(dirty.level).toBe(true);
+    expect(dirty.swings).toBe(true);
+    expect(dirty.level).toBe(false);
     before = store().project;
     addOpening(wall, 3000, 'casementWindow', 'left');
     dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
     expect(dirty.walls.has(wall)).toBe(true);
+    expect(dirty.swings).toBe(false);
     expect(dirty.level).toBe(false);
+  });
+
+  it('flags the swing meshes when a wall that hosts a door moves', () => {
+    drawRect(4000, 3000);
+    const wall = topWall().id;
+    addOpening(wall, 1500, 'swingDoor', 'left');
+    const before = store().project;
+    setWallThickness(wall, 200);
+    const dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.level).toBe(true);
+    expect(dirty.swings).toBe(true);
+  });
+
+  it('covers swings in a full rebuild', () => {
+    expect(allDirty().swings).toBe(true);
+    expect(emptyDirty().swings).toBe(false);
   });
 
   it('does not dirty geometry when the grow side is removed, but does for a faces change', () => {
