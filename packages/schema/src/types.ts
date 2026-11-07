@@ -27,7 +27,10 @@ export interface WallFace {
   skirting?: { height: Mm; depth: Mm };
   crown?: { height: Mm; depth: Mm };
 }
-/** Which face stays put when a wall's thickness changes; "both" keeps the centre line. */
+/**
+ * The face that moves outward when a wall's thickness changes; the opposite face stays put.
+ * "both" keeps the centre line.
+ */
 export type GrowSide = 'both' | 'left' | 'right';
 export interface Wall {
   id: Id;

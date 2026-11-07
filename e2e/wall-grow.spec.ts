@@ -11,8 +11,9 @@ test('a thicker outer wall grows outward, and on both sides when asked', async (
   await tool(page, 'select');
   await clickAt(page, 3000, 1000);
   await expect(page.getByTestId('wall-panel')).toBeVisible();
-  await expect(page.getByTestId('wall-grow')).toHaveValue('left');
+  await expect(page.getByTestId('wall-grow')).toHaveValue('auto');
   await expect(page.getByTestId('wall-grow').locator('option')).toHaveText([
+    'Automatic (Outside)',
     'Both sides',
     'Outside',
     /side$/,
@@ -42,4 +43,44 @@ test('a thicker outer wall grows outward, and on both sides when asked', async (
   await waitSaved(page);
   await reloadApp(page);
   await expect.poll(async () => await labels()).toEqual(['345 cm', '345 cm', '400 cm', '400 cm']);
+});
+
+test('a one-sided change that would shrink a neighbouring room is refused', async ({ page }) => {
+  await openApp(page);
+  // Two rooms that touch at a corner: the bottom line of the first is also the top line of the
+  // second, so thickening it downwards would shrink the second room.
+  await tool(page, 'wall');
+  for (const [x, y] of [
+    [1000, 1000],
+    [3000, 1000],
+    [3000, 3000],
+    [1000, 3000],
+    [1000, 1000],
+  ] as const) {
+    await clickAt(page, x, y);
+  }
+  for (const [x, y] of [
+    [3000, 3000],
+    [5000, 3000],
+    [5000, 5000],
+    [3000, 5000],
+    [3000, 3000],
+  ] as const) {
+    await clickAt(page, x, y);
+  }
+  await expect.poll(async () => Object.keys((await project(page)).rooms).length).toBe(2);
+
+  const labels = async () => (await page.locator('[data-testid^="dim-"]').allTextContents()).sort();
+  const before = await labels();
+  const walls = (await project(page)).walls;
+
+  await tool(page, 'select');
+  await clickAt(page, 2000, 3000);
+  await expect(page.getByTestId('wall-grow')).toHaveValue('auto');
+  await page.getByTestId('wall-thickness').fill('20');
+  await page.getByTestId('wall-thickness').press('Enter');
+  await expect(page.getByText(/also borders .* on that side/)).toBeVisible();
+  await expect(page.getByText(/Choose Both sides or the other side/)).toBeVisible();
+  expect(await labels()).toEqual(before);
+  expect((await project(page)).walls).toEqual(walls);
 });

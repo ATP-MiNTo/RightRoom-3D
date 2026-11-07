@@ -29,24 +29,24 @@ const selectTopWall = () => {
 };
 
 describe('WallPanel grow picker', () => {
-  it('names the room on its face and Outside on the other, defaulting to Outside', () => {
+  it('lists Automatic first, then unique labels, defaulting to Automatic', () => {
     selectTopWall();
     render(<PropertiesPanel />);
     const select = screen.getByTestId<HTMLSelectElement>('wall-grow');
-    expect([...select.options].map((o) => o.textContent)).toEqual([
-      'Both sides',
-      'Outside',
-      'Kitchen side',
-    ]);
-    // The top wall runs +x with its room on the right face, so Outside is the left face.
-    expect(select.value).toBe('left');
+    const labels = [...select.options].map((o) => o.textContent);
+    expect(labels).toEqual(['Automatic (Outside)', 'Both sides', 'Outside', 'Kitchen side']);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(select.value).toBe('auto');
   });
 
-  it('stores the chosen side', () => {
+  it('stores the chosen side, and Automatic removes it again', () => {
     const top = selectTopWall();
     render(<PropertiesPanel />);
     fireEvent.change(screen.getByTestId('wall-grow'), { target: { value: 'both' } });
     expect(store().project.walls[top.id]!.grow).toBe('both');
     expect(screen.getByTestId<HTMLSelectElement>('wall-grow').value).toBe('both');
+    fireEvent.change(screen.getByTestId('wall-grow'), { target: { value: 'auto' } });
+    expect('grow' in store().project.walls[top.id]!).toBe(false);
+    expect(screen.getByTestId<HTMLSelectElement>('wall-grow').value).toBe('auto');
   });
 });

@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { boundsOf, topologyOf, wallFootprint, wallShape } from './footprints';
 import { addWallChain, orphanNodes, splitWallAt, wallsAtNode } from './graphOps';
 import { traceFaces } from './halfEdge';
-import { detectRooms, matchRooms, roomSidesByWall } from './rooms';
+import { detectRooms, faceRoomsByWall, matchRooms, roomSidesByWall } from './rooms';
 import { growSideOf } from './growSide';
 import { polyArea, type GraphIn } from './types';
 import { chain } from './testUtils';
 import {
   collinearWallIds,
+  lineBlocker,
   moveNodeOrtho,
   moveWallPerpendicular,
+  oneSidedThickness,
   setInnerLength,
 } from './orthoNode';
 import { innerLength } from './measure';
@@ -345,5 +347,117 @@ describe('growSideOf and collinearWallIds', () => {
     expect(collinearWallIds(g, 'AM').sort()).toEqual(['AM', 'MB']);
     expect(collinearWallIds(g, 'MD')).toEqual(['MD']);
     expect(collinearWallIds(g, 'nope')).toEqual([]);
+  });
+});
+
+describe('faceRoomsByWall', () => {
+  it('tags the room on each face and agrees with roomSidesByWall', () => {
+    const g = twoRooms();
+    const rooms = detectRooms(g);
+    const faces = faceRoomsByWall(g, rooms, (r) => (r.wallIds.includes('AM') ? 'A' : 'B'));
+    expect(faces.get('AM')).toEqual({ left: null, right: 'A' });
+    expect(faces.get('MB')).toEqual({ left: null, right: 'B' });
+    const md = faces.get('MD')!;
+    expect([md.left, md.right].sort()).toEqual(['A', 'B']);
+    const sides = roomSidesByWall(g, rooms);
+    for (const [id, f] of faces) {
+      expect(sides.get(id)).toEqual({ left: f.left !== null, right: f.right !== null });
+    }
+  });
+});
+
+describe('oneSidedThickness', () => {
+  const sidesOf = (g: GraphIn) => {
+    const s = roomSidesByWall(g, detectRooms(g));
+    return (id: string) => s.get(id);
+  };
+  const none = () => undefined;
+  const input = (
+    g: GraphIn,
+    wallId: string,
+    growing: 'left' | 'right',
+    delta: number,
+    storedGrow: (id: string) => 'left' | 'right' | 'both' | undefined = none,
+  ) => ({ wallId, growing, delta, roomSides: sidesOf(g), storedGrow });
+
+  it('shifts the whole line delta / 2 towards the growing side', () => {
+    const g = twoRooms();
+    // AM runs +x; its left face looks up (-y), where no room lies.
+    const r = oneSidedThickness(g, input(g, 'AM', 'left', 100));
+    if ('error' in r) throw new Error(r.error);
+    expect([...r.line].sort()).toEqual(['AM', 'MB']);
+    expect(r.moved.A).toEqual({ x: 0, y: -50 });
+    expect(r.moved.M).toEqual({ x: 2000, y: -50 });
+    expect(r.moved.B).toEqual({ x: 4000, y: -50 });
+  });
+
+  it('does not let the selected wall own room block it', () => {
+    const g = twoRooms();
+    // MD has a room on both faces; the line is MD alone.
+    const r = oneSidedThickness(g, input(g, 'MD', 'left', 100));
+    expect('error' in r).toBe(false);
+    if (!('error' in r)) expect(r.moved.M).toEqual({ x: 2050, y: 0 });
+  });
+
+  it('is blocked by a neighbour with a room on the growing side', () => {
+    const g = twoRooms();
+    // AM grows down into room A; MB has room B on its down-looking face (its right face).
+    const r = oneSidedThickness(g, input(g, 'AM', 'right', 100));
+    expect(r).toEqual({ error: 'room', wallId: 'MB', face: 'right' });
+    expect(lineBlocker(g, input(g, 'AM', 'left', 100))).toBeNull();
+  });
+
+  it('maps a neighbour drawn in the opposite direction', () => {
+    const g = twoRooms();
+    g.walls.MB = { id: 'MB', a: 'B', b: 'M', thickness: 100 };
+    const r = oneSidedThickness(g, input(g, 'AM', 'right', 100));
+    expect(r).toEqual({ error: 'room', wallId: 'MB', face: 'left' });
+    expect('error' in oneSidedThickness(g, input(g, 'AM', 'left', 100))).toBe(false);
+  });
+
+  it('allows it when the neighbour stored grow already points that way', () => {
+    const g = twoRooms();
+    const ok = oneSidedThickness(
+      g,
+      input(g, 'AM', 'right', 100, (id) => (id === 'MB' ? 'right' : undefined)),
+    );
+    expect('error' in ok).toBe(false);
+    const wrong = oneSidedThickness(
+      g,
+      input(g, 'AM', 'right', 100, (id) => (id === 'MB' ? 'left' : undefined)),
+    );
+    expect('error' in wrong).toBe(true);
+    g.walls.MB = { id: 'MB', a: 'B', b: 'M', thickness: 100 };
+    const rev = oneSidedThickness(
+      g,
+      input(g, 'AM', 'right', 100, (id) => (id === 'MB' ? 'left' : undefined)),
+    );
+    expect('error' in rev).toBe(false);
+  });
+
+  it('names the wall that would drop under 20 mm', () => {
+    const g = twoRooms();
+    g.walls.MB!.thickness = 20;
+    expect(oneSidedThickness(g, input(g, 'AM', 'left', -50))).toEqual({
+      error: 'too-thin',
+      wallId: 'MB',
+    });
+  });
+
+  it('checks rooms before thickness, and reports an invalid move', () => {
+    const g = twoRooms();
+    g.walls.MB!.thickness = 20;
+    expect(oneSidedThickness(g, input(g, 'AM', 'right', -50))).toMatchObject({ error: 'room' });
+    const g2 = twoRooms();
+    const r = oneSidedThickness(g2, {
+      wallId: 'AM',
+      growing: 'right',
+      delta: 6000,
+      roomSides: none,
+      storedGrow: none,
+    });
+    expect(r).toMatchObject({ error: 'move' });
+    expect(oneSidedThickness(g2, input(g2, 'ghost', 'left', 10))).toMatchObject({ error: 'move' });
+    expect(lineBlocker(g2, input(g2, 'ghost', 'left', 10))).toBeNull();
   });
 });

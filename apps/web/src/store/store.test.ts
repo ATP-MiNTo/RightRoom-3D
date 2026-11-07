@@ -8,6 +8,7 @@ import {
   drawWall,
   moveWall,
   previewDeleteWalls,
+  renameRoom,
   roomsOfWall,
   setWallGrow,
   setWallInnerLength,
@@ -397,6 +398,79 @@ describe('wall thickness and grow side', () => {
     expect(Object.keys(store().project.walls[id]!)).not.toContain('grow');
   });
 
+  describe('a line shared with another room', () => {
+    const lineWalls = (y: number) => wallsWhere((p, q) => p.y === y && q.y === y);
+    const westmost = (ws: Wall2[]) =>
+      ws.find((w) => Math.min(posOf(w.startNodeId).x, posOf(w.endNodeId).x) === 0)!;
+    const downSide = (w: Wall2) =>
+      posOf(w.endNodeId).x > posOf(w.startNodeId).x ? 'right' : 'left';
+    const nameRooms = () => {
+      const rooms = Object.values(store().project.rooms);
+      const a = rooms.find((r) => innerSize(r.id).minY < 1000)!;
+      renameRoom(a.id, 'Alpha');
+      renameRoom(rooms.find((r) => r.id !== a.id)!.id, 'Bravo');
+    };
+    /** A's bottom line is outer for A on the left and shared A|B on the right. */
+    const partlyShared = () => {
+      drawRect(4000, 3000);
+      drawWall({ x: 2000, y: 3000 }, { x: 2000, y: 6000 }, 100);
+      drawWall({ x: 2000, y: 6000 }, { x: 4000, y: 6000 }, 100);
+      drawWall({ x: 4000, y: 6000 }, { x: 4000, y: 3000 }, 100);
+      nameRooms();
+      const bottom = lineWalls(3000);
+      const outer = westmost(bottom);
+      return { outer, shared: bottom.find((w) => w.id !== outer.id)! };
+    };
+
+    it('refuses Outside on the partly shared line and changes nothing', () => {
+      const { outer } = partlyShared();
+      const before = snapshot();
+      useUiStore.setState({ message: '' });
+      expect(setWallThickness(outer.id, 200)).toBe(false);
+      // The shared wall has Alpha above it, so growing up is blocked as well.
+      expect(useUiStore.getState().message).toBe(
+        'This wall line also borders Bravo on that side. Choose Both sides.',
+      );
+      expect(store().project).toBe(before.project);
+      expect(store().history.entries).toHaveLength(before.entries);
+    });
+
+    it('offers the other side only when it passes', () => {
+      // Two rooms that touch at a corner: A above the left half, B below the right half.
+      drawRect(2000, 3000);
+      drawRect(2000, 3000, 2000, 3000);
+      nameRooms();
+      const outer = westmost(lineWalls(3000));
+      const before = snapshot();
+      useUiStore.setState({ message: '' });
+      expect(setWallThickness(outer.id, 200)).toBe(false);
+      expect(useUiStore.getState().message).toBe(
+        'This wall line also borders Bravo on that side. Choose Both sides or the other side.',
+      );
+      expect(store().project).toBe(before.project);
+      // The other side (up) passes.
+      setWallGrow(outer.id, downSide(outer) === 'left' ? 'right' : 'left');
+      expect(setWallThickness(outer.id, 200)).toBe(true);
+    });
+
+    it('allows it when the neighbour already grows that way', () => {
+      const { outer, shared } = partlyShared();
+      setWallGrow(shared.id, downSide(shared));
+      expect(setWallThickness(outer.id, 200)).toBe(true);
+      expect(store().project.walls[shared.id]!.thickness).toBe(200);
+    });
+  });
+
+  it('restores the automatic default with a null grow side', () => {
+    drawRect(4100, 3600);
+    const top = topWall();
+    setWallGrow(top.id, 'both');
+    setWallGrow(top.id, null);
+    expect(setWallThickness(top.id, 200)).toBe(true);
+    // Automatic is Outside for an outer wall: the inner size is unchanged.
+    expect(innerSize(roomId())).toMatchObject({ w: 4000, d: 3500 });
+  });
+
   it('copies the grow side onto the tail when a wall is split', () => {
     drawRect(4000, 3000);
     const id = topWall().id;
@@ -416,6 +490,24 @@ describe('wall thickness and grow side', () => {
     const dirty = computeDirty(before, store().project, entry.patches);
     expect(dirty.walls.size).toBe(0);
     expect(dirty.level).toBe(false);
+  });
+
+  it('does not dirty geometry when the grow side is removed, but does for a faces change', () => {
+    drawRect(4000, 3000);
+    const id = topWall().id;
+    setWallGrow(id, 'left');
+    let before = store().project;
+    setWallGrow(id, null);
+    let dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.walls.size).toBe(0);
+    expect(dirty.level).toBe(false);
+    before = store().project;
+    store().commit(
+      'Faces',
+      (d) => void (d.walls[id]!.faces.left.skirting = { height: 90, depth: 10 }),
+    );
+    dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.walls.has(id)).toBe(true);
   });
 
   it('dirties every moved wall and its neighbours for a one-sided thickness change', () => {

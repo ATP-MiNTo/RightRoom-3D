@@ -1,4 +1,3 @@
-import { growSideOf } from '@rp/geometry';
 import { formatLength } from '@rp/units';
 import type { GrowSide, Id, Opening, OpeningKind } from '@rp/schema';
 import { memo } from 'react';
@@ -22,7 +21,7 @@ import {
 import { useProjectStore } from '../store/projectStore';
 import { useCeiling, useOpening, useWall } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
-import { roomNamesOnFaces } from '../store/wallRooms';
+import { faceLabels } from '../store/wallRooms';
 import { LengthField } from './fields';
 
 const KINDS: [OpeningKind, string][] = [
@@ -45,29 +44,26 @@ function confirmLoss(ids: readonly Id[]): boolean {
 
 const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
   const wall = useWall(id);
-  const rooms = useProjectStore((s) => roomsOfWall(s.project, id).join(','));
-  const innerLengths = useProjectStore((s) =>
-    roomsOfWall(s.project, id)
-      .map((r) => {
+  const { rooms, innerLengths, roomNames, leftLabel, rightLabel, autoLabel } = useProjectStore(
+    useShallow((s) => {
+      const roomIds = roomsOfWall(s.project, id);
+      const labels = faceLabels(s.project, s.derived, id);
+      let lengths = '';
+      for (const r of roomIds) {
         const e = s.derived.rooms[r]?.edges.find((x) => x.wallId === id);
-        return e
-          ? `${r}:${Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y))}`
-          : `${r}:0`;
-      })
-      .join(','),
+        const len = e ? Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y)) : 0;
+        lengths += `${lengths ? ',' : ''}${r}:${len}`;
+      }
+      return {
+        rooms: roomIds.join(','),
+        innerLengths: lengths,
+        roomNames: roomIds.map((r) => s.project.rooms[r]?.name ?? '').join(','),
+        leftLabel: labels.left,
+        rightLabel: labels.right,
+        autoLabel: labels.auto,
+      };
+    }),
   );
-  const roomNames = useProjectStore((s) =>
-    roomsOfWall(s.project, id)
-      .map((r) => s.project.rooms[r]?.name ?? '')
-      .join(','),
-  );
-  const [leftRoom, rightRoom] = useProjectStore(
-    useShallow((s) => roomNamesOnFaces(s.project, s.derived, id)),
-  );
-  const grow = useProjectStore((s) => {
-    const w = s.project.walls[id];
-    return w ? growSideOf(w, s.derived.roomSides.get(id)) : 'both';
-  });
   if (!wall) return null;
   const roomIds = rooms ? rooms.split(',') : [];
   const lengths = Object.fromEntries(
@@ -102,12 +98,15 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
         <select
           id="wall-grow"
           data-testid="wall-grow"
-          value={grow}
-          onChange={(e) => setWallGrow(id, e.target.value as GrowSide)}
+          value={wall.grow ?? 'auto'}
+          onChange={(e) =>
+            setWallGrow(id, e.target.value === 'auto' ? null : (e.target.value as GrowSide))
+          }
         >
+          <option value="auto">{`Automatic (${autoLabel})`}</option>
           <option value="both">Both sides</option>
-          <option value="left">{leftRoom ? `${leftRoom} side` : 'Outside'}</option>
-          <option value="right">{rightRoom ? `${rightRoom} side` : 'Outside'}</option>
+          <option value="left">{leftLabel}</option>
+          <option value="right">{rightLabel}</option>
         </select>
       </div>
       <LengthField

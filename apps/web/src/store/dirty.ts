@@ -37,6 +37,9 @@ function wallsByNode(p: Project): Map<Id, Id[]> {
   return m;
 }
 
+/** Wall fields that steer later edits but move nothing by themselves. `faces` is geometry. */
+const NON_GEOMETRY_WALL_FIELDS: ReadonlySet<string> = new Set(['grow']);
+
 const bounds = (pts: readonly Vec2[]) => ({
   minX: Math.min(...pts.map((p) => p.x)),
   maxX: Math.max(...pts.map((p) => p.x)),
@@ -83,8 +86,7 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
         addAtNode(id);
         break;
       case 'walls': {
-        // The grow side only steers later thickness changes; it moves nothing by itself.
-        if (patch.path[2] === 'grow') break;
+        if (NON_GEOMETRY_WALL_FIELDS.has(String(patch.path[2]))) break;
         d.level = true;
         d.walls.add(id);
         for (const w of [before.walls[id], after.walls[id]]) {

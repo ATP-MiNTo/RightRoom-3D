@@ -72,17 +72,40 @@ export interface RoomSides {
   right: boolean;
 }
 
-/** For each wall, which of its faces look into a detected room. */
-export function roomSidesByWall(g: GraphIn, rooms: readonly DetectedRoom[]): Map<Id, RoomSides> {
-  const sides = new Map<Id, RoomSides>();
+/** What looks into a wall's left and right faces; null where a face has no room. */
+export interface FaceRooms<T = Id> {
+  left: T | null;
+  right: T | null;
+}
+
+/** For each wall, the tag of the detected room on each face (for example the project room id). */
+export function faceRoomsByWall<T>(
+  g: GraphIn,
+  rooms: readonly DetectedRoom[],
+  tag: (room: DetectedRoom) => T,
+): Map<Id, FaceRooms<T>> {
+  const faces = new Map<Id, FaceRooms<T>>();
   for (const room of rooms) {
+    const t = tag(room);
     for (const e of room.edges) {
-      const entry = sides.get(e.wallId) ?? { left: false, right: false };
+      const entry = faces.get(e.wallId) ?? { left: null, right: null };
       // Faces are traced with the interior on the +n side of the travel direction.
-      if (g.walls[e.wallId]!.a === e.from) entry.right = true;
-      else entry.left = true;
-      sides.set(e.wallId, entry);
+      if (g.walls[e.wallId]!.a === e.from) entry.right = t;
+      else entry.left = t;
+      faces.set(e.wallId, entry);
     }
   }
+  return faces;
+}
+
+/** The boolean view of `faceRoomsByWall`: which faces look into a room. */
+export function roomSidesOf(faces: ReadonlyMap<Id, FaceRooms<unknown>>): Map<Id, RoomSides> {
+  const sides = new Map<Id, RoomSides>();
+  for (const [id, f] of faces) sides.set(id, { left: f.left !== null, right: f.right !== null });
   return sides;
+}
+
+/** For each wall, which of its faces look into a detected room. */
+export function roomSidesByWall(g: GraphIn, rooms: readonly DetectedRoom[]): Map<Id, RoomSides> {
+  return roomSidesOf(faceRoomsByWall(g, rooms, () => true));
 }

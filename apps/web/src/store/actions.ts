@@ -2,10 +2,11 @@ import { produce, type Draft } from 'immer';
 import {
   MIN_WALL_LENGTH,
   applyNewSection,
-  collinearWallIds,
   detectRooms,
   growSideOf,
+  lineBlocker,
   moveWallPerpendicular,
+  oneSidedThickness,
   setInnerLength,
   type MoveResult,
 } from '@rp/geometry';
@@ -25,6 +26,7 @@ import { graphOf } from './graph';
 import { useProjectStore } from './projectStore';
 import { roomsAtRisk, type RoomLoss } from './reconcile';
 import { useUiStore } from './uiStore';
+import { wallPhrase } from './wallRooms';
 
 export const DEFAULT_SKIRTING = { height: 80, depth: 15 };
 
@@ -232,21 +234,36 @@ export function setWallThickness(wallId: Id, thickness: number): boolean {
   }
 
   const g = graphOf(p);
-  const line = collinearWallIds(g, wallId);
-  const tooThin = line.find((id) => p.walls[id]!.thickness + delta < 20);
-  if (tooThin)
-    return fail('Wall thickness must be at least 20 mm on every wall of this straight line');
-  const a = p.nodes[wall.startNodeId]!.pos;
-  const b = p.nodes[wall.endNodeId]!.pos;
-  const dir = { x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) };
-  // Face normals: left is (d.y, -d.x), right is (-d.y, d.x). The centre line moves towards the
-  // growing face by half the change, so the opposite face stays where it was.
-  const normal = side === 'left' ? { x: dir.y, y: -dir.x } : { x: -dir.y, y: dir.x };
-  const shift = ((normal.x + normal.y) * delta) / 2;
-  const result = moveWallPerpendicular(g, wallId, shift);
-  if ('error' in result) return fail(`Cannot grow the wall on that side: ${result.error}`);
+  const derived = state().derived;
+  const check = {
+    wallId,
+    growing: side,
+    roomSides: (id: Id) => derived.roomSides.get(id),
+    storedGrow: (id: Id) => p.walls[id]?.grow,
+  };
+  const result = oneSidedThickness(g, { ...check, delta });
+  if ('error' in result) {
+    if (result.error === 'room') {
+      const roomId = derived.faceRooms.get(result.wallId)?.[result.face];
+      const name = (roomId && p.rooms[roomId]?.name) || 'an unnamed room';
+      const other = lineBlocker(g, { ...check, growing: side === 'left' ? 'right' : 'left' })
+        ? ''
+        : ' or the other side';
+      return fail(`This wall line also borders ${name} on that side. Choose Both sides${other}.`);
+    }
+    if (result.error === 'too-thin') {
+      return fail(
+        `Wall thickness must be at least 20 mm on every wall of this line, and ${wallPhrase(
+          p,
+          derived,
+          result.wallId,
+        )} would be thinner`,
+      );
+    }
+    return fail(`Cannot grow the wall on that side: ${result.message}`);
+  }
   return applyMove('Change wall thickness', result, (draft) => {
-    for (const id of line) draft.walls[id]!.thickness += delta;
+    for (const id of result.line) draft.walls[id]!.thickness += delta;
   });
 }
 

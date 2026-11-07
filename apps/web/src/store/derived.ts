@@ -1,9 +1,11 @@
 import {
   detectRooms,
   innerRoom,
-  roomSidesByWall,
+  faceRoomsByWall,
+  roomSidesOf,
   topologyOf,
   wallFootprint,
+  type FaceRooms,
   type InnerEdge,
   type RoomSides,
 } from '@rp/geometry';
@@ -21,10 +23,18 @@ export interface RoomDerived {
 export interface Derived {
   footprints: Record<Id, Vec2[]>;
   rooms: Record<Id, RoomDerived>;
+  /** Which project room looks into each face of a wall. */
+  faceRooms: Map<Id, FaceRooms>;
+  /** The boolean view of `faceRooms`. */
   roomSides: Map<Id, RoomSides>;
 }
 
-export const emptyDerived = (): Derived => ({ footprints: {}, rooms: {}, roomSides: new Map() });
+export const emptyDerived = (): Derived => ({
+  footprints: {},
+  rooms: {},
+  faceRooms: new Map(),
+  roomSides: new Map(),
+});
 
 const keyOf = (wallIds: readonly Id[]): string => [...wallIds].sort().join('|');
 
@@ -47,5 +57,7 @@ export function derive(p: Project, prev: Derived, dirty: DirtySet): Derived {
     const inner = innerRoom(g, d);
     rooms[room.id] = { inner: inner.polygon, edges: inner.edges, area: d.area };
   }
-  return { footprints, rooms, roomSides: roomSidesByWall(g, detected) };
+  const idByKey = new Map(Object.values(p.rooms).map((r) => [keyOf(r.wallIds), r.id]));
+  const faceRooms = faceRoomsByWall(g, detected, (d) => idByKey.get(d.key) ?? d.key);
+  return { footprints, rooms, faceRooms, roomSides: roomSidesOf(faceRooms) };
 }
