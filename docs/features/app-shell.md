@@ -32,7 +32,7 @@ Web UI:
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - selection routing to wall, opening, ceiling and object editors; the message banner; the empty-selection hint.
 - [SaveStatus.tsx](../../apps/web/src/app/SaveStatus.tsx), [ProjectsDialog.tsx](../../apps/web/src/app/ProjectsDialog.tsx), [bootstrap.ts](../../apps/web/src/app/bootstrap.ts).
 - [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField`.
-- [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `handleKey`, `installShortcuts` (reference-counted: the listener is attached by the first owner and removed when the last cleanup runs; each cleanup is idempotent), `shortcutsInstalled` (true while any owner holds it), `isTyping`, `stepBack`, `TOOL_KEYS`.
+- [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `handleKey`, `escapeKey`, `installShortcuts` (reference-counted: the listener is attached by the first owner and removed when the last cleanup runs; each cleanup is idempotent), `shortcutsInstalled` (true while any owner holds it), `isTyping`, `stepBack`, `TOOL_KEYS`.
 - [testHooks.ts](../../apps/web/src/app/testHooks.ts) - E2E hooks; see [testing.md](testing.md).
 
 Web store:
@@ -44,12 +44,12 @@ Web store:
 1. `Shell` renders `Toolbar`, the narrow note, `PaneGrid` (which holds a `ModuleFrame` each for `PlanView`, `Viewport` (lazy) and `LibraryPanel` when toggled with `PropertiesPanel`), `SaveStatus` and `ProjectsDialog` (when toggled).
 2. Messages: store actions call `fail(message)` -> `uiStore.setMessage` -> the `PropertiesPanel` banner. Many actions return false with a message. The banner shows one message at a time.
 3. Save status: `projectStore.saveStatus` -> `SaveStatus` (saved, saving, unsaved, error with message).
-4. Keys (`handleKey`): Ctrl/Cmd+Z, with Shift for redo, Ctrl+Y; Ctrl+G, Ctrl+Shift+G; Ctrl+D; Escape (also leaves Full screen when it had nothing else to do); Delete or Backspace; R to rotate; arrow keys to nudge (10 mm, Shift 100 mm); V, W, D, C, B, S, M for tools; 1 to 6 toggle helpers.
+4. Keys (`handleKey`): Ctrl/Cmd+Z, with Shift for redo, Ctrl+Y; Ctrl+G, Ctrl+Shift+G; Ctrl+D; Escape (`escapeKey`: abandons a drag, else cancels the tool, else steps the selection back, and only then leaves Full screen); Delete or Backspace; R to rotate; arrow keys to nudge (10 mm, Shift 100 mm); V, W, D, C, B, S, M for tools; 1 to 6 toggle helpers.
 
 ## Rules and invariants
 
 - Shortcuts are ignored while typing in INPUT, TEXTAREA, SELECT or contentEditable (`isTyping`). While a divider (`role="separator"`) has focus, only its movement keys (arrows, Home, End) are ignored; all other shortcuts still work, and Escape clears the selection and cancels the tool.
-- Escape cancels the tool, then steps the selection back (part, object, group, nothing). When neither had anything to do it leaves the Full screen layout.
+- Escape (`escapeKey`) runs in order: abandon a drag in progress (Properties, small window or divider), cancel the tool, step the selection back (part, object, group, nothing), and only when none of those had anything to do leave the Full screen layout. The Layout select calls `escapeKey` from its own key handler, because the global handler ignores a focused select.
 - Panels read the store through per-entity selectors, so an edit re-renders only the affected panel.
 - UI shows lengths through `formatLength` and `LengthField` (see [units-and-length-input.md](units-and-length-input.md)).
 - E2E specs rely on the `data-testid` attributes in `Toolbar` and `PropertiesPanel`; keep them stable.

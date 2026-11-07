@@ -10,6 +10,7 @@ import {
   cornerRect,
   defaultPropsRect,
   dockProps,
+  effectiveMiniCorner,
   enterMode,
   leaveFullScreen,
   miniSize,
@@ -291,6 +292,21 @@ describe('mini window corners', () => {
 
   it('nearestFreeCorner stays put when all corners are blocked', () => {
     expect(nearestFreeCorner('bl', MINI, AREA, { x: 0, y: 0, w: 1200, h: 900 })).toBe('bl');
+  });
+
+  it('effectiveMiniCorner shows the stored corner when it is free', () => {
+    expect(effectiveMiniCorner('br', AREA, props)).toBe('br');
+    expect(effectiveMiniCorner('tl', AREA, null)).toBe('tl');
+  });
+
+  it('effectiveMiniCorner picks the nearest free corner when the stored one is blocked', () => {
+    expect(effectiveMiniCorner('tr', AREA, props)).toBe('br');
+  });
+
+  it('effectiveMiniCorner goes back to the stored corner once Properties moves away', () => {
+    const away = { x: 0, y: 0, w: 600, h: 900 };
+    expect(effectiveMiniCorner('tr', AREA, props)).toBe('br');
+    expect(effectiveMiniCorner('tr', AREA, away)).toBe('tr');
   });
 
   it('shrinks the mini window to fit a tiny area', () => {

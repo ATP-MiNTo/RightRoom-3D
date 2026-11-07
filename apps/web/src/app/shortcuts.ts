@@ -10,6 +10,7 @@ import {
 import { deleteWalls, deleteOpening, previewDeleteWalls } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore, type Tool } from '../store/uiStore';
+import { cancelActiveDrag } from './drag';
 import { useLayoutStore } from './layoutStore';
 
 const TOOL_KEYS: Record<string, Tool> = {
@@ -45,6 +46,17 @@ function stepBack(): boolean {
     else ui.clearSelection();
   } else ui.clearSelection();
   return true;
+}
+
+/**
+ * What Escape does, in order: abandon a drag in progress, cancel the tool, step the selection back,
+ * and only when none of those had anything to do leave Full screen.
+ */
+export function escapeKey(): void {
+  if (cancelActiveDrag()) return;
+  const cancelled = cancelAllTools();
+  const stepped = stepBack();
+  if (!cancelled && !stepped) useLayoutStore.getState().leaveFullScreen();
 }
 
 const SEPARATOR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
@@ -88,10 +100,7 @@ export function handleKey(e: KeyboardEvent): void {
   if (mod || e.altKey) return;
 
   if (key === 'escape') {
-    // Escape leaves Full screen only when it had nothing else to do.
-    const cancelled = cancelAllTools();
-    const stepped = stepBack();
-    if (!cancelled && !stepped) useLayoutStore.getState().leaveFullScreen();
+    escapeKey();
     return;
   }
   if (key === 'delete' || key === 'backspace') {

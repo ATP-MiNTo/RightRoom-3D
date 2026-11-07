@@ -9,7 +9,6 @@ import { Lights } from './Lights';
 import { ObjectMesh } from './ObjectMesh';
 import { startGeometry } from './geometryClient';
 import { frameCamera } from './cameraRig';
-import { useLayoutStore } from '../app/layoutStore';
 
 /** Re-frames the orbit camera whenever a different project is loaded. */
 function CameraFit() {
@@ -30,21 +29,18 @@ function CameraFit() {
 }
 
 /** The canvas renders on demand, so ask for a frame whenever a layout change may have shown it again. */
-function LayoutRedraw() {
+function LayoutRedraw({ redrawKey }: { redrawKey: string }) {
   const invalidate = useThree((s) => s.invalidate);
-  const mode = useLayoutStore((s) => s.mode);
-  const primary = useLayoutStore((s) => s.primary);
-  const slots = useLayoutStore((s) => s.slots);
-  useEffect(() => invalidate(), [invalidate, mode, primary, slots]);
+  useEffect(() => invalidate(), [invalidate, redrawKey]);
   return null;
 }
 
-function Scene() {
+function Scene({ redrawKey }: { redrawKey: string }) {
   const ids = useObjectIds();
   return (
     <>
       <CameraFit />
-      <LayoutRedraw />
+      <LayoutRedraw redrawKey={redrawKey} />
       <Lights />
       <LevelGeometry />
       {ids.map((id) => (
@@ -54,8 +50,11 @@ function Scene() {
   );
 }
 
-/** The 3D view. Renders on demand: only when the scene or the camera changes. */
-export default function Viewport() {
+/**
+ * The 3D view. Renders on demand: only when the scene or the camera changes, or `redrawKey`
+ * changes (the parent changes it when a layout change may have shown the view again).
+ */
+export default function Viewport({ redrawKey }: { redrawKey: string }) {
   useEffect(() => startGeometry(), []);
   return (
     <Canvas
@@ -68,7 +67,7 @@ export default function Viewport() {
       }
     >
       <color attach="background" args={['#dfe3e8']} />
-      <Scene />
+      <Scene redrawKey={redrawKey} />
       <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />
     </Canvas>
   );

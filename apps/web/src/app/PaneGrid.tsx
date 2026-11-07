@@ -8,12 +8,11 @@ import {
   clampSplitW,
   clampViewportH,
   effectivePropsRect,
-  miniSize,
-  nearestFreeCorner,
 } from './layout';
 import { useLayoutStore } from './layoutStore';
 import { setPropsVars } from './ModuleFrame';
 import { Splitter } from './Splitter';
+import { useWorkArea } from './workAreaStore';
 
 interface Measured {
   mainW: number;
@@ -48,7 +47,6 @@ export function PaneGrid({ children }: { children: ReactNode }) {
   const slots = useLayoutStore((s) => s.slots);
   const primary = useLayoutStore((s) => s.primary);
   const propsRect = useLayoutStore((s) => s.propsRect);
-  const miniCorner = useLayoutStore((s) => s.miniCorner);
 
   // Applies the stored layout, clamped to the current window, then reads back what the grid made of it.
   const sync = useCallback(() => {
@@ -76,11 +74,8 @@ export function PaneGrid({ children }: { children: ReactNode }) {
       const rect = effectivePropsRect(state.propsRect, area);
       const props = m.querySelector<HTMLElement>('[data-module="props"]');
       if (props) setPropsVars(props, rect);
-      // The small window moves to a free corner when Properties lands on it.
-      if (state.mode === 'overlay') {
-        const free = nearestFreeCorner(state.miniCorner, miniSize(area), area, rect);
-        if (free !== state.miniCorner) state.setMiniCorner(free);
-      }
+      // The small window derives its corner from this; the stored corner is never rewritten here.
+      useWorkArea.getState().setArea(area);
     }
     const topRight = m.querySelector('[data-slot="topRight"]')?.getBoundingClientRect();
     const next = {
@@ -116,7 +111,6 @@ export function PaneGrid({ children }: { children: ReactNode }) {
     slots,
     primary,
     propsRect,
-    miniCorner,
     storedSideW,
     storedViewportH,
     storedSplitW,

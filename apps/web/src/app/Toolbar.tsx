@@ -9,6 +9,7 @@ import type { HelperSettings } from '@rp/geometry';
 import { LengthField } from './fields';
 import { MODES, MODE_NAMES, type LayoutMode } from './layout';
 import { useLayoutStore } from './layoutStore';
+import { escapeKey } from './shortcuts';
 
 const TOOLS: { tool: Tool; label: string; key: string }[] = [
   { tool: 'select', label: 'Select', key: 'V' },
@@ -219,6 +220,12 @@ export function Toolbar({
           data-testid="layout-mode"
           value={layoutMode}
           onChange={(e) => useLayoutStore.getState().setMode(e.target.value as LayoutMode)}
+          onKeyDown={(e) => {
+            // The global shortcuts ignore a focused select, so Escape is handled here.
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            escapeKey();
+          }}
         >
           {MODES.map((m) => (
             <option key={m} value={m}>

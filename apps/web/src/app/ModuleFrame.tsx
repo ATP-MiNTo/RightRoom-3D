@@ -5,6 +5,7 @@ import {
   SLOTS,
   SLOT_NAMES,
   clampRect,
+  effectiveMiniCorner,
   effectivePropsRect,
   miniSize,
   moduleRole,
@@ -19,7 +20,8 @@ import {
   type ViewId,
 } from './layout';
 import { useLayoutStore } from './layoutStore';
-import { beginDrag } from './windowDrag';
+import { beginDrag } from './drag';
+import { useWorkArea } from './workAreaStore';
 
 /** Writes the floating Properties rectangle into CSS custom properties on its window. */
 export function setPropsVars(el: HTMLElement, r: Rect): void {
@@ -148,8 +150,15 @@ export function ModuleFrame({ id, children }: { id: ModuleId; children: ReactNod
   const mode = useLayoutStore((s) => s.mode);
   const primary = useLayoutStore((s) => s.primary);
   const slot = useLayoutStore((s) => slotOf(s.slots, id));
-  const corner = useLayoutStore((s) => s.miniCorner);
+  const storedCorner = useLayoutStore((s) => s.miniCorner);
+  const propsRect = useLayoutStore((s) => s.propsRect);
+  const workArea = useWorkArea((s) => s.area);
   const role = moduleRole({ mode, primary }, id);
+  // The stored corner is the user's snap. The corner shown steps aside while Properties covers it.
+  const corner =
+    role === 'mini' && workArea
+      ? effectiveMiniCorner(storedCorner, workArea, effectivePropsRect(propsRect, workArea))
+      : storedCorner;
   const pane = mode === 'split' && isView(id) ? (primary === id ? 'left' : 'right') : undefined;
 
   // Pointer offsets are measured against the work area (the parent `main`).
@@ -178,6 +187,7 @@ export function ModuleFrame({ id, children }: { id: ModuleId; children: ReactNod
         commit: (dx, dy) => {
           if (dx !== 0 || dy !== 0) useLayoutStore.getState().setPropsRect(at(dx, dy));
         },
+        cancel: () => setPropsVars(el, start),
       });
       return;
     }
@@ -192,6 +202,8 @@ export function ModuleFrame({ id, children }: { id: ModuleId; children: ReactNod
       el.style.setProperty('right', 'auto');
       el.style.setProperty('bottom', 'auto');
     };
+    const clearInline = () =>
+      ['left', 'top', 'right', 'bottom'].forEach((k) => el.style.removeProperty(k));
     beginDrag(e, 'moving', {
       live: (dx, dy) => place(at(dx, dy)),
       commit: (dx, dy) => {
@@ -203,9 +215,11 @@ export function ModuleFrame({ id, children }: { id: ModuleId; children: ReactNod
           area,
           effectivePropsRect(state.propsRect, area),
         );
-        ['left', 'top', 'right', 'bottom'].forEach((k) => el.style.removeProperty(k));
+        clearInline();
         state.setMiniCorner(next);
       },
+      // A cancelled drag changes nothing: the window goes back to the corner it was in.
+      cancel: clearInline,
     });
   };
 
@@ -221,6 +235,7 @@ export function ModuleFrame({ id, children }: { id: ModuleId; children: ReactNod
           useLayoutStore.getState().setPropsRect(resizeRect(start, dx, dy, area));
         }
       },
+      cancel: () => setPropsVars(el, start),
     });
   };
 

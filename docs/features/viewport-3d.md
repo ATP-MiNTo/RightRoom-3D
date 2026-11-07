@@ -19,7 +19,7 @@ Not built (PRD): textures and the material library, walk and top-down cameras, r
 
 Web viewport:
 
-- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props), `Scene`, `CameraFit`, `LayoutRedraw` (invalidates the on-demand canvas after a layout change; see [layout.md](layout.md)).
+- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props; takes a `redrawKey` string prop), `Scene`, `CameraFit`, `LayoutRedraw` (takes the `redrawKey` prop and invalidates the on-demand canvas whenever it changes; the viewport does not import the layout store, see [layout.md](layout.md)).
 - [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - `createSurfaces`, `setGeometry`, the swap effect, disposal.
 - [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) - `ObjectMesh`, `PartMesh`: position, yaw, mirror scale, part rotation and colour.
 - [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) - `partGeometry` for box, cylinder, L-shape and wedge.
@@ -53,6 +53,7 @@ Geometry:
 
 ## Tests
 
+- [Viewport.test.tsx](../../apps/web/src/viewport3d/Viewport.test.tsx) - with react-three-fiber mocked: demand frameloop, and one `invalidate` per `redrawKey` change.
 - [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - level surface materials.
 - [glbFit.test.ts](../../apps/web/src/viewport3d/glbFit.test.ts), [objectTransform.test.ts](../../apps/web/src/viewport3d/objectTransform.test.ts), [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts).
 - [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - 3D render and geometry report. [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts) - `objectBox`. [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts) - `lastMeshUpdateMs`.

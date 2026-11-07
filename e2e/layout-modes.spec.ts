@@ -241,3 +241,97 @@ test('Move to arrangements are remembered across a reload', async ({ page }) => 
   await expect(page.getByTestId('module-props')).toHaveAttribute('data-slot', 'left');
   await expect(page.getByTestId('module-plan')).toHaveAttribute('data-slot', 'bottomRight');
 });
+
+const storedLayout = (page: Page) => page.evaluate(() => localStorage.getItem('rp.layout'));
+
+test('Escape right after choosing Full screen from the Layout select returns to Default', async ({
+  page,
+}) => {
+  await chooseMode(page, 'Full screen');
+  await expect(page.getByTestId('layout-mode')).toHaveValue('fullscreen');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('layout-mode')).toHaveValue('default');
+  await expect(page.locator('main')).toHaveAttribute('data-layout-mode', 'default');
+});
+
+test('Escape during a Properties drag cancels the drag and leaves the layout alone', async ({
+  page,
+}) => {
+  await chooseMode(page, 'Full screen');
+  const before = await storedLayout(page);
+  const start = await box(page, 'module-props');
+  const header = await box(page, 'header-props');
+  const from = { x: header.x + 24, y: header.y + header.height / 2 };
+
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 300, from.y + 200, { steps: 5 });
+  expect((await box(page, 'module-props')).x).toBeLessThan(start.x - 200);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => near(await box(page, 'module-props'), start)).toBe(true);
+  await page.mouse.up();
+
+  await expect(page.getByTestId('layout-mode')).toHaveValue('fullscreen');
+  expect(near(await box(page, 'module-props'), start)).toBe(true);
+  expect(await storedLayout(page)).toBe(before);
+});
+
+test('a cancelled mini window drag does not pin it, and a resize keeps its corner', async ({
+  page,
+}) => {
+  await chooseMode(page, 'Overlay');
+  const mini = page.getByTestId('module-view3d');
+  const corner = await mini.getAttribute('data-corner');
+  const rest = await box(page, 'module-view3d');
+  const header = await box(page, 'header-view3d');
+  const from = { x: header.x + 24, y: header.y + header.height / 2 };
+
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 400, from.y - 100, { steps: 5 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(mini).toHaveAttribute('data-corner', corner!);
+  await expect.poll(async () => near(await box(page, 'module-view3d'), rest)).toBe(true);
+  expect(await mini.getAttribute('style')).not.toMatch(/left|top|right|bottom/);
+
+  // shrinking the window moves it, never the stored corner
+  const stored = async () =>
+    (JSON.parse((await storedLayout(page)) ?? '{}') as { miniCorner?: string }).miniCorner;
+  const before = await stored();
+  await page.setViewportSize({ width: 1100, height: 640 });
+  await expect(page.locator('main')).toHaveAttribute('data-layout-mode', 'overlay');
+  expect(await stored()).toBe(before);
+  expect(await mini.getAttribute('style')).not.toMatch(/left|top|right|bottom/);
+});
+
+test('the mini window returns to its chosen corner after the window shrinks and grows back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await chooseMode(page, 'Overlay');
+  const mini = page.getByTestId('module-view3d');
+  // make Properties shorter, so the bottom right corner is free at this size
+  const handle = await box(page, 'props-resize');
+  await page.mouse.move(handle.x + 8, handle.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 8, handle.y - 92, { steps: 5 });
+  await page.mouse.up();
+  const area = await mainBox(page);
+  await dragWindowTo(page, 'view3d', area.x + area.width - 200, area.y + area.height - 150);
+  await expect(mini).toHaveAttribute('data-corner', 'br');
+
+  await page.setViewportSize({ width: 1400, height: 700 });
+  const small = await mainBox(page);
+  expect(small.height).toBeLessThan(area.height - 100);
+  expect(overlap(await box(page, 'module-view3d'), await box(page, 'module-props'))).toBe(false);
+
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await expect(mini).toHaveAttribute('data-corner', 'br');
+  const back = await mainBox(page);
+  const m = await box(page, 'module-view3d');
+  expect(m.x + m.width).toBeCloseTo(back.x + back.width - 12, 0);
+  expect(m.y + m.height).toBeCloseTo(back.y + back.height - 12, 0);
+  const stored = JSON.parse((await storedLayout(page)) ?? '{}') as { miniCorner?: string };
+  expect(stored.miniCorner).toBe('br');
+});

@@ -274,6 +274,19 @@ export function nearestFreeCorner(
   return free ? next : current;
 }
 
+/**
+ * The corner the small window is shown in. `stored` is the user's last snap and is never changed
+ * by this: while Properties covers it the window shows in the nearest free corner, and it returns
+ * to `stored` as soon as Properties leaves.
+ */
+export function effectiveMiniCorner(
+  stored: MiniCorner,
+  area: Area,
+  propsRect: Rect | null,
+): MiniCorner {
+  return nearestFreeCorner(stored, miniSize(area), area, propsRect);
+}
+
 // ---- storage ----
 
 const size = (v: unknown): number | null =>
