@@ -1,6 +1,6 @@
 import { memo, type ReactElement } from 'react';
 import { formatLength } from '@rp/units';
-import type { Id, Part } from '@rp/schema';
+import { isDoorKind, openingHinge, openingSwing, type Id, type Part } from '@rp/schema';
 import { useDragStore } from '../store/dragStore';
 import { useProjectStore } from '../store/projectStore';
 import {
@@ -90,12 +90,12 @@ export const OpeningSymbol = memo(function OpeningSymbol({ id }: { id: Id }) {
   if (!o || !wall || !a || !b) return null;
   const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   const h = wall.thickness / 2;
-  const door = o.kind.endsWith('Door');
-  const side = o.swing === 'in' ? -1 : 1;
+  const door = isDoorKind(o.kind);
+  const side = openingSwing(o) === 'in' ? -1 : 1;
   const u0 = o.offset;
   const u1 = o.offset + o.width;
-  const hingeU = o.hinge === 'right' ? u1 : u0;
-  const farU = o.hinge === 'right' ? u0 : u1;
+  const hingeU = openingHinge(o) === 'right' ? u1 : u0;
+  const farU = openingHinge(o) === 'right' ? u0 : u1;
   const tipY = side * o.width;
   const cross = -tipY * (farU - hingeU);
   const showSwing = o.kind === 'swingDoor' || o.kind === 'doubleDoor';

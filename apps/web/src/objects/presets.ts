@@ -192,8 +192,9 @@ export const PRESET_LABELS: Record<PresetId, string> = {
 };
 
 export interface Placement {
-  roomId: Id;
-  variantId: Id;
+  /** Both are left out for a point outside every room. */
+  roomId?: Id;
+  variantId?: Id;
   position: Vec3;
   rotationY?: number;
 }
@@ -213,8 +214,8 @@ export function newObjectFrom(
   const object: SceneObject = {
     id,
     name,
-    roomId: at.roomId,
-    variantId: at.variantId,
+    ...(at.roomId !== undefined ? { roomId: at.roomId } : {}),
+    ...(at.variantId !== undefined ? { variantId: at.variantId } : {}),
     kind,
     position: at.position,
     rotation: { x: 0, y: at.rotationY ?? 0, z: 0 },

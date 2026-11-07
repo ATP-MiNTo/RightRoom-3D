@@ -88,8 +88,10 @@ export interface CeilingSection {
 export interface SceneObject {
   id: Id;
   name: string;
-  roomId: Id;
-  variantId: Id;
+  /** Absent when the object stands outside every room. */
+  roomId?: Id;
+  /** The variant of `roomId`; absent together with it. */
+  variantId?: Id;
   kind: 'furniture' | 'column' | 'beam' | 'platform';
   /** Bottom centre of the footprint; y = 0 is the floor. */
   position: Vec3;

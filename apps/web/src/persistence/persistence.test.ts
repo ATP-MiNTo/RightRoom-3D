@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyProject } from '@rp/schema';
-import { bootstrap, isBootstrapDone, switchProject } from '../app/bootstrap';
+import { createEmptyProject, type Project } from '@rp/schema';
+import { bootstrap, flushSave, isBootstrapDone, switchProject } from '../app/bootstrap';
+import { addPreset, makeLibraryItem, partsOf, placeLibraryItem } from '../objects/actions';
 import { drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { cacheAsset, cachedAsset, loadAssets, putAsset, sha256Hex } from './assets';
@@ -282,5 +283,57 @@ describe('bootstrap', () => {
     await reload();
     expect(await db.projects.count()).toBe(1);
     expect(await lastProjectId(db)).toBe(store.getState().project.id);
+  });
+});
+
+describe('opening a project with stale linked library copies', () => {
+  afterEach(() => setDbForTests(null));
+
+  it('saves the synced parts without writing history rows', async () => {
+    setDbForTests(db);
+    // build a project with a room and a linked copy, saved with its history
+    const auto = startAutosave(store, db);
+    drawWall({ x: 0, y: 0 }, { x: 4100, y: 0 }, 100);
+    drawWall({ x: 4100, y: 0 }, { x: 4100, y: 3600 }, 100);
+    drawWall({ x: 4100, y: 3600 }, { x: 0, y: 3600 }, 100);
+    drawWall({ x: 0, y: 3600 }, { x: 0, y: 0 }, 100);
+    const src = addPreset('cabinet', 1000, 1000)!;
+    const item = makeLibraryItem(store.getState().project, src, {
+      name: 'Cabinet',
+      category: 'furniture',
+      tags: [],
+    })!;
+    const linked = placeLibraryItem(item, 2000, 1000, 'linked')!;
+    await auto.flush();
+    auto.stop();
+    const id = store.getState().project.id;
+    const rowsBefore = await db.history.count();
+    const cursorBefore = (await db.meta.get(`cursor:${id}`))!.value;
+    expect(rowsBefore).toBeGreaterThan(0);
+
+    // the library item changes while the project is closed
+    const edited = {
+      ...item,
+      parts: item.parts.map((p) =>
+        p.name === 'Leg front-left'
+          ? { ...p, shape: { kind: 'box' as const, size: { x: 90, y: 100, z: 50 } } }
+          : p,
+      ),
+    };
+    await putLibraryItem(db, edited);
+
+    store.setState(store.getInitialState(), true);
+    await bootstrap();
+    expect(store.getState().project.id).toBe(id);
+    expect(store.getState().saveStatus).toBe('unsaved');
+    await flushSave();
+
+    const leg = (parts: ReturnType<typeof partsOf>) =>
+      parts.find((p) => p.name === 'Leg front-left')!.shape as { size: { x: number } };
+    const saved = (await db.projects.get(id))!.doc as Project;
+    expect(leg(partsOf(saved, linked)).size.x).toBe(90);
+    expect(await db.history.count()).toBe(rowsBefore);
+    expect((await db.meta.get(`cursor:${id}`))!.value).toBe(cursorBefore);
+    expect(store.getState().history.cursor).toBe(cursorBefore);
   });
 });

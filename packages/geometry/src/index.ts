@@ -20,4 +20,5 @@ export * from './aabbIndex';
 export * from './collision';
 export * from './snap';
 export * from './glbScale';
+export * from './interiorPoint';
 export * from './wallSnap';

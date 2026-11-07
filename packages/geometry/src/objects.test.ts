@@ -360,5 +360,6 @@ describe('scaleFromTarget', () => {
   });
   it('rejects a flat model on a typed axis', () => {
     expect(() => scaleFromTarget({ w: 1, d: 0, h: 1 }, { d: 500 }, true)).toThrow(RangeError);
+    expect(() => scaleFromTarget({ w: 1, d: 0, h: 1 }, { d: 500 }, true)).toThrow(/depth/);
   });
 });

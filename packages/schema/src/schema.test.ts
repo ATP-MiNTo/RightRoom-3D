@@ -3,6 +3,9 @@ import {
   NewerSchemaError,
   SchemaValidationError,
   checkIntegrity,
+  isDoorKind,
+  openingHinge,
+  openingSwing,
   createEmptyProject,
   migrateProject,
   newId,
@@ -53,6 +56,26 @@ describe('parseProject', () => {
     const back = parseProject(JSON.parse(JSON.stringify(p)));
     expect('flipX' in back.parts.p1!).toBe(false);
     expect(back.parts.p1).toEqual(part);
+  });
+
+  it('parses objects with and without a room', () => {
+    const base = {
+      name: 'x',
+      kind: 'furniture' as const,
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      partIds: [],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    const p = sample();
+    p.objects.old = { ...base, id: 'old', roomId: 'r1', variantId: 'v1' };
+    p.objects.outside = { ...base, id: 'outside' };
+    const back = parseProject(JSON.parse(JSON.stringify(p)));
+    expect(back.objects.old).toEqual(p.objects.old);
+    expect(back.objects.outside).toEqual(p.objects.outside);
+    expect('roomId' in back.objects.outside!).toBe(false);
   });
 
   it('rejects fractional millimetres and names the field path', () => {
@@ -188,6 +211,24 @@ describe('checkIntegrity', () => {
     expect(text).toMatch(/part p1: unknown object other/);
   });
 
+  it('accepts an object with no room and still rejects an unknown room', () => {
+    const p = sample();
+    p.objects.o1 = {
+      id: 'o1',
+      name: 'x',
+      kind: 'furniture',
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      partIds: [],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    expect(checkIntegrity(p)).toEqual([]);
+    p.objects.o1.roomId = 'nope';
+    expect(checkIntegrity(p).join('\n')).toMatch(/object o1: unknown room nope/);
+  });
+
   it('reports dangling object, part and room references', () => {
     const p = sample();
     p.rooms.r1 = {
@@ -259,5 +300,22 @@ describe('other parsers', () => {
     const a = newId();
     expect(a).toHaveLength(12);
     expect(newId()).not.toBe(a);
+  });
+});
+
+describe('opening helpers', () => {
+  it('treats every kind ending in Door as a door', () => {
+    expect(isDoorKind('swingDoor')).toBe(true);
+    expect(isDoorKind('slidingDoor')).toBe(true);
+    expect(isDoorKind('doubleDoor')).toBe(true);
+    expect(isDoorKind('fixedWindow')).toBe(false);
+    expect(isDoorKind('casementWindow')).toBe(false);
+  });
+
+  it('defaults a missing swing to in and a missing hinge to left', () => {
+    expect(openingSwing({})).toBe('in');
+    expect(openingSwing({ swing: 'out' })).toBe('out');
+    expect(openingHinge({})).toBe('left');
+    expect(openingHinge({ hinge: 'right' })).toBe('right');
   });
 });

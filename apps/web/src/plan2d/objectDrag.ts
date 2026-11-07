@@ -13,7 +13,7 @@ import {
   type SnapNeighbour,
   type WallFaceLine,
 } from '@rp/geometry';
-import type { Id, Project, Vec3 } from '@rp/schema';
+import { openingSwing, type Id, type Project, type Vec3 } from '@rp/schema';
 import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
 import { expandToLeaves } from '../objects/selection';
@@ -98,7 +98,7 @@ export function swingZones(p: Project): OBB2[] {
         { x: (b.x - a.x) / len, y: (b.y - a.y) / len },
         o.offset,
         o.width,
-        o.swing === 'in' ? -1 : 1,
+        openingSwing(o) === 'in' ? -1 : 1,
       ),
     );
   }

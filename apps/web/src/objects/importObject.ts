@@ -2,18 +2,18 @@ import type { Id, Part } from '@rp/schema';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { newObjectFrom } from './presets';
-import { roomAt } from './actions';
+import { hasRooms, roomAt } from './actions';
 import { defaultPlacement } from './defaultPlacement';
 
 /** Places an imported single-part object in the middle of the first room. */
 export function addImported(name: string, template: Omit<Part, 'id' | 'objectId'>): Id | null {
   const s = useProjectStore.getState();
   const at = defaultPlacement();
-  const room = roomAt(s.project, s.derived, at.x, at.z);
-  if (!room) {
+  if (!hasRooms(s.project)) {
     useUiStore.getState().setMessage('Draw a room first, then import models into it');
     return null;
   }
+  const room = roomAt(s.project, s.derived, at.x, at.z);
   const { object, parts } = newObjectFrom(name, 'furniture', [template], {
     ...room,
     position: { x: at.x, y: 0, z: at.z },

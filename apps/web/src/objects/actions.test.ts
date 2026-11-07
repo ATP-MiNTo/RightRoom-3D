@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyProject, type Id, type LibraryItem } from '@rp/schema';
-import { deleteWalls, drawWall } from '../store/actions';
+import { deleteWalls, drawWall, previewDeleteWalls } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
+import { defaultPlacement } from './defaultPlacement';
 import {
   addPreset,
   alignObjects,
@@ -207,6 +208,149 @@ describe('duplicate and groups', () => {
   });
 });
 
+describe('deleting groups with locked members', () => {
+  it('keeps the locked member of a pair and dissolves the group', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    updateObject(b, { locked: true });
+    expect(deleteObjects([g])).toBe(true);
+    expect(project().objects[a]).toBeUndefined();
+    expect(project().objects[b]).toBeDefined();
+    expect(project().objects[b]!.groupId).toBeUndefined();
+    expect(project().objects[g]).toBeUndefined();
+  });
+
+  it('deletes the unlocked members of a trio and leaves the locked one ungrouped', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const c = add('box', 3000, 1000);
+    const g = groupObjects([a, b, c])!;
+    updateObject(c, { locked: true });
+    expect(deleteObjects([g])).toBe(true);
+    expect(project().objects[a]).toBeUndefined();
+    expect(project().objects[b]).toBeUndefined();
+    expect(project().objects[c]).toBeDefined();
+    expect('groupId' in project().objects[c]!).toBe(false);
+    expect(project().objects[g]).toBeUndefined();
+  });
+
+  it('refuses when every member is locked and changes nothing', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    updateObject(a, { locked: true });
+    updateObject(b, { locked: true });
+    const before = project();
+    expect(deleteObjects([g])).toBe(false);
+    expect(project()).toBe(before);
+    expect(useUiStore.getState().message).toMatch(/locked/i);
+  });
+});
+
+describe('objects outside every room', () => {
+  const OUT = { x: 9000, z: 9000 };
+
+  it('places a preset without a room key when the point is outside every room', () => {
+    const id = add('box', OUT.x, OUT.z);
+    const o = project().objects[id]!;
+    expect('roomId' in o).toBe(false);
+    expect('variantId' in o).toBe(false);
+    expect(o.position).toMatchObject({ x: OUT.x, z: OUT.z });
+  });
+
+  it('still says to draw a room first when the project has no rooms at all', () => {
+    store().loadProject(createEmptyProject('Bare'));
+    expect(addPreset('box', 1000, 1000)).toBeNull();
+    expect(useUiStore.getState().message).toMatch(/draw a room first/i);
+  });
+
+  it('places library items outside every room without a room key', () => {
+    const src = add('cabinet', 1000, 1000);
+    const item = makeLibraryItem(project(), src, { name: 'C', category: 'f', tags: [] })!;
+    const out = placeLibraryItem(item, OUT.x, OUT.z, 'linked')!;
+    expect('roomId' in project().objects[out]!).toBe(false);
+    const inside = placeLibraryItem(item, 2000, 1000, 'linked')!;
+    expect(project().objects[inside]!.roomId).toBeDefined();
+  });
+
+  it('keeps an object standing outside when room 1 is removed', () => {
+    const roomId = Object.keys(project().rooms)[0]!;
+    const outside = add('box', OUT.x, OUT.z);
+    const inside = add('box', 2000, 1800);
+    deleteWalls(project().rooms[roomId]!.wallIds);
+    expect(project().rooms[roomId]).toBeUndefined();
+    expect(project().objects[inside]).toBeUndefined();
+    expect(project().objects[outside]).toBeDefined();
+  });
+
+  it('does not count objects outside any room when asking what a wall delete would remove', () => {
+    const room = Object.values(project().rooms)[0]!;
+    add('box', OUT.x, OUT.z);
+    expect(previewDeleteWalls([room.wallIds[0]!])).toEqual([]);
+    add('box', 2000, 1800);
+    expect(previewDeleteWalls([room.wallIds[0]!])).toEqual([
+      { roomId: room.id, name: room.name, objectCount: 1 },
+    ]);
+  });
+
+  it('drops the room of an object moved out of every room and sets it again on return', () => {
+    const roomId = Object.keys(project().rooms)[0]!;
+    const id = add('box', 2000, 1800);
+    expect(project().objects[id]!.roomId).toBe(roomId);
+    placeObjects({ [id]: { x: OUT.x, y: 0, z: OUT.z } });
+    expect('roomId' in project().objects[id]!).toBe(false);
+    expect('variantId' in project().objects[id]!).toBe(false);
+    placeObjects({ [id]: { x: 2000, y: 0, z: 1800 } });
+    expect(project().objects[id]!.roomId).toBe(roomId);
+    expect(project().objects[id]!.variantId).toBe(project().rooms[roomId]!.activeVariantId);
+  });
+
+  it('groups objects outside every room, and the group has no room either', () => {
+    const a = add('box', OUT.x, OUT.z);
+    const b = add('box', OUT.x + 1000, OUT.z);
+    const g = groupObjects([a, b])!;
+    expect(g).toBeTruthy();
+    expect('roomId' in project().objects[g]!).toBe(false);
+    expect('variantId' in project().objects[g]!).toBe(false);
+    const inside = add('box', 2000, 1800);
+    expect(groupObjects([inside, add('box', OUT.x, OUT.z + 1000)])).toBeNull();
+    expect(useUiStore.getState().message).toMatch(/different rooms/i);
+  });
+
+  it('gives a group the room under its centre when members move back inside', () => {
+    const roomId = Object.keys(project().rooms)[0]!;
+    const a = add('box', OUT.x, OUT.z);
+    const b = add('box', OUT.x + 1000, OUT.z);
+    const g = groupObjects([a, b])!;
+    moveObjects([g], { x: -OUT.x + 1500, z: -OUT.z + 1500 });
+    for (const id of [a, b, g]) expect(project().objects[id]!.roomId).toBe(roomId);
+  });
+});
+
+describe('default placement in an L-shaped room', () => {
+  it('puts toolbar-added objects inside the room even when its bounding-box centre is outside', () => {
+    store().loadProject(createEmptyProject('L'));
+    const pts = [
+      [0, 0],
+      [6000, 0],
+      [6000, 1000],
+      [1000, 1000],
+      [1000, 6000],
+      [0, 6000],
+    ] as const;
+    pts.forEach(([x, y], i) => {
+      const [nx, ny] = pts[(i + 1) % pts.length]!;
+      drawWall({ x, y }, { x: nx, y: ny }, 100);
+    });
+    const roomId = Object.keys(project().rooms)[0]!;
+    expect(roomAt(project(), store().derived, 3000, 3000)).toBeNull();
+    const at = defaultPlacement();
+    const id = addPreset('box', at.x, at.z)!;
+    expect(project().objects[id]!.roomId).toBe(roomId);
+  });
+});
+
 describe('rooms of moved objects and groups', () => {
   /** A second 4000 x 3500 room to the right of the one drawn in beforeEach. */
   function secondRoom() {
@@ -329,6 +473,55 @@ describe('library items', () => {
     expect(legWidth(detached)).toBe(50);
     expect(syncLinkedItems([edited])).toBe(0);
     expect(syncLinkedItems([])).toBe(0);
+  });
+
+  describe('syncing on open', () => {
+    const edit = (item: LibraryItem, width: number): LibraryItem => ({
+      ...item,
+      parts: item.parts.map((p) =>
+        p.name === 'Leg front-left'
+          ? { ...p, shape: { kind: 'box', size: { x: width, y: 100, z: 50 } } }
+          : p,
+      ),
+    });
+
+    it('keeps the history cursor and redo branch intact', () => {
+      const { item, linked } = withLibrary();
+      const moved = add('box', 500, 500);
+      store().undo();
+      const { lastSeq, cursor, entries } = store().history;
+      const journal = store().journal;
+      expect(cursor).toBeLessThan(lastSeq);
+      expect(syncLinkedItems([edit(item, 90)])).toBe(1);
+      expect(legWidth(linked)).toBe(90);
+      expect(store().history.lastSeq).toBe(lastSeq);
+      expect(store().history.cursor).toBe(cursor);
+      expect(store().history.entries).toBe(entries);
+      expect(store().journal).toBe(journal);
+      expect(store().saveStatus).toBe('unsaved');
+      expect(store().redo()).toBe(true);
+      expect(project().objects[moved]).toBeDefined();
+    });
+
+    it('applies two stale items in one commit', () => {
+      const first = withLibrary();
+      const src2 = add('cabinet', 1000, 2500);
+      const item2 = makeLibraryItem(project(), src2, { name: 'Cab 2', category: 'f', tags: [] })!;
+      const linked2 = placeLibraryItem(item2, 2000, 2500, 'linked')!;
+      const version = store().change.version;
+      expect(syncLinkedItems([edit(first.item, 90), edit(item2, 70)])).toBe(2);
+      expect(store().change.version).toBe(version + 1);
+      expect(legWidth(first.linked)).toBe(90);
+      expect(legWidth(linked2)).toBe(70);
+      expect(legWidth(first.detached)).toBe(50);
+    });
+
+    it('does not commit when nothing is stale', () => {
+      const { item } = withLibrary();
+      const version = store().change.version;
+      expect(syncLinkedItems([item])).toBe(0);
+      expect(store().change.version).toBe(version);
+    });
   });
 
   it('keeps a mirrored linked copy equal to its item and mirrored', () => {
