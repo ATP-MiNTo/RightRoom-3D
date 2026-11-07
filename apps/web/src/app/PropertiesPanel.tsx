@@ -34,9 +34,9 @@ import { LengthField } from './fields';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from './InfoHint';
 
-const FACES: Record<'left' | 'right', { title: string; hint: HintKey }> = {
-  left: { title: 'Left face', hint: 'wall-face-left' },
-  right: { title: 'Right face', hint: 'wall-face-right' },
+const FACE_HINTS: Record<'left' | 'right', HintKey> = {
+  left: 'wall-face-left',
+  right: 'wall-face-right',
 };
 
 const KINDS: [OpeningKind, string][] = [
@@ -137,7 +137,12 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
         onCommit={(mm) => moveWall(id, mm)}
       />
       {(['left', 'right'] as const).map((side) => (
-        <HintGroup key={side} title={FACES[side].title} hint={FACES[side].hint} suffix={side}>
+        <HintGroup
+          key={side}
+          title={side === 'left' ? leftLabel : rightLabel}
+          hint={FACE_HINTS[side]}
+          suffix={side}
+        >
           <CheckWithHint
             hint="wall-skirting"
             label="skirting"
@@ -198,6 +203,10 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
 
 const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
   const o = useOpening(id);
+  const wallId = o?.wallId ?? '';
+  // the same names the wall's face groups and Grow picker use
+  const leftLabel = useProjectStore((s) => faceLabels(s.project, s.derived, wallId).left);
+  const rightLabel = useProjectStore((s) => faceLabels(s.project, s.derived, wallId).right);
   if (!o) return null;
   const set = (patch: Partial<Opening>) => updateOpening(id, patch);
   return (
@@ -273,8 +282,8 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
               value={openingSwing(o)}
               onChange={(e) => set({ swing: e.target.value as 'in' | 'out' })}
             >
-              <option value="in">Towards the left face</option>
-              <option value="out">Towards the right face</option>
+              <option value="in">{`Towards ${leftLabel}`}</option>
+              <option value="out">{`Towards ${rightLabel}`}</option>
             </select>
           </div>
           <div className="field">

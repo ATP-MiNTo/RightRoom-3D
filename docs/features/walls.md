@@ -4,7 +4,7 @@ Status: Built. PRD: [Room builder](../PRD.md#room-builder). Related: [wall-snapp
 
 ## Purpose
 
-A wall is an axis-aligned segment between two nodes of one shared graph, with an even thickness (default 100 mm) and optional skirting and crown on each face. The wall tool (W) draws chains: click, click, or type a length after the first click. Snapping while drawing (corners, midpoints, guides, points on a wall, typed distance along a wall) is described in [wall-snapping.md](wall-snapping.md). A wall that ends on another wall splits it (a T-junction). Selecting one wall shows, for each room it encloses, the inner-face length (editable), the thickness, a "Grow" picker (which face moves outward when the thickness changes; the opposite face stays put), "Move sideways by", skirting and crown toggles per face, and delete. Two rooms that share a wall resize together because both come from one graph.
+A wall is an axis-aligned segment between two nodes of one shared graph, with an even thickness (default 100 mm) and optional skirting and crown on each face. The wall tool (W) draws chains: click, click, or type a length after the first click. Snapping while drawing (corners, midpoints, guides, points on a wall, typed distance along a wall) is described in [wall-snapping.md](wall-snapping.md). A wall that ends on another wall splits it (a T-junction). Selecting one wall shows, for each room it encloses, the inner-face length (editable), the thickness, a "Grow" picker (which face moves outward when the thickness changes; the opposite face stays put), "Move sideways by", skirting and crown toggles per face (each face group is headed by the same face name as the Grow picker), and delete. Two rooms that share a wall resize together because both come from one graph.
 
 Differences from the PRD:
 
@@ -45,7 +45,7 @@ Web store:
 
 - [actions.ts](../../apps/web/src/store/actions.ts) - `nodeAt`, `drawWall`, `applyMove`, `reanchorOpenings`, `setWallInnerLength`, `moveWall`, `setWallThickness`, `setWallGrow`, `setWallTrim`, `previewDeleteWalls`, `removeWalls`, `deleteWalls`.
 - [reconcile.ts](../../apps/web/src/store/reconcile.ts) - `roomsAtRisk`, `reconcile`.
-- [wallRooms.ts](../../apps/web/src/store/wallRooms.ts) - `roomNamesOnFaces`, `faceLabels` (Grow picker labels, from `Derived.faceRooms`) and `wallPhrase` (names a wall in messages).
+- [wallRooms.ts](../../apps/web/src/store/wallRooms.ts) - `roomNamesOnFaces`, `faceLabels` (labels for the Grow picker, the face group headings and the door swing options, from `Derived.faceRooms`) and `wallPhrase` (names a wall in messages).
 
 Web UI:
 
@@ -91,6 +91,7 @@ Workers:
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - integrity: thickness; `grow` round trip.
 - [PropertiesPanel.grow.test.tsx](../../apps/web/src/app/PropertiesPanel.grow.test.tsx) - the Grow picker: Automatic first, unique labels, `setWallGrow`.
 - [wallRooms.test.ts](../../apps/web/src/store/wallRooms.test.ts) - `faceRooms`, `faceLabels`, `wallPhrase`.
+- [PropertiesPanel.test.tsx](../../apps/web/src/app/PropertiesPanel.test.tsx) - "wall face headings": face groups, Grow options and swing options share the labels.
 - [wall-grow.spec.ts](../../e2e/wall-grow.spec.ts) - thicken the top wall outward (picker starts at Automatic), then on both sides; a refused one-sided change next to another room.
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - 400 x 350 cm inner faces; dimension labels.
 - [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts) - move a shared wall 20 cm, both rooms resize.
@@ -98,7 +99,7 @@ Workers:
 
 ## Known gaps and decisions
 
-- Thickness: outer walls grow outward by default and every wall has a Grow picker, as the PRD asks. A wall with no room on either face defaults to Both sides. With one-sided growth, perpendicular end walls at the ends of the line get longer or shorter (known gap, not guarded), and every wall on the straight line changes thickness together. Typed inner lengths are not re-applied after a "Both sides" change, which moves the inner faces. Labels name the room on a face, "Outside" for the empty face of a wall with a room on the other, and compass names for a free-standing wall. The picker has no hint text yet.
+- Thickness: outer walls grow outward by default and every wall has a Grow picker, as the PRD asks. A wall with no room on either face defaults to Both sides. With one-sided growth, perpendicular end walls at the ends of the line get longer or shorter (known gap, not guarded), and every wall on the straight line changes thickness together. Typed inner lengths are not re-applied after a "Both sides" change, which moves the inner faces. Labels (Grow picker, face group headings, door "Towards ..." options) name the room on a face, "Outside" for the empty face of a wall with a room on the other, and compass names for a free-standing wall (Top side and Bottom side for a horizontal one). The picker has no hint text yet.
 - No `materialId` on `WallFace`; no skirting or crown material. Crown defaults are hard-coded in the UI.
 - The `graphOps.ts` helpers duplicate `nodeAt` in the store and are used by tests only.
 - Deleting a wall warns only when objects would be lost. A room without objects vanishes silently. Moves and thickness changes that remove rooms never warn.

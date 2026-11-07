@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
 import { addPreset } from '../objects/actions';
-import { drawWall } from '../store/actions';
+import { addOpening, drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
+import { faceLabels } from '../store/wallRooms';
 import { PropertiesPanel } from './PropertiesPanel';
 import { installShortcuts } from './shortcuts';
 
@@ -21,6 +22,39 @@ function selectTopWall() {
 beforeEach(() => {
   useProjectStore.getState().loadProject(createEmptyProject('Test'));
   useUiStore.getState().clearSelection();
+});
+
+describe('wall face headings', () => {
+  it('uses the room and Outside labels for a wall on a room edge', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    const groups = screen
+      .getAllByRole('group')
+      .map((g) => g.querySelector('legend span')?.textContent);
+    expect(groups).toContain('Outside');
+    expect(groups.some((t) => t && /side$/.test(t) && t !== 'Outside')).toBe(true);
+  });
+
+  it('names the faces of a free-standing horizontal wall Top side and Bottom side', () => {
+    drawWall({ x: 0, y: 0 }, { x: 4000, y: 0 }, 100);
+    const id = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    useUiStore.getState().select('wall', [id]);
+    render(<PropertiesPanel />);
+    expect(screen.getByRole('group', { name: 'Top side' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Bottom side' })).toBeInTheDocument();
+    const grow = screen.getByTestId('wall-grow');
+    expect(within(grow).getByRole('option', { name: 'Top side' })).toBeInTheDocument();
+  });
+
+  it('labels the swing options of a door by the same face names', () => {
+    drawWall({ x: 0, y: 0 }, { x: 4000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 2000, 'swingDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    expect(screen.getByRole('option', { name: 'Towards Top side' })).toHaveValue('in');
+    expect(screen.getByRole('option', { name: 'Towards Bottom side' })).toHaveValue('out');
+  });
 });
 
 describe('PropertiesPanel hints', () => {
@@ -101,8 +135,12 @@ describe('PropertiesPanel hints', () => {
   it('names each face group by its title and describes its checkboxes', () => {
     selectTopWall();
     render(<PropertiesPanel />);
-    expect(screen.getByRole('group', { name: 'Left face' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Right face' })).toBeInTheDocument();
+    const { derived, project } = useProjectStore.getState();
+    const id = useUiStore.getState().selection.ids[0]!;
+    const labels = faceLabels(project, derived, id);
+    expect(screen.getByRole('group', { name: labels.left })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: labels.right })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Left face' })).toBeNull();
     for (const box of screen.getAllByLabelText(/Skirting/)) {
       expect(box).toHaveAccessibleDescription(/baseboard/i);
     }

@@ -44,6 +44,7 @@ Web UI:
 - Test ids under `hint-` are unique on a screen, including a wall between two rooms.
 - The control, not the icon, keeps focus when the icon is hovered.
 - The icon's accessible name is "About {label}". Use `hintLabel` when the label text changes with the selection, as the wall length label does.
+- The wall face groups are headed by the face name from `faceLabels` (room, Outside or compass), not "Left face" and "Right face"; the hint text still explains the left and right of the wall direction.
 - Hint text must match the behaviour in the feature docs. When a rule changes, update the sentence in `hints.ts` and the feature doc together.
 - Ceiling range texts come from the geometry constants, so they follow the limits.
 - Keys 1 to 6 for the helpers are named in the helper hint sentences, not in a tooltip.
