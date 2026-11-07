@@ -916,3 +916,75 @@ fieldset {
   padding: 4px 0;
   border-top: 1px solid var(--line);
 }
+
+.library-header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.maker {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+}
+.maker-body {
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+  min-height: 0;
+}
+.maker-side {
+  overflow: auto;
+}
+.maker-canvas {
+  position: relative;
+  min-height: 0;
+}
+.maker-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.maker-list li {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: 3px 0;
+}
+.maker-row {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  text-align: left;
+}
+.maker-swatch {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+.maker-status {
+  color: var(--danger);
+}
+.maker-result {
+  position: absolute;
+  left: 8px;
+  bottom: 4px;
+  margin: 0;
+}
+.maker-name {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px var(--shadow);
+  z-index: 5;
+}

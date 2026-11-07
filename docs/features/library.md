@@ -1,16 +1,18 @@
 # Library
 
-Status: Partial. PRD: [Custom item library](../PRD.md#objects). Related: [objects.md](objects.md), [glb-import.md](glb-import.md), [projects-and-persistence.md](projects-and-persistence.md).
+Status: Partial. PRD: [Custom item library](../PRD.md#objects). Related: [objects.md](objects.md), [glb-import.md](glb-import.md), [maker.md](maker.md), [projects-and-persistence.md](projects-and-persistence.md).
 
 ## Purpose
 
 Any single object can be saved as a library item (name and category typed; tags are always empty). Items are stored in IndexedDB outside any project and listed in the Library panel (toolbar Library button). Placing an item creates a copy at the middle of the first room, either linked (follows the item) or detached. "Update library item from this object" rewrites the item and every linked copy's parts in one commit. A copy's Linked checkbox links or detaches it. Mirror is a per-copy setting.
 
+Items can also be made in the 3D maker (the panel's "Open 3D maker" button), and a row made there has an "Edit in 3D maker" button; see [maker.md](maker.md).
+
 Built: sharing across projects, linked and detached copies. Not built: thumbnails, tags, groups as items, rename or delete of items, search, placement at a clicked point.
 
 ## Data model
 
-- `LibraryItem {id, name, category, tags, createdAt, dims, parts: PartTemplate[], mirrorX?, thumbnailAssetId?}` in [types.ts](../../packages/schema/src/types.ts); `libraryItemSchema` in [zod.ts](../../packages/schema/src/zod.ts). `thumbnailAssetId` is never set.
+- `LibraryItem {id, name, category, tags, createdAt, dims, parts: PartTemplate[], mirrorX?, thumbnailAssetId?}` in [types.ts](../../packages/schema/src/types.ts); `libraryItemSchema` in [zod.ts](../../packages/schema/src/zod.ts). `thumbnailAssetId` is never set. `maker` is the editable shape list of an item made in the 3D maker (`makerSourceSchema`, at most 100 shapes); items without it parse as before. Such an item has one baked `mesh` part, so placement, linking and the signature treat it like an imported model.
 - On the object: `libraryItemId` and `linkMode` (linked or detached) - see [objects.md](objects.md).
 - Dexie table `library` (indexes `id, category`) in [db.ts](../../apps/web/src/persistence/db.ts).
 - `useLibrary {items, set, upsert}` in [libraryStore.ts](../../apps/web/src/objects/library/libraryStore.ts).
@@ -29,7 +31,7 @@ Web objects:
 
 - [actions.ts](../../apps/web/src/objects/actions.ts) - `libraryPartsOf`, `makeLibraryItem`, `placeLibraryItem`, `propagateLibraryItem`, `syncLinkedItems`.
 - [presets.ts](../../apps/web/src/objects/presets.ts) - `newObjectFrom`.
-- [LibraryPanel.tsx](../../apps/web/src/objects/library/LibraryPanel.tsx) - `LibraryPanel`, `LibraryActions`.
+- [LibraryPanel.tsx](../../apps/web/src/objects/library/LibraryPanel.tsx) - `LibraryPanel` (with the `maker-open` button and `library-edit-<name>` rows), `LibraryActions`.
 - [libraryStore.ts](../../apps/web/src/objects/library/libraryStore.ts) - in-memory items.
 - [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx) - shows `LibraryActions` for non-group objects.
 
@@ -57,10 +59,12 @@ Web UI:
 - [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - "library items": linked copy follows the item; a mirrored linked copy stays mirrored after reopen and update. "syncing on open": cursor and redo kept, two stale items in one commit; "objects outside every room": a library item placed outside has no room.
 - [linked-library.spec.ts](../../e2e/linked-library.spec.ts) - a linked copy updates in two projects; mirror survives reload and update.
 - [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - library rows.
-- No tests for `LibraryPanel` or `libraryStore`.
+- [LibraryPanel.test.tsx](../../apps/web/src/objects/library/LibraryPanel.test.tsx) - the open and edit buttons for the 3D maker. No tests for `libraryStore`.
+- [maker.spec.ts](../../e2e/maker.spec.ts) - a maker item is placed linked and follows an edit.
 
 ## Known gaps and decisions
 
+- "Update library item from this object" drops `maker` (see [maker.md](maker.md)): the item keeps its parts but can no longer be edited in the maker.
 - Groups cannot be saved: `makeLibraryItem` returns null for groups, and `LibraryPanel` ignores the null silently. The inspector hides the actions for groups.
 - No thumbnails, tags, rename, delete or search. Category is free text. `dims` is stored but unused.
 - A GLB library item placed in another project loads its bytes from IndexedDB on first render (see [glb-import.md](glb-import.md)); if the asset row is missing the part stays empty and an error is logged until the asset exists.

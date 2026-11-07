@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAppView } from '../../app/appViewStore';
 import type { Id } from '@rp/schema';
 import { CheckWithHint, FieldLabel, hintIdFor } from '../../app/InfoHint';
 import { getDb } from '../../persistence/db';
@@ -127,7 +128,17 @@ export function LibraryPanel() {
   const items = useLibrary((s) => s.items);
   return (
     <section aria-label="Library" className="library" data-testid="library-panel">
-      <h3>Library</h3>
+      <div className="library-header">
+        <h3>Library</h3>
+        <button
+          type="button"
+          data-testid="maker-open"
+          title="Build a shape from boxes, cylinders and spheres"
+          onClick={() => useAppView.getState().openMaker()}
+        >
+          Open 3D maker
+        </button>
+      </div>
       {items.length === 0 && (
         <p className="hint">Save an object as a library item to reuse it in any project.</p>
       )}
@@ -151,6 +162,15 @@ export function LibraryPanel() {
                 Place {mode}
               </button>
             ))}
+            {item.maker && (
+              <button
+                type="button"
+                data-testid={`library-edit-${item.name}`}
+                onClick={() => useAppView.getState().openMaker(item.id)}
+              >
+                Edit in 3D maker
+              </button>
+            )}
           </li>
         ))}
       </ul>

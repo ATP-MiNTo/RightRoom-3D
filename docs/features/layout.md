@@ -99,6 +99,7 @@ Web UI:
 
 ## Known gaps and decisions
 
+- While the 3D maker is open the windows are replaced (and unmounted) by the maker view; the stored layout is untouched and returns when the maker closes. See [maker.md](maker.md).
 - Entering Overlay with Properties at its default position moves the small window to a free corner at once, so it does not start at the bottom right on a short window.
 - Returning from Full screen restores the mode but not which view was big or left (`primary`).
 - No collapse or hide for a window, no separate arrangement per project, and no touch-specific layout.

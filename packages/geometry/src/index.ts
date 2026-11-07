@@ -28,3 +28,4 @@ export * from './openingLayout';
 export * from './openingGaps';
 export * from './swingSectors';
 export * from './tiltedExtent';
+export * from './maker';

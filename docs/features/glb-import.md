@@ -1,12 +1,14 @@
 # GLB import
 
-Status: Partial. PRD: [Imported 3D models](../PRD.md#objects). Related: [objects.md](objects.md), [library.md](library.md), [viewport-3d.md](viewport-3d.md), [projects-and-persistence.md](projects-and-persistence.md).
+Status: Partial. PRD: [Imported 3D models](../PRD.md#objects). Related: [objects.md](objects.md), [library.md](library.md), [maker.md](maker.md), [viewport-3d.md](viewport-3d.md), [projects-and-persistence.md](projects-and-persistence.md).
 
 ## Purpose
 
 The toolbar's Import GLB accepts embedded `.glb` files only; other formats get a message to convert first. Draco and Meshopt compressed models load like any other. A model that requires some other extension we cannot decode (for example KHR_texture_basisu) is refused with a message naming it. A dialog shows the model's natural size in cm and lets the user type the real W, D and H. "Keep proportions" scales the other axes from the first typed value. It warns above 100,000 triangles. "Place model" stores the bytes as a content-addressed asset and creates an object with one mesh part of the typed size at the middle of the first room. The 3D view scales the model's bounds to the part size.
 
 Differences from the PRD: the Simplify option is a disabled button, and a model is one part (TECH_SPEC expects one part per top-level node). No worker parsing of the model itself (Draco geometry is decoded in Draco's own workers) and no texture compression.
+
+The 3D maker (see [maker.md](maker.md)) writes GLBs too: its bake is stored with `putAsset` and drawn through the same mesh-part path, so a maker item renders, fits and links like an imported model. It does not use the import dialog or `loadGltf` for writing.
 
 ## Data model
 
@@ -66,6 +68,7 @@ Web UI:
 - [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts) also imports the Draco and Meshopt fixtures end to end and checks the message for an undecodable extension.
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - "scaleFromTarget", including the zero-extent `RangeError`.
 - [ImportGlb.test.tsx](../../apps/web/src/objects/ImportGlb.test.tsx) - a flat model shows the alert and keeps the dialog open.
+- [maker.spec.ts](../../e2e/maker.spec.ts) - a baked maker GLB renders at the bounds of the result.
 - [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts) - 200 x 90 x 85 cm exact after typing; resized and rotated sofa stays in its footprint; Keep proportions.
 
 ## Known gaps and decisions
@@ -76,4 +79,5 @@ Web UI:
 - The parsed cache in `glbParse.ts` is never evicted, and each part clones the scene.
 - Placement is at a point inside the first room only (its centre when that is inside). `addImported` needs at least one room; the point is always inside it (`interiorPoint`, so L-shaped rooms work).
 - `projectHasRoom` in `ImportGlb.tsx` is unused.
+- A maker item's GLB is metres and re-centred (bottom centre at the origin), so `glbFit` scales it by about 1.
 - A library GLB item may lack bytes in another project (see [library.md](library.md)).

@@ -68,6 +68,7 @@ Geometry:
 
 ## Known gaps and decisions
 
+- The `Viewport` is unmounted while the 3D maker is open, so only one WebGL canvas exists; the maker has its own preview canvas (see [maker.md](maker.md)).
 - No textures or material library; surfaces are fixed colours.
 - No walk or top-down camera, no camera switch animation, no quality levels, no adaptive frame guard, no pixel-ratio control.
 - No ceiling height gauge.

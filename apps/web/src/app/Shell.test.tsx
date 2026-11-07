@@ -7,6 +7,7 @@ import { useLayoutStore } from './layoutStore';
 import { handleKey } from './shortcuts';
 import { useWorkArea } from './workAreaStore';
 import { Shell } from './Shell';
+import { useAppView } from './appViewStore';
 
 const renders = vi.hoisted(() => ({ plan: 0 }));
 const mounts = vi.hoisted(() => ({ plan: 0, planGone: 0, view: 0, viewGone: 0 }));
@@ -36,6 +37,7 @@ vi.mock('../viewport3d/Viewport', () => ({
   },
 }));
 vi.mock('./PropertiesPanel', () => ({ PropertiesPanel: () => <div data-testid="properties" /> }));
+vi.mock('../maker/MakerView', () => ({ default: () => <div data-testid="mock-maker" /> }));
 vi.mock('../objects/library/LibraryPanel', () => ({ LibraryPanel: () => <div /> }));
 
 const main = () => document.querySelector('main')!;
@@ -50,6 +52,7 @@ async function setup() {
 }
 
 beforeEach(() => {
+  useAppView.setState({ view: 'design', itemId: null });
   localStorage.clear();
   useLayoutStore.setState({ ...DEFAULT_LAYOUT });
   useUiStore.getState().clearSelection();
@@ -375,5 +378,20 @@ describe('re-rendering', () => {
     act0(() => resize());
     expect(useWorkArea.getState().area).toEqual({ w: 1200, h: 800 });
     expect(renders.plan).toBe(before);
+  });
+});
+
+describe('3D maker view', () => {
+  it('replaces the panes (and so the only WebGL canvas) while open, and brings them back', async () => {
+    await setup();
+    expect(mounts.viewGone).toBe(0);
+    act(() => useAppView.getState().openMaker());
+    await screen.findByTestId('mock-maker');
+    expect(document.querySelector('main')).toBeNull();
+    expect(screen.queryByTestId('mock-view')).toBeNull();
+    expect(mounts.viewGone).toBe(1);
+    act(() => useAppView.getState().closeMaker());
+    await screen.findByTestId('mock-view');
+    expect(screen.queryByTestId('mock-maker')).toBeNull();
   });
 });

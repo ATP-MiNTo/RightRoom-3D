@@ -465,3 +465,72 @@ describe('opening kind fields', () => {
     expect(check({ panels: 5 as never }).join()).toContain('5 panels');
   });
 });
+
+describe('library item maker source', () => {
+  const shape = (over: Record<string, unknown> = {}) => ({
+    id: 's1',
+    kind: 'box',
+    size: { x: 800, y: 400, z: 800 },
+    position: { x: 0, y: 200, z: 0 },
+    rotation: { x: 0, y: 45.5, z: 0 },
+    color: '#aa8855',
+    operation: 'add',
+    ...over,
+  });
+  const item = (maker?: unknown) => ({
+    id: 'a',
+    name: 'Stool',
+    category: 'furniture',
+    tags: [],
+    createdAt: 'now',
+    dims: { w: 800, d: 800, h: 400 },
+    parts: [],
+    ...(maker === undefined ? {} : { maker }),
+  });
+
+  it('round-trips box, cylinder and sphere shapes', () => {
+    const shapes = [
+      shape(),
+      shape({
+        id: 's2',
+        kind: 'cylinder',
+        size: undefined,
+        radius: 100,
+        height: 500,
+        operation: 'subtract',
+      }),
+      shape({ id: 's3', kind: 'sphere', size: undefined, radius: 50 }),
+    ].map((s) => JSON.parse(JSON.stringify(s)) as unknown);
+    const parsed = parseLibraryItem(item({ version: 1, shapes }));
+    expect(parsed.maker?.shapes).toEqual(shapes);
+    expect(parseLibraryItem(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
+  });
+
+  it('keeps items without a maker source parsing, without adding the field', () => {
+    expect('maker' in parseLibraryItem(item())).toBe(false);
+  });
+
+  it('rejects bad shapes', () => {
+    const bad = (s: unknown) => () => parseLibraryItem(item({ version: 1, shapes: [s] }));
+    expect(bad(shape({ size: { x: 800.5, y: 400, z: 800 } }))).toThrow();
+    expect(bad(shape({ size: { x: 0, y: 400, z: 800 } }))).toThrow();
+    expect(bad(shape({ position: { x: 1.5, y: 0, z: 0 } }))).toThrow();
+    expect(bad(shape({ color: 'red' }))).toThrow();
+    expect(bad(shape({ color: '#abc' }))).toThrow();
+    expect(bad(shape({ operation: 'xor' }))).toThrow();
+    expect(bad(shape({ kind: 'cone' }))).toThrow();
+    expect(bad(shape({ kind: 'sphere', size: undefined, radius: 0 }))).toThrow();
+    expect(bad(shape({ kind: 'cylinder', size: undefined, radius: 10 }))).toThrow();
+    expect(() => parseLibraryItem(item({ version: 2, shapes: [shape()] }))).toThrow();
+    expect(() => parseLibraryItem(item({ version: 1, shapes: [] }))).toThrow();
+  });
+
+  it('caps a source at 100 shapes', () => {
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => shape({ id: `s${i}` })) as unknown[];
+    expect(parseLibraryItem(item({ version: 1, shapes: many(100) })).maker?.shapes).toHaveLength(
+      100,
+    );
+    expect(() => parseLibraryItem(item({ version: 1, shapes: many(101) }))).toThrow();
+  });
+});

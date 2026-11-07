@@ -1,6 +1,6 @@
 # App shell
 
-Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [app-theme.md](app-theme.md), [property-hints.md](property-hints.md), [layout.md](layout.md), [plan-view.md](plan-view.md), [objects.md](objects.md), [object-snapping.md](object-snapping.md), [projects-and-persistence.md](projects-and-persistence.md), [history.md](history.md).
+Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [maker.md](maker.md), [app-theme.md](app-theme.md), [property-hints.md](property-hints.md), [layout.md](layout.md), [plan-view.md](plan-view.md), [objects.md](objects.md), [object-snapping.md](object-snapping.md), [projects-and-persistence.md](projects-and-persistence.md), [history.md](history.md).
 
 ## Purpose
 
@@ -9,6 +9,7 @@ A single page. The window layout (four modes, module title bars, floating Proper
 - Toolbar (top): project name (opens the Projects dialog), Undo, the History menu (a clock button, see [history.md](history.md)), Redo, tool buttons, opening type (while the Door/window tool is active), section height (while the Ceiling tool is active), grid step, add-preset buttons, Import GLB, Library, a Snap menu (six helper checkboxes and a grid-step select, shown on hover, focus or click; the button reads "Snap (n/6)" for the helpers that are on), the rotation step, the Layout select, and the Theme buttons (Light, Auto, Dark; see [app-theme.md](app-theme.md)).
 - Work area (`main`): three module windows, each with a title bar: the plan, the 3D view, and Properties (the Library panel when open, then two tabs: Properties, the selection editor and message banner, and Items, the list of all objects; see [items-panel.md](items-panel.md)). In the Default layout the plan is on the left and the 3D view is above Properties on the right, in any arrangement; the other modes and the floating Properties are in [layout.md](layout.md).
 - Most property labels, and the toolbar's grid, rotation and helper controls, carry a circled "i" hint; see [property-hints.md](property-hints.md).
+- While the 3D maker is open (see [maker.md](maker.md)) the work area shows the maker instead of the three windows; the toolbar and footer stay. `useAppView` in [appViewStore.ts](../../apps/web/src/app/appViewStore.ts) holds the view and is not persisted.
 - Footer: save status and a hint line that lists the plan tool keys and the Alt rule.
 - Shortcuts are global except while typing in an input.
 
@@ -44,13 +45,14 @@ Web store:
 
 ## Key flows
 
-1. `Shell` renders `Toolbar`, the narrow note, `PaneGrid` (which holds a `ModuleFrame` each for `PlanView`, `Viewport` (lazy) and `PropsModule`: `LibraryPanel` when toggled, then the Properties and Items tabs), `SaveStatus` and `ProjectsDialog` (when toggled).
+1. `Shell` renders `Toolbar`, the narrow note, `PaneGrid` (or the lazy `MakerView` while the maker is open) (which holds a `ModuleFrame` each for `PlanView`, `Viewport` (lazy) and `PropsModule`: `LibraryPanel` when toggled, then the Properties and Items tabs), `SaveStatus` and `ProjectsDialog` (when toggled).
 2. Messages: store actions call `fail(message)` -> `uiStore.setMessage` -> the `MessageBanner` in the Properties and Items tabs. Many actions return false with a message. The banner shows one message at a time.
 3. Save status: `projectStore.saveStatus` -> `SaveStatus` (saved, saving, unsaved, error with message).
 4. Keys (`handleKey`): Ctrl/Cmd+Z, with Shift for redo, Ctrl+Y; Ctrl+G, Ctrl+Shift+G; Ctrl+D; Escape (`escapeKey`: abandons a drag, else abandons a 3D move drag or disarms the object armed for moving in 3D, else cancels the tool, else steps the selection back, and only then leaves Full screen); Delete or Backspace; R to rotate; arrow keys to nudge (10 mm, Shift 100 mm); V, W, D, C, B, S, M for tools; 1 to 6 toggle helpers.
 
 ## Rules and invariants
 
+- While the maker is open `handleKey` passes the key to the maker's handler and does nothing else (after the typing and divider checks); see [maker.md](maker.md).
 - Shortcuts are ignored while typing in INPUT, TEXTAREA, SELECT or contentEditable (`isTyping`). A checkbox input is not typing: it uses only Space, so a focused checkbox (the Snap menu's helpers) still lets the digits, tool keys and Ctrl+Z through. A hint icon is not treated as typing: every key pressed on it reaches the shortcuts except Escape, which a focused or pinned hint consumes (see [property-hints.md](property-hints.md)). While a divider (`role="separator"`) has focus, only its movement keys (arrows, Home, End) are ignored; all other shortcuts still work, and Escape clears the selection and cancels the tool.
 - Escape (`escapeKey`) runs in order: abandon a drag in progress (Properties, small window or divider), abandon a drag that moves an object in the 3D view and otherwise disarm the armed object (`escapeMove3d` in [move3d.ts](../../apps/web/src/store/move3d.ts); either one ends the Escape), cancel the tool, clear a ceiling room scope, step the selection back (part, object, group, nothing; a selected room is cleared), and only when none of those had anything to do leave the Full screen layout. The Layout select calls `escapeKey` from its own key handler, because the global handler ignores a focused select. An Escape that closes an open Snap menu is consumed by `HoverMenu` and does not reach `handleKey`, so the menu closes before anything is deselected. An Escape that closes a focused or pinned hint is consumed by the hint and does not reach `handleKey`; a hint that is only hovered does not consume it.
 - Panels read the store through per-entity selectors, so an edit re-renders only the affected panel.

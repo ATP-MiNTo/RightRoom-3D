@@ -13,6 +13,7 @@ import { useUiStore, type Tool } from '../store/uiStore';
 import { escapeMove3d } from '../store/move3d';
 import { cancelActiveDrag } from './drag';
 import { useLayoutStore } from './layoutStore';
+import { currentMakerKeys, useAppView } from './appViewStore';
 
 const TOOL_KEYS: Record<string, Tool> = {
   v: 'select',
@@ -75,6 +76,11 @@ export function handleKey(e: KeyboardEvent): void {
   // A focused divider owns its movement keys; every other key still reaches the shortcuts.
   const el = e.target as HTMLElement | null;
   if (el?.getAttribute?.('role') === 'separator' && SEPARATOR_KEYS.has(e.key)) return;
+  // The 3D maker owns the keyboard while it is open; design shortcuts must not touch the project.
+  if (useAppView.getState().view === 'maker') {
+    currentMakerKeys()?.(e);
+    return;
+  }
   const ui = useUiStore.getState();
   const store = useProjectStore.getState();
   const mod = e.ctrlKey || e.metaKey;

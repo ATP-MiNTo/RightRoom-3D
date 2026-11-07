@@ -149,6 +149,29 @@ export const projectSchema = z.object({
   environment: z.object({ mood: z.enum(['day', 'evening', 'night']) }),
 });
 
+const makerBase = {
+  id,
+  position: vec3,
+  rotation: rot3,
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'color must be #rrggbb'),
+  operation: z.enum(['add', 'subtract']),
+};
+const posMm = mm.min(1);
+export const MAKER_MAX_SHAPES = 100;
+export const makerShapeSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...makerBase,
+    kind: z.literal('box'),
+    size: z.object({ x: posMm, y: posMm, z: posMm }),
+  }),
+  z.object({ ...makerBase, kind: z.literal('cylinder'), radius: posMm, height: posMm }),
+  z.object({ ...makerBase, kind: z.literal('sphere'), radius: posMm }),
+]);
+export const makerSourceSchema = z.object({
+  version: z.literal(1),
+  shapes: z.array(makerShapeSchema).min(1).max(MAKER_MAX_SHAPES),
+});
+
 export const libraryItemSchema = z.object({
   id,
   name: z.string(),
@@ -159,6 +182,7 @@ export const libraryItemSchema = z.object({
   parts: z.array(partSchema.omit({ id: true, objectId: true })),
   mirrorX: z.boolean().optional(),
   thumbnailAssetId: id.optional(),
+  maker: makerSourceSchema.optional(),
 });
 
 const patchSchema = z.object({

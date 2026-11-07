@@ -156,6 +156,29 @@ export interface Asset {
   bytes: number;
   hash: string;
 }
+export type MakerKind = 'box' | 'cylinder' | 'sphere';
+interface MakerShapeBase {
+  id: Id;
+  /** Centre of the shape in maker space (mm, y up, the floor is y = 0). */
+  position: Vec3;
+  rotation: Rot3;
+  /** `#rrggbb`. Faces a subtract shape cuts take its colour. */
+  color: string;
+  /** Applied in list order: a subtract shape cuts from everything above it. */
+  operation: 'add' | 'subtract';
+}
+/** One primitive of the 3D maker. A cylinder stands along y; a sphere has one radius. */
+export type MakerShape = MakerShapeBase &
+  (
+    | { kind: 'box'; size: Vec3 }
+    | { kind: 'cylinder'; radius: Mm; height: Mm }
+    | { kind: 'sphere'; radius: Mm }
+  );
+/** The editable source of a library item made in the 3D maker. */
+export interface MakerSource {
+  version: 1;
+  shapes: MakerShape[];
+}
 export interface LibraryItem {
   id: Id;
   name: string;
@@ -167,6 +190,8 @@ export interface LibraryItem {
   /** Copies are placed reflected across the object's local x = 0 plane. */
   mirrorX?: boolean;
   thumbnailAssetId?: Id;
+  /** Present on items made in the 3D maker; `parts` is then one baked mesh part. */
+  maker?: MakerSource;
 }
 
 export interface Project {

@@ -10,8 +10,10 @@ import { useLayoutStore } from './layoutStore';
 import { ModuleFrame } from './ModuleFrame';
 import { PaneGrid } from './PaneGrid';
 import { installShortcuts } from './shortcuts';
+import { useAppView } from './appViewStore';
 
 const Viewport = lazy(() => import('../viewport3d/Viewport'));
+const MakerView = lazy(() => import('../maker/MakerView'));
 
 /**
  * Tells the on-demand canvas when a layout change may have shown it again. It subscribes here, not
@@ -53,6 +55,7 @@ function ViewportModule() {
 export function Shell() {
   const [projects, setProjects] = useState(false);
   const [library, setLibrary] = useState(false);
+  const view = useAppView((s) => s.view);
   useEffect(() => installShortcuts(), []);
 
   return (
@@ -61,23 +64,29 @@ export function Shell() {
       <p className="narrow-note">
         Room Planner needs a window at least 1024 px wide for drawing and editing.
       </p>
-      <PaneGrid>
-        <ModuleFrame id="plan">
-          <div className="module-body">
-            <PlanView />
-          </div>
-        </ModuleFrame>
-        <ModuleFrame id="view3d">
-          <div className="module-body viewport">
-            <ViewportModule />
-          </div>
-        </ModuleFrame>
-        <ModuleFrame id="props">
-          <div className="module-body panel" data-testid="panel">
-            <PropsModule library={library} />
-          </div>
-        </ModuleFrame>
-      </PaneGrid>
+      {view === 'maker' ? (
+        <Suspense fallback={<p className="hint">Loading 3D maker…</p>}>
+          <MakerView />
+        </Suspense>
+      ) : (
+        <PaneGrid>
+          <ModuleFrame id="plan">
+            <div className="module-body">
+              <PlanView />
+            </div>
+          </ModuleFrame>
+          <ModuleFrame id="view3d">
+            <div className="module-body viewport">
+              <ViewportModule />
+            </div>
+          </ModuleFrame>
+          <ModuleFrame id="props">
+            <div className="module-body panel" data-testid="panel">
+              <PropsModule library={library} />
+            </div>
+          </ModuleFrame>
+        </PaneGrid>
+      )}
       <footer>
         <SaveStatus />
         <span className="hint">
