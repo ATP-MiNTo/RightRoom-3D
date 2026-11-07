@@ -224,6 +224,62 @@ describe('footprints', () => {
     expect(b).toEqual({ minX: 0, minY: -50, maxX: 1050, maxY: 1000 });
   });
 
+  describe('L corner owner', () => {
+    /** A horizontal wall from the origin and a vertical wall down from its end, under the given ids. */
+    const ell = (horizontalId: string, verticalId: string): GraphIn => ({
+      nodes: { p: { x: 0, y: 0 }, q: { x: 1000, y: 0 }, r: { x: 1000, y: 1000 } },
+      walls: {
+        [horizontalId]: { id: horizontalId, a: 'p', b: 'q', thickness: 100 },
+        [verticalId]: { id: verticalId, a: 'q', b: 'r', thickness: 200 },
+      },
+    });
+    const summary = (g: GraphIn, horizontalId: string, verticalId: string) => {
+      const topo = topologyOf(g);
+      const h = wallShape(g, topo, horizontalId);
+      const v = wallShape(g, topo, verticalId);
+      return {
+        h: [h.extStart, h.extEnd],
+        v: [v.extStart, v.extEnd],
+        area: area(g),
+        bounds: boundsOf(Object.keys(g.walls).flatMap((id) => wallFootprint(g, topo, id))),
+      };
+    };
+    const area = (g: GraphIn) => {
+      const topo = topologyOf(g);
+      return Object.keys(g.walls).reduce(
+        (s, id) => s + Math.abs(polyArea(wallFootprint(g, topo, id))),
+        0,
+      );
+    };
+
+    it('does not depend on which wall has the lower id', () => {
+      const lowHorizontal = summary(ell('a', 'b'), 'a', 'b');
+      const highHorizontal = summary(ell('b', 'a'), 'b', 'a');
+      expect(highHorizontal).toEqual(lowHorizontal);
+    });
+
+    it('extends the horizontal wall and shortens the vertical one, even with the higher id', () => {
+      const g = ell('zzz', 'aaa');
+      const topo = topologyOf(g);
+      expect(wallShape(g, topo, 'zzz').extEnd).toBe(100);
+      expect(wallShape(g, topo, 'aaa').extStart).toBe(-50);
+      expect(area(g)).toBe(1100 * 100 + 950 * 200);
+    });
+
+    it('extends the horizontal wall when it is drawn from the corner outwards', () => {
+      const g: GraphIn = {
+        nodes: { p: { x: 0, y: 0 }, q: { x: 1000, y: 0 }, r: { x: 0, y: 1000 } },
+        walls: {
+          a: { id: 'a', a: 'p', b: 'r', thickness: 100 },
+          z: { id: 'z', a: 'p', b: 'q', thickness: 100 },
+        },
+      };
+      const topo = topologyOf(g);
+      expect(wallShape(g, topo, 'z').extStart).toBe(50);
+      expect(wallShape(g, topo, 'a').extStart).toBe(-50);
+    });
+  });
+
   it('leaves a free end square', () => {
     const g = chain(
       [

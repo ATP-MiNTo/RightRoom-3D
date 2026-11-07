@@ -24,8 +24,8 @@ export const topologyOf = (g: GraphIn): Topology => incidentWalls(g);
 /**
  * Joint rules, chosen so footprints tile without overlap:
  * - free end: square.
- * - corner of two perpendicular walls: the lower id grows by half the other's thickness, the
- *   other shrinks by half of its own partner's.
+ * - corner of two perpendicular walls: the horizontal wall grows by half the other's thickness, the
+ *   vertical one shrinks by half of the horizontal wall's.
  * - collinear pair: both stop at the node.
  * - T or X: stems stop at the face of the through run; the run itself stops at the node.
  */
@@ -40,7 +40,7 @@ function endExtension(g: GraphIn, topo: Topology, w: GraphWall, nodeId: Id, dOut
   if (ids.length === 2) {
     const o = others[0]!;
     if (parallel(o)) return 0;
-    return w.id < o.id ? o.thickness / 2 : -o.thickness / 2;
+    return wallAxis(g, w).horizontal ? o.thickness / 2 : -o.thickness / 2;
   }
   // Three or more walls: this wall is a stem if nothing collinear continues through the node.
   const collinearPartner = others.some(parallel);

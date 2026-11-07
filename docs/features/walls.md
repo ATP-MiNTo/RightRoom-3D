@@ -73,12 +73,12 @@ Workers:
 - One wall per unordered node pair. Nodes at identical coordinates are merged.
 - A split keeps openings on the right piece and removes one that straddles the cut.
 - Typed wall lengths are inner-face lengths (room-side).
-- Joint rules ([footprints.ts](../../packages/geometry/src/footprints.ts)): a free end is square; at an L-corner the wall with the lower id extends by half the other's thickness; collinear neighbours stop at the node; T stems stop at the through-run face.
+- Joint rules ([footprints.ts](../../packages/geometry/src/footprints.ts)): a free end is square; at an L-corner the horizontal wall (by `wallAxis`) extends by half the vertical wall's thickness and the vertical wall shrinks by half the horizontal wall's, whatever the ids; collinear neighbours stop at the node; T stems stop at the through-run face.
 - Rebuild only dirty walls (see [derived-state-and-workers.md](derived-state-and-workers.md)).
 
 ## Tests
 
-- [topology.test.ts](../../packages/geometry/src/topology.test.ts) - `moveNodeOrtho`, `moveWallPerpendicular`, face tracing, rooms.
+- [topology.test.ts](../../packages/geometry/src/topology.test.ts) - `moveNodeOrtho`, `moveWallPerpendicular`, face tracing, rooms, footprints including the L-corner owner (same shape under swapped ids).
 - [walls.test.ts](../../packages/geometry/src/walls.test.ts) - holes, mesh builders, `wallPieces`.
 - [innerPolygon.test.ts](../../packages/geometry/src/innerPolygon.test.ts) - inner polygons.
 - [store.test.ts](../../apps/web/src/store/store.test.ts) - "rooms from drawn walls", "editing walls", "openings when walls move", "openings when a wall is split".
@@ -91,7 +91,6 @@ Workers:
 
 - Thickness grows from the centre, but the PRD says outward. Decision pending with the owner: make outer walls grow outward and give inner walls a side option. Until then, a thickness change moves the inner faces silently and the typed inner length is not re-applied.
 - No `materialId` on `WallFace`; no skirting or crown material. Crown defaults are hard-coded in the UI.
-- Possible bug: the L-corner rule compares random nanoid strings, so which wall extends at a corner is arbitrary per wall pair (not a fixed geometric rule).
 - The `graphOps.ts` helpers duplicate `nodeAt` in the store and are used by tests only.
 - Deleting a wall warns only when objects would be lost. A room without objects vanishes silently. Moves and thickness changes that remove rooms never warn.
 - No pointer drag of walls.
