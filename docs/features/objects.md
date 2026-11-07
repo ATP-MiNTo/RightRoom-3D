@@ -33,7 +33,7 @@ Web objects:
 - [presets.ts](../../apps/web/src/objects/presets.ts) - blueprints, `PRESET_LABELS`, `newObjectFrom`, `instantiatePreset`.
 - [actions.ts](../../apps/web/src/objects/actions.ts) - `addPreset`, `resizeObject`, `writeBoxes`, `updateObject`, `updatePart`, `deleteObjects`, `moveObjects`, `placeObjects`, `rotateObjects`, `alignObjects`, `mirrorObject`, `duplicateObjects`, `groupObjects`, `ungroupObjects`, `roomAt`, `hasRooms`, `reassignRooms`.
 - [partFootprint.ts](../../packages/geometry/src/partFootprint.ts) - `partFootprint` and `shapeFootprint`: a circle for a cylinder, the L polygon for an L-shape, the bounding rectangle for everything else; also the source of the 3D L outline.
-- [partBox.ts](../../apps/web/src/objects/partBox.ts) - `partBox`, `unionBox`, `objectSize`, `fitShape`.
+- [partBox.ts](../../apps/web/src/objects/partBox.ts) - `partBox`, `unionBox`, `objectSize`, `fitShape` (an L-shape keeps its arm thicknesses when its bounding size changes; the cut is clamped to [1, size - 1]), `lArms`, `withLArm`.
 - [selection.ts](../../apps/web/src/objects/selection.ts) - `expandToLeaves`, `clickTarget`, `canGroup`.
 - [transform.ts](../../apps/web/src/objects/transform.ts) - yaw and rotation helpers, `alignAxis`.
 - [clearance.ts](../../apps/web/src/objects/clearance.ts) - `planClearance`: clearance box with mirroring.
@@ -50,7 +50,7 @@ Web UI:
 
 1. Add preset: Toolbar `add-<preset>` -> `defaultPlacement` -> `addPreset` (needs at least one room, else the "Draw a room first" message; `roomAt` gives the room under the point, or none; a beam is forced to y = 2500) -> `instantiatePreset` -> `commit("Add <name>")` -> select.
 2. Resize: `ObjectInspector` W/D/H -> `resizeObject` -> `resolveResize(part boxes, old size, new size)` -> warnings go to the message banner -> `commit("Resize object")` -> `writeBoxes` (`fitShape` per part, recentre part positions).
-3. Part edit: `PartInspector` -> `updatePart` (locked check) for size (via `fitShape`), name, position and the rule editor.
+3. Part edit: `PartInspector` -> `updatePart` (locked check) for size (via `fitShape`), name, position and the rule editor. An L-shape part also has "Vertical arm width" (the arm running along the plan's vertical axis: `size.x - cut.x`) and "Horizontal arm depth" (`size.z - cut.y`). They go through `setLArm`, which writes `shape.cut` via `updatePart` and refuses a value under 1 mm or not less than the size on that axis with a message, like the other part fields.
 4. Move and rotate: `moveObjects` and `rotateObjects` expand groups to leaves (`expandToLeaves`) and skip locked ones. Multi-object rotation pivots about the leaves' centroid.
 5. Group: `groupObjects` -> `canGroup` (at least 2 members, no groups, none already grouped, same room; objects with no room count as one "room", so they group with each other but not with roomed objects) -> a group object (no parts, `childObjectIds`); members get `groupId`.
 6. Duplicate: fresh part and object ids; copies keep `libraryItemId` and `linkMode`; `locked` is reset; groups duplicate their members.
@@ -77,6 +77,7 @@ Web UI:
 - [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - `PartsTree` and toolbar placement helpers.
 - [interiorPoint.test.ts](../../packages/geometry/src/interiorPoint.test.ts) - bbox centre, L shapes in every orientation, degenerate input.
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - `resolveResize` (cabinet 80 to 120 cm and edge cases).
+- [ObjectInspector.test.tsx](../../apps/web/src/objects/ObjectInspector.test.tsx), [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - L-shape arm fields and "L-shape arms" (`fitShape` keeps the arms, `withLArm` ranges).
 - [partFootprint.test.ts](../../packages/geometry/src/partFootprint.test.ts), [plan-footprints.spec.ts](../../e2e/plan-footprints.spec.ts) - the plan draws a cylinder as a circle and an L-shape as a polygon.
 - [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts), [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts).
 - [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts) - widening keeps legs 5 cm; resize undoes in one step.

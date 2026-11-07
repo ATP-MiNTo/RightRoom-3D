@@ -67,15 +67,50 @@ export function fitShape(shape: PartShape, ext: Vec3): PartShape {
         height: size.y,
       };
     case 'lshape': {
-      const old = shape.size;
+      // the arms keep their thickness; only the notch grows or shrinks with the bounding size
+      const armX = shape.size.x - shape.cut.x;
+      const armZ = shape.size.z - shape.cut.y;
       return {
         kind: 'lshape',
         size,
         cut: {
-          x: Math.min(size.x - 1, roundMm((shape.cut.x * size.x) / old.x)),
-          y: Math.min(size.z - 1, roundMm((shape.cut.y * size.z) / old.z)),
+          x: clampCut(size.x - armX, size.x),
+          y: clampCut(size.z - armZ, size.z),
         },
       };
     }
   }
+}
+
+const clampCut = (cut: number, size: number): number =>
+  Math.max(1, Math.min(size - 1, roundMm(cut)));
+
+/** Which arm of an L-shape: the one running along the plan's vertical (z) or horizontal (x) axis. */
+export type LArm = 'vertical' | 'horizontal';
+
+/** Arm thicknesses of an L-shape: the vertical arm's width in x and the horizontal arm's depth in z. */
+export function lArms(shape: Extract<PartShape, { kind: 'lshape' }>): {
+  vertical: number;
+  horizontal: number;
+} {
+  return { vertical: shape.size.x - shape.cut.x, horizontal: shape.size.z - shape.cut.y };
+}
+
+/**
+ * The L-shape with one arm set to `mm` thick, or null when that is under 1 mm or not less than
+ * the size on that axis.
+ */
+export function withLArm(
+  shape: Extract<PartShape, { kind: 'lshape' }>,
+  arm: LArm,
+  mm: number,
+): PartShape | null {
+  const along = arm === 'vertical' ? shape.size.x : shape.size.z;
+  const thickness = roundMm(mm);
+  if (thickness < 1 || thickness >= along) return null;
+  const cut =
+    arm === 'vertical'
+      ? { ...shape.cut, x: along - thickness }
+      : { ...shape.cut, y: along - thickness };
+  return { ...shape, cut };
 }

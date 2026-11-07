@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveResize, type PartIn } from '@rp/geometry';
-import type { Id, SceneObject } from '@rp/schema';
-import { objectSize, partBox, shapeExtent, unionBox, fitShape } from './partBox';
+import type { Id, PartShape, SceneObject } from '@rp/schema';
+import { objectSize, partBox, shapeExtent, unionBox, fitShape, lArms, withLArm } from './partBox';
 import { BLUEPRINTS, instantiatePreset, type PresetId } from './presets';
 import { canGroup, clickTarget, expandToLeaves } from './selection';
 import { addVec, alignAxis, normalizeDeg, rotateAbout, stepYaw } from './transform';
@@ -81,6 +81,37 @@ describe('part boxes', () => {
     expect(
       fitShape({ kind: 'cylinder', radius: 100, height: 500 }, { x: 300, y: 700, z: 300 }),
     ).toMatchObject({ kind: 'cylinder', height: 700 });
+  });
+
+  describe('L-shape arms', () => {
+    const l: Extract<PartShape, { kind: 'lshape' }> = {
+      kind: 'lshape',
+      size: { x: 1200, y: 400, z: 1200 },
+      cut: { x: 800, y: 900 },
+    };
+
+    it('keeps the arm thicknesses when the bounding size changes', () => {
+      expect(lArms(l)).toEqual({ vertical: 400, horizontal: 300 });
+      const bigger = fitShape(l, { x: 2000, y: 400, z: 1500 }) as typeof l;
+      expect(lArms(bigger)).toEqual({ vertical: 400, horizontal: 300 });
+      expect(bigger.size).toEqual({ x: 2000, y: 400, z: 1500 });
+      const smaller = fitShape(l, { x: 900, y: 400, z: 600 }) as typeof l;
+      expect(lArms(smaller)).toEqual({ vertical: 400, horizontal: 300 });
+    });
+
+    it('clamps the cut when an arm no longer fits', () => {
+      const tiny = fitShape(l, { x: 300, y: 400, z: 200 }) as typeof l;
+      expect(tiny.cut).toEqual({ x: 1, y: 1 });
+    });
+
+    it('sets one arm and rejects values outside 1 mm to the size', () => {
+      expect((withLArm(l, 'vertical', 500) as typeof l).cut).toEqual({ x: 700, y: 900 });
+      expect((withLArm(l, 'horizontal', 200) as typeof l).cut).toEqual({ x: 800, y: 1000 });
+      expect(withLArm(l, 'vertical', 0)).toBeNull();
+      expect(withLArm(l, 'vertical', 1200)).toBeNull();
+      expect(withLArm(l, 'horizontal', 1200)).toBeNull();
+      expect(withLArm(l, 'horizontal', 1199)).not.toBeNull();
+    });
   });
 
   it('returns null for no parts and a union otherwise', () => {

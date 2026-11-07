@@ -10,7 +10,7 @@ Hints appear on wall, opening and ceiling fields, object, part and resize-rule f
 
 ## Data model
 
-- `HINTS` and `HintKey` in [hints.ts](../../apps/web/src/app/hints.ts): a constant map from a hint key to its sentence. Keys are grouped by area (`wall-*`, `opening-*`, `ceiling-*`, `object-*`, `part-*`, `resize-*`, `glb-*`, `library-*`, `multi-align`, and toolbar keys such as `grid`, `rotate-by`, `helper-*`).
+- `HINTS` and `HintKey` in [hints.ts](../../apps/web/src/app/hints.ts): a constant map from a hint key to its sentence. Keys are grouped by area (`wall-*`, `opening-*`, `ceiling-*`, `object-*`, `part-*` (including the two L-shape arm fields), `resize-*`, `glb-*`, `library-*`, `multi-align`, and toolbar keys such as `grid`, `rotate-by`, `helper-*`).
 - Nothing is stored or persisted. Open state is local component state in `InfoHint` (hover, focus, pinned).
 
 ## Code map

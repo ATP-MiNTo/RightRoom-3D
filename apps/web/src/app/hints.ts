@@ -60,6 +60,10 @@ export const HINTS = {
   'part-width': "The part's left-to-right size.",
   'part-depth': "The part's front-to-back size.",
   'part-height': "The part's bottom-to-top size.",
+  'part-l-vertical-arm':
+    "The thickness, left to right, of the L's arm that runs up and down on the plan.",
+  'part-l-horizontal-arm':
+    "The thickness, front to back, of the L's arm that runs left to right on the plan.",
   'part-position-x':
     "How far the part's centre is to the right (or left if negative) of the object's centre.",
   'part-position-y': "How high the part's centre is above the bottom of the object.",

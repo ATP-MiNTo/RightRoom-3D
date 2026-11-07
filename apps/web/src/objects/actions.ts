@@ -10,11 +10,11 @@ import {
   type Size,
   type Vec3,
 } from '@rp/schema';
-import { roundMm } from '@rp/units';
+import { formatLength, roundMm } from '@rp/units';
 import type { Draft } from 'immer';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { fitShape, objectSize, partBox, unionBox } from './partBox';
+import { fitShape, objectSize, partBox, unionBox, withLArm, type LArm } from './partBox';
 import { instantiatePreset, newObjectFrom, type Placement, type PresetId } from './presets';
 import { canGroup, expandToLeaves } from './selection';
 import { alignAxis, rotateAbout } from './transform';
@@ -152,6 +152,20 @@ export function updatePart(id: Id, patch: Partial<Omit<Part, 'id' | 'objectId'>>
   const obj = state().project.objects[part.objectId];
   if (obj?.locked) return say('This object is locked');
   return state().commit('Edit part', (d) => assign<Part>(d.parts[id]!, patch));
+}
+
+/** Sets the thickness of one arm of an L-shape part. */
+export function setLArm(id: Id, arm: LArm, mm: number): boolean {
+  const part = state().project.parts[id];
+  if (!part || part.shape.kind !== 'lshape') return false;
+  const shape = withLArm(part.shape, arm, mm);
+  if (!shape) {
+    const limit = arm === 'vertical' ? part.shape.size.x : part.shape.size.z;
+    return say(
+      `The ${arm === 'vertical' ? 'vertical arm width' : 'horizontal arm depth'} must be at least 1 mm and less than ${formatLength(limit)}`,
+    );
+  }
+  return updatePart(id, { shape });
 }
 
 function deleteLeaf(draft: Draft<Project>, id: Id): void {

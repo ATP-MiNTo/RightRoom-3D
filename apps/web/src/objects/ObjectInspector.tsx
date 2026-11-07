@@ -12,12 +12,13 @@ import {
   mirrorObject,
   resizeObject,
   rotateObjects,
+  setLArm,
   sizeOfObject,
   updateObject,
   updatePart,
 } from './actions';
 import { PartsTree } from './PartsTree';
-import { shapeExtent, fitShape } from './partBox';
+import { shapeExtent, fitShape, lArms } from './partBox';
 import { LibraryActions } from './library/LibraryPanel';
 
 const AXES = ['x', 'y', 'z'] as const;
@@ -105,6 +106,24 @@ const PartInspector = memo(function PartInspector({ id }: { id: Id }) {
         testId="part-h"
         onCommit={(mm) => resizePart('y', mm)}
       />
+      {part.shape.kind === 'lshape' && (
+        <>
+          <LengthField
+            label="Vertical arm width"
+            hint="part-l-vertical-arm"
+            value={lArms(part.shape).vertical}
+            testId="part-arm-vertical"
+            onCommit={(mm) => setLArm(id, 'vertical', mm)}
+          />
+          <LengthField
+            label="Horizontal arm depth"
+            hint="part-l-horizontal-arm"
+            value={lArms(part.shape).horizontal}
+            testId="part-arm-horizontal"
+            onCommit={(mm) => setLArm(id, 'horizontal', mm)}
+          />
+        </>
+      )}
       {AXES.map((axis) => (
         <LengthField
           key={axis}
