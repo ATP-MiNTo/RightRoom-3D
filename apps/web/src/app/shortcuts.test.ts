@@ -71,4 +71,14 @@ describe('a selected room', () => {
     expect(useUiStore.getState().selection.kind).toBe('none');
     release();
   });
+
+  it('clears a ceiling room scope on Escape', () => {
+    const release = installShortcuts();
+    const id = drawRoom();
+    useUiStore.getState().setTool('ceiling');
+    useUiStore.getState().setCeilingScope(id);
+    press('Escape');
+    expect(useUiStore.getState().ceilingScope).toBeNull();
+    release();
+  });
 });

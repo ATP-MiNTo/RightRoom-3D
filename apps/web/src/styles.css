@@ -473,6 +473,9 @@ footer {
 .room-fill {
   fill: color-mix(in srgb, var(--accent) 7%, transparent);
 }
+.room-dim {
+  fill: color-mix(in srgb, var(--ink) 22%, transparent);
+}
 .room-selected {
   fill: color-mix(in srgb, var(--accent) 18%, transparent);
   stroke: var(--accent);
@@ -806,4 +809,10 @@ fieldset {
 }
 .warn {
   color: var(--warn-text);
+}
+
+.room-section {
+  margin: 6px 0;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
 }

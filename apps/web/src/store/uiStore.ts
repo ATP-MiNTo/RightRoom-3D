@@ -47,6 +47,10 @@ export interface UiState {
   rotationStep: RotationStep;
   openingKind: OpeningKind;
   ceilingHeight: number;
+  /** While set, the ceiling tool draws only inside this room (dimming the others). */
+  ceilingScope: Id | null;
+  /** Rooms whose panel shows the list of ceiling sections. UI only, never saved. */
+  ceilingSectionsOpen: Record<Id, boolean>;
   wallThickness: number;
   message: string;
   /** App colour preference (per device) and the system scheme. The theme is `selectTheme`. */
@@ -62,6 +66,8 @@ export interface UiState {
   setRotationStep: (r: RotationStep) => void;
   setOpeningKind: (k: OpeningKind) => void;
   setCeilingHeight: (h: number) => void;
+  setCeilingScope: (roomId: Id | null) => void;
+  setCeilingSectionsOpen: (roomId: Id, open: boolean) => void;
   setMessage: (m: string) => void;
   setThemePref: (p: ThemePref) => void;
   setSystemDark: (dark: boolean) => void;
@@ -78,11 +84,13 @@ export const useUiStore = create<UiState>()((set, get) => ({
   rotationStep: 15,
   openingKind: 'swingDoor',
   ceilingHeight: 2400,
+  ceilingScope: null,
+  ceilingSectionsOpen: {},
   wallThickness: 100,
   message: '',
   themePref: loadThemePref(),
   systemDark: systemPrefersDark(),
-  setTool: (tool) => set({ tool }),
+  setTool: (tool) => set({ tool, ceilingScope: null }),
   select: (kind, ids, partId = null) =>
     set({ selection: ids.length ? { kind, ids, partId } : none }),
   toggleSelect: (kind, id) => {
@@ -109,6 +117,9 @@ export const useUiStore = create<UiState>()((set, get) => ({
     if (bad) set({ message: bad });
     else set({ ceilingHeight });
   },
+  setCeilingScope: (ceilingScope) => set({ ceilingScope }),
+  setCeilingSectionsOpen: (roomId, open) =>
+    set((s) => ({ ceilingSectionsOpen: { ...s.ceilingSectionsOpen, [roomId]: open } })),
   setMessage: (message) => set({ message }),
   setThemePref: (themePref) => {
     saveThemePref(themePref);

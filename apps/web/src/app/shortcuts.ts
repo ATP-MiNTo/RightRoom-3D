@@ -58,7 +58,9 @@ function stepBack(): boolean {
  */
 export function escapeKey(): void {
   if (cancelActiveDrag()) return;
-  const cancelled = cancelAllTools();
+  const scoped = useUiStore.getState().ceilingScope !== null;
+  if (scoped) useUiStore.getState().setCeilingScope(null);
+  const cancelled = cancelAllTools() || scoped;
   const stepped = stepBack();
   if (!cancelled && !stepped) useLayoutStore.getState().leaveFullScreen();
 }

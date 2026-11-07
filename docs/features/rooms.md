@@ -6,7 +6,7 @@ Status: Partial. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md
 
 Rooms are never drawn. They are the closed faces of the wall graph and are re-detected on every structural edit. A room keeps its id when its old walls overlap the new face (largest overlap wins, ties go to the lowest id). New rooms get the name "Room N" and one variant "Design A". A room that disappears is removed together with its variants, lights and the objects that belong to it (objects outside every room are kept), with their parts. Display and measurement use the room-side (inner) polygon.
 
-Built: shared walls, dividing walls that split a room, typed inner lengths, selecting a room on the plan and renaming it. Not built: a variant UI, materials per room.
+Built: shared walls, dividing walls that split a room, typed inner lengths, selecting a room on the plan and renaming it, and editing its ceiling height and steps from its panel. Not built: a variant UI, materials per room.
 
 ## Data model
 
@@ -39,7 +39,7 @@ Web UI:
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `RoomFill`, `DimensionLabels`.
 - [measure.tsx](../../apps/web/src/plan2d/tools/measure.tsx), [placement.tsx](../../apps/web/src/plan2d/tools/placement.tsx) - snap to inner corners.
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - a room click selects the room on release; a drag past the threshold pans instead.
-- [RoomPanel.tsx](../../apps/web/src/app/RoomPanel.tsx) - the Room panel: name field and the read-only size. [roomSize.ts](../../apps/web/src/store/roomSize.ts) - `roomSize`: inner width, depth and floor area.
+- [RoomPanel.tsx](../../apps/web/src/app/RoomPanel.tsx) - the Room panel: name field, ceiling height, the Ceiling sections list with Draw on plan (see [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md)), and the read-only size. [roomSize.ts](../../apps/web/src/store/roomSize.ts) - `roomSize`: inner width, depth and floor area.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - routes a room selection to `RoomPanel`, and shows "Length in <room> (inner face)" for a wall.
 - [actions.ts](../../apps/web/src/objects/actions.ts) - `roomAt`, `reassignRooms`: which room an object belongs to.
 
@@ -62,6 +62,7 @@ Workers:
 - The room key is the sorted wall ids joined by `|`.
 - Each room has at least one variant, and `activeVariantId` is one of them.
 - A room's size in the panel comes from its inner polygon (`derived.rooms[id].inner`): width and depth of its bounding box, and the floor area through `formatArea` (m², 2 decimals). It is read only. `RoomDerived.area` is the centre-line area and is not shown.
+- A room's ceiling height is derived, not stored: the base height of its sections (see [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md)).
 - A room has a non-empty name. Selecting, renaming and Escape do not change the walls; Delete with a room selected does nothing.
 
 ## Tests
@@ -71,7 +72,8 @@ Workers:
 - [store.test.ts](../../apps/web/src/store/store.test.ts) - "rooms from drawn walls", "refills a room that grows".
 - [selectRoom.test.ts](../../apps/web/src/plan2d/tools/selectRoom.test.ts) - click selects, drag pans, Ctrl-click does nothing.
 - [RoomPanel.test.tsx](../../apps/web/src/app/RoomPanel.test.tsx) - the panel's size, rename and the empty-panel hint. [shortcuts.test.ts](../../apps/web/src/app/shortcuts.test.ts) - Delete and Escape with a room selected. [index.test.ts](../../packages/units/src/index.test.ts) - `formatArea`.
-- [room-select.spec.ts](../../e2e/room-select.spec.ts) - select, rename (project and grow labels), drag to pan, Delete keeps the walls.
+- [room-select.spec.ts](../../e2e/room-select.spec.ts) - select, rename (project and grow labels), drag to pan, Delete keeps the walls, a scoped ceiling draw.
+- Ceiling tests of the room panel are listed in [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md).
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts), [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - rooms in the full app.
 
 ## Known gaps and decisions

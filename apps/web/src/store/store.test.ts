@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildWallSnapIndex,
   bulkheads,
   coverageGaps,
   growSideOf,
+  orthoIntersectionArea,
   overlapArea,
+  pointInPoly,
   totalArea,
 } from '@rp/geometry';
 import { createEmptyProject, type Id, type Project } from '@rp/schema';
@@ -20,6 +22,7 @@ import {
   roomsOfWall,
   setWallGrow,
   setCeilingHeight,
+  setRoomCeilingHeight,
   setOpeningGap,
   setWallInnerLength,
   updateOpening,
@@ -29,6 +32,7 @@ import { allDirty, computeDirty, emptyDirty } from './dirty';
 import { gapsOf } from './graph';
 import { canUndoAt } from './history';
 import { mergeJournal } from './journal';
+import { roomBaseHeight, sectionsInRoom } from './roomCeilings';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
 
@@ -1213,5 +1217,161 @@ describe('renameRoom guards', () => {
     expect(renameRoom('nope', 'Kitchen')).toBe(false);
     expect(useUiStore.getState().message).toBe('That room no longer exists');
     expect(store().history.lastSeq).toBe(seq);
+  });
+});
+
+describe('room ceiling height', () => {
+  /** A 8000 x 3000 shell cut by a divider at x=4000: room A inner 50..3950, room B 4050..7950. */
+  const twoRooms = () => {
+    drawRect(8000, 3000);
+    drawWall({ x: 4000, y: 0 }, { x: 4000, y: 3000 }, 100);
+    const rooms = Object.values(store().project.rooms);
+    const inner = (id: string) => store().derived.rooms[id]!.inner;
+    const a = rooms.find((r) => Math.min(...inner(r.id).map((p) => p.x)) < 1000)!.id;
+    const b = rooms.find((r) => r.id !== a)!.id;
+    return { a, b };
+  };
+  const heightAt = (x: number, y: number): number[] =>
+    Object.values(store().project.ceilings)
+      .filter((c) => pointInPoly(c.polygon, x, y) && c.shape.kind === 'flat')
+      .map((c) => (c.shape as { height: number }).height);
+
+  it('uses the height that covers the largest area inside the room', () => {
+    const { a } = twoRooms();
+    const inner = store().derived.rooms[a]!.inner;
+    expect(roomBaseHeight(store().project.ceilings, inner)).toBe(2700);
+    // a 2200 step over most of the room becomes the base
+    addCeilingRect({ x: 50, y: 50 }, { x: 3000, y: 2950 }, 2200);
+    expect(roomBaseHeight(store().project.ceilings, inner)).toBe(2200);
+  });
+
+  it('changes a section that spans two rooms only inside the selected room, and keeps a step', () => {
+    const { a, b } = twoRooms();
+    addCeilingRect({ x: 50, y: 50 }, { x: 1050, y: 2950 }, 2200);
+    // widen the remaining 2700 section so that it also covers all of room B (no structural commit)
+    const base = Object.values(store().project.ceilings).find(
+      (c) =>
+        c.shape.kind === 'flat' && c.shape.height === 2700 && pointInPoly(c.polygon, 2000, 1500),
+    )!;
+    const other = Object.values(store().project.ceilings).find((c) =>
+      pointInPoly(c.polygon, 6000, 1500),
+    )!;
+    store().commit('widen', (d) => {
+      d.ceilings[base.id]!.polygon = rectPoly(1050, 50, 7950, 2950);
+      delete d.ceilings[other.id];
+    });
+    expect(heightAt(6000, 1500)).toEqual([2700]);
+
+    const seq = store().history.lastSeq;
+    expect(setRoomCeilingHeight(a, 2400)).toBe(true);
+    expect(store().history.lastSeq).toBe(seq + 1);
+    expect(heightAt(2000, 1500)).toEqual([2400]);
+    expect(heightAt(3900, 100)).toEqual([2400]);
+    expect(heightAt(500, 1500)).toEqual([2200]);
+    expect(heightAt(6000, 1500)).toEqual([2700]);
+    expect(heightAt(7900, 2900)).toEqual([2700]);
+    const roomB = store().derived.rooms[b]!.inner;
+    expect(roomBaseHeight(store().project.ceilings, roomB)).toBe(2700);
+    expect(overlapArea(Object.values(store().project.ceilings).map((c) => c.polygon))).toBe(0);
+    store().undo();
+    expect(heightAt(2000, 1500)).toEqual([2700]);
+  });
+
+  it('changes a whole base section in place, and only the base height', () => {
+    const { a } = twoRooms();
+    addCeilingRect({ x: 50, y: 50 }, { x: 1050, y: 2950 }, 2200);
+    const ids = Object.keys(store().project.ceilings).sort();
+    expect(setRoomCeilingHeight(a, 3000)).toBe(true);
+    expect(Object.keys(store().project.ceilings).sort()).toEqual(ids);
+    expect(heightAt(2000, 1500)).toEqual([3000]);
+    expect(heightAt(500, 1500)).toEqual([2200]);
+    expect(heightAt(6000, 1500)).toEqual([2700]);
+  });
+
+  it('validates the height and the room, and makes no commit for the same height', () => {
+    const { a } = twoRooms();
+    const seq = store().history.lastSeq;
+    expect(setRoomCeilingHeight(a, 1000)).toBe(false);
+    expect(useUiStore.getState().message).toMatch(/between/);
+    expect(setRoomCeilingHeight(a, 7000)).toBe(false);
+    expect(setRoomCeilingHeight('nope', 2400)).toBe(false);
+    expect(setRoomCeilingHeight(a, 2700)).toBe(false);
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('lists the sections that overlap a room in reading order', () => {
+    const { a } = twoRooms();
+    addCeilingRect({ x: 2000, y: 50 }, { x: 3000, y: 1000 }, 2200);
+    addCeilingRect({ x: 50, y: 1500 }, { x: 1000, y: 2500 }, 2300);
+    const inner = store().derived.rooms[a]!.inner;
+    const rows = sectionsInRoom(store().project.ceilings, inner);
+    const tops = rows.map((r) => [
+      Math.min(...r.section.polygon.map((p) => p.y)),
+      Math.min(...r.section.polygon.map((p) => p.x)),
+    ]);
+    expect(tops).toEqual([...tops].sort((p, q) => p[0]! - q[0]! || p[1]! - q[1]!));
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    expect(rows.every((r) => r.area > 0)).toBe(true);
+    // room B's sections are not listed for A
+    expect(rows.every((r) => !pointInPoly(r.section.polygon, 6000, 1500))).toBe(true);
+  });
+});
+
+describe('drawing a ceiling section scoped to a room', () => {
+  const setup = () => {
+    drawRect(8000, 3000);
+    drawWall({ x: 4000, y: 0 }, { x: 4000, y: 3000 }, 100);
+    const rooms = Object.values(store().project.rooms);
+    const a = rooms.find(
+      (r) => Math.min(...store().derived.rooms[r.id]!.inner.map((p) => p.x)) < 1000,
+    )!.id;
+    useUiStore.setState({ ceilingScope: a });
+    return a;
+  };
+  const sections = () => Object.values(store().project.ceilings);
+  afterEach(() => useUiStore.setState({ ceilingScope: null }));
+
+  it('clips a rectangle that crosses the wall to the room', () => {
+    const a = setup();
+    const before = sections().length;
+    expect(addCeilingRect({ x: 3000, y: 500 }, { x: 5000, y: 2500 }, 2200)).toBe(true);
+    const inner = store().derived.rooms[a]!.inner;
+    const added = sections().filter((c) => c.shape.kind === 'flat' && c.shape.height === 2200);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.polygon.every((p) => p.x >= 3000 && p.x <= 3950)).toBe(true);
+    expect(totalArea(added.map((c) => c.polygon))).toBe(950 * 2000);
+    expect(sections().length).toBeGreaterThan(before);
+    expect(orthoIntersectionArea(added[0]!.polygon, inner)).toBe(950 * 2000);
+    // room B still has its own 2700 section only
+    expect(sections().filter((c) => pointInPoly(c.polygon, 6000, 1500))).toHaveLength(1);
+    expect(overlapArea(sections().map((c) => c.polygon))).toBe(0);
+  });
+
+  it('refuses a rectangle outside the room, with a message and no commit', () => {
+    setup();
+    const seq = store().history.lastSeq;
+    expect(addCeilingRect({ x: 5000, y: 500 }, { x: 7000, y: 2500 }, 2200)).toBe(false);
+    expect(useUiStore.getState().message).toBe('Draw the section inside the selected room');
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('drops a piece under 100 mm', () => {
+    setup();
+    const seq = store().history.lastSeq;
+    // only 50 mm of this rectangle lies inside the room
+    expect(addCeilingRect({ x: 3900, y: 500 }, { x: 5000, y: 2500 }, 2200)).toBe(false);
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('draws the whole rectangle when no room is in scope', () => {
+    setup();
+    useUiStore.setState({ ceilingScope: null });
+    expect(addCeilingRect({ x: 3000, y: 500 }, { x: 5000, y: 2500 }, 2200)).toBe(true);
+  });
+
+  it('is cleared by setTool', () => {
+    setup();
+    useUiStore.getState().setTool('select');
+    expect(useUiStore.getState().ceilingScope).toBeNull();
   });
 });

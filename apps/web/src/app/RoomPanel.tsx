@@ -1,15 +1,69 @@
 import { formatArea, formatLength } from '@rp/units';
 import type { Id } from '@rp/schema';
-import { memo } from 'react';
-import { renameRoom } from '../store/actions';
+import { memo, useId, useMemo } from 'react';
+import { renameRoom, setCeilingHeight, setRoomCeilingHeight } from '../store/actions';
+import { useProjectStore } from '../store/projectStore';
+import { roomBaseHeight, sectionsInRoom } from '../store/roomCeilings';
 import { roomSize } from '../store/roomSize';
 import { useRoom, useRoomDerived } from '../store/selectors';
-import { TextField } from './fields';
-import { HintGroup } from './InfoHint';
+import { useUiStore } from '../store/uiStore';
+import { LengthField, TextField } from './fields';
+import { CheckWithHint, HintGroup, hintIdFor } from './InfoHint';
+
+function CeilingSections({ roomId, inner }: { roomId: Id; inner: { x: number; y: number }[] }) {
+  const ceilings = useProjectStore((s) => s.project.ceilings);
+  const rows = useMemo(() => sectionsInRoom(ceilings, inner), [ceilings, inner]);
+  return (
+    <div className="room-sections" data-testid="room-sections">
+      {rows.map((r, i) => {
+        const shape = r.section.shape;
+        const label = `Section ${i + 1}`;
+        return (
+          <div key={r.id} className="room-section" data-testid={`room-section-${i + 1}`}>
+            <button
+              type="button"
+              data-testid={`room-section-select-${i + 1}`}
+              onClick={() => useUiStore.getState().select('ceiling', [r.id])}
+            >
+              {label}
+            </button>
+            <span className="hint" data-testid={`room-section-size-${i + 1}`}>
+              {formatLength(r.width)} x {formatLength(r.depth)}, {formatArea(r.area)}
+            </span>
+            {shape.kind === 'flat' ? (
+              <LengthField
+                label={`${label} height`}
+                value={shape.height}
+                testId={`room-section-height-${i + 1}`}
+                onCommit={(mm) => setCeilingHeight(r.id, mm)}
+              />
+            ) : (
+              <span className="hint">Sloped (not editable yet)</span>
+            )}
+          </div>
+        );
+      })}
+      <button
+        type="button"
+        data-testid="room-draw-on-plan"
+        onClick={() => {
+          const ui = useUiStore.getState();
+          ui.setTool('ceiling');
+          ui.setCeilingScope(roomId);
+        }}
+      >
+        Draw on plan
+      </button>
+    </div>
+  );
+}
 
 export const RoomPanel = memo(function RoomPanel({ id }: { id: Id }) {
   const room = useRoom(id);
   const derived = useRoomDerived(id);
+  const ceilings = useProjectStore((s) => s.project.ceilings);
+  const open = useUiStore((s) => s.ceilingSectionsOpen[id] === true);
+  const checkId = useId();
   if (!room) return null;
   const size = derived ? roomSize(derived.inner) : null;
   return (
@@ -22,6 +76,31 @@ export const RoomPanel = memo(function RoomPanel({ id }: { id: Id }) {
         testId="room-name"
         onCommit={(name) => renameRoom(id, name)}
       />
+      {derived && (
+        <>
+          <LengthField
+            label="Ceiling height"
+            hint="room-ceiling-height"
+            value={roomBaseHeight(ceilings, derived.inner)}
+            testId="room-ceiling-height"
+            onCommit={(mm) => setRoomCeilingHeight(id, mm)}
+          />
+          <CheckWithHint hint="room-ceiling-sections" label="ceiling sections" controlId={checkId}>
+            <label className="check">
+              <input
+                type="checkbox"
+                id={checkId}
+                data-testid="room-ceiling-sections"
+                aria-describedby={hintIdFor(checkId)}
+                checked={open}
+                onChange={(e) => useUiStore.getState().setCeilingSectionsOpen(id, e.target.checked)}
+              />
+              Ceiling sections
+            </label>
+          </CheckWithHint>
+          {open && <CeilingSections roomId={id} inner={derived.inner} />}
+        </>
+      )}
       {size && (
         <HintGroup title="Room size" hint="room-size">
           <p className="hint">From the walls</p>

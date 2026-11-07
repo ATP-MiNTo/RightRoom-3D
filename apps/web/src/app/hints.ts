@@ -45,6 +45,9 @@ export const HINTS = {
     'Which end panel stays put while the others slide over it, or None if every panel slides.',
 
   'room-name': 'The name shown for this room in the wall panel, for example "Length in Kitchen".',
+  'room-ceiling-height': `The flat height that covers most of this room's ceiling, from ${CEILING_RANGE}; changing it leaves steps of other heights alone.`,
+  'room-ceiling-sections':
+    'Lists the ceiling sections that overlap this room, so you can edit each height or draw a new step inside the room.',
   'room-size':
     'Measured between the room-side faces of the walls, so it changes when you edit the walls; it cannot be typed here.',
 

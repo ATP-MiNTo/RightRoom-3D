@@ -1,7 +1,9 @@
-import { produce, type Draft } from 'immer';
+import { current, produce, type Draft } from 'immer';
 import {
   MIN_WALL_LENGTH,
   applyNewSection,
+  orthoIntersectAll,
+  totalArea,
   detectRooms,
   growSideOf,
   lineBlocker,
@@ -37,6 +39,7 @@ import { ceilingHeightError } from './ceilingHeight';
 import { graphOf, topologyFor } from './graph';
 import { useProjectStore } from './projectStore';
 import { roomsAtRisk, type RoomLoss } from './reconcile';
+import { roomBaseHeight } from './roomCeilings';
 import { useUiStore } from './uiStore';
 import { wallPhrase } from './wallRooms';
 
@@ -461,46 +464,111 @@ export function deleteOpening(id: Id): boolean {
   return state().commit('Delete opening', (d) => void delete d.openings[id]);
 }
 
-/** Draws a rectangular ceiling section; it is cut out of every section it overlaps. */
+/**
+ * Adds `polygon` as a flat section: it is cut out of every section it overlaps (a section left in
+ * several parts keeps its id on the first and gives the rest new ids), then added with a new id.
+ */
+function placeSection(draft: Draft<Project>, polygon: Vec2[], height: number): void {
+  const existing = Object.values(draft.ceilings).map((c) => ({
+    id: c.id,
+    polygon: c.polygon.map((p) => ({ ...p })),
+  }));
+  const { updated, removed } = applyNewSection(existing, polygon);
+  for (const id of removed) delete draft.ceilings[id];
+  for (const [id, parts] of updated) {
+    draft.ceilings[id]!.polygon = parts[0]!;
+    for (const extra of parts.slice(1)) {
+      const nid = newId();
+      draft.ceilings[nid] = {
+        ...(JSON.parse(JSON.stringify(draft.ceilings[id])) as Draft<Project>['ceilings'][Id]),
+        id: nid,
+        polygon: extra,
+      };
+    }
+  }
+  const id = newId();
+  draft.ceilings[id] = {
+    id,
+    levelId: levelIdOf(draft),
+    polygon,
+    shape: { kind: 'flat', height },
+  };
+}
+
+const MIN_SECTION_MM = 100;
+
+/**
+ * Draws a rectangular ceiling section; it is cut out of every section it overlaps. While the ui
+ * store has a `ceilingScope`, the rectangle is first clipped to that room's inner polygon: pieces
+ * with a side under 100 mm are dropped, and a draw that leaves nothing is refused.
+ */
 export function addCeilingRect(a: Vec2, b: Vec2, height: number): boolean {
   const x0 = roundMm(Math.min(a.x, b.x));
   const x1 = roundMm(Math.max(a.x, b.x));
   const y0 = roundMm(Math.min(a.y, b.y));
   const y1 = roundMm(Math.max(a.y, b.y));
-  if (x1 - x0 < 100 || y1 - y0 < 100) return fail('Draw a larger section');
-  const polygon = [
+  if (x1 - x0 < MIN_SECTION_MM || y1 - y0 < MIN_SECTION_MM) return fail('Draw a larger section');
+  const rect = [
     { x: x0, y: y0 },
     { x: x1, y: y0 },
     { x: x1, y: y1 },
     { x: x0, y: y1 },
   ];
+  let polygons: Vec2[][] = [rect];
+  const scope = useUiStore.getState().ceilingScope;
+  if (scope) {
+    const inner = state().derived.rooms[scope]?.inner;
+    if (!inner) return fail('That room no longer exists');
+    polygons = orthoIntersectAll([rect], [inner]).filter((p) => {
+      const xs = p.map((v) => v.x);
+      const ys = p.map((v) => v.y);
+      return (
+        Math.max(...xs) - Math.min(...xs) >= MIN_SECTION_MM &&
+        Math.max(...ys) - Math.min(...ys) >= MIN_SECTION_MM
+      );
+    });
+    if (polygons.length === 0) return fail('Draw the section inside the selected room');
+  }
   return state().commit(
     'Add ceiling section',
     (draft) => {
-      const existing = Object.values(draft.ceilings).map((c) => ({
-        id: c.id,
-        polygon: c.polygon.map((p) => ({ ...p })),
-      }));
-      const { updated, removed } = applyNewSection(existing, polygon);
-      for (const id of removed) delete draft.ceilings[id];
-      for (const [id, parts] of updated) {
-        draft.ceilings[id]!.polygon = parts[0]!;
-        for (const extra of parts.slice(1)) {
-          const nid = newId();
-          draft.ceilings[nid] = {
-            ...(JSON.parse(JSON.stringify(draft.ceilings[id])) as Draft<Project>['ceilings'][Id]),
-            id: nid,
-            polygon: extra,
-          };
+      for (const polygon of polygons) placeSection(draft, polygon, height);
+    },
+    { structural: true },
+  );
+}
+
+/**
+ * Sets a room's ceiling height: the base height (the flat height covering the largest area inside
+ * the room) is changed to `height` for the parts of those sections that lie inside the room. Steps
+ * of other heights, sloped sections and the parts of sections that extend into other rooms are
+ * untouched. One structural commit.
+ */
+export function setRoomCeilingHeight(roomId: Id, height: number): boolean {
+  const bad = ceilingHeightError(height);
+  if (bad) return fail(bad);
+  const s = state();
+  const inner = s.derived.rooms[roomId]?.inner;
+  if (!s.project.rooms[roomId] || !inner) return fail('That room no longer exists');
+  const base = roomBaseHeight(s.project.ceilings, inner);
+  if (base === height) return false;
+  const targets = Object.values(s.project.ceilings)
+    .filter((c) => c.shape.kind === 'flat' && c.shape.height === base)
+    .map((c) => c.id);
+  return state().commit(
+    'Change room ceiling height',
+    (draft) => {
+      for (const id of targets) {
+        const section = draft.ceilings[id];
+        if (!section) continue;
+        const pieces = orthoIntersectAll([current(section).polygon], [inner]);
+        if (pieces.length === 0) continue;
+        if (totalArea(pieces) === totalArea([current(section).polygon])) {
+          section.shape = { kind: 'flat', height };
+          continue;
         }
+        for (const piece of pieces) placeSection(draft, piece, height);
       }
-      const id = newId();
-      draft.ceilings[id] = {
-        id,
-        levelId: levelIdOf(draft),
-        polygon,
-        shape: { kind: 'flat', height },
-      };
     },
     { structural: true },
   );

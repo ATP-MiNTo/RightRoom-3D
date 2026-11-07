@@ -17,6 +17,7 @@ Differences from the PRD: no box selection, no plan PNG or PDF export, no compar
 - `PlanView {scale, originX, originY, width, height, setSize, zoomAt, panBy, setScale, fit}` and `MIN_SCALE`, `MAX_SCALE` in [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts). Not persisted.
 - `PlanPointer {mm, px, target, ctrl, shift, alt, button}` and `PlanTool {down, move, up, dblclick?, cancel, Overlay}` (`cancel` returns true when something was in progress) in [types.ts](../../apps/web/src/plan2d/tools/types.ts).
 - `Tool`, `Selection {kind: none|wall|opening|ceiling|room|object, ids, partId}` and `planGrid` (0, 10, 50 or 100; default 10) in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
+- While `ceilingScope` is set (the Room panel's Draw on plan), `RoomFill` dims every other room; see [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md).
 - Module-level tool state: `useWallTool` (wall.tsx), `useMeasure` (measure.tsx), `useCeilingDraft` (placement.tsx), the `gesture` variable (select.tsx).
 
 ## Code map
