@@ -5,6 +5,7 @@ import { addPreset } from '../objects/actions';
 import { drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
+import { cancelActiveDrag } from './drag';
 import { Splitter } from './Splitter';
 import { handleKey, installShortcuts } from './shortcuts';
 
@@ -148,6 +149,31 @@ describe('Splitter pointer drag', () => {
     expect(onLive).toHaveBeenLastCalledWith(400);
     expect(sep).toHaveAttribute('aria-valuenow', '400');
     expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('does not touch the pane when a press is released or cancelled without a live frame', () => {
+    const { sep, onLive, onCommit } = setup();
+    fireEvent.pointerDown(sep, { pointerId: 1, button: 0, clientX: 500 });
+    fireEvent.pointerUp(sep, { pointerId: 1, clientX: 500 });
+    fireEvent.pointerDown(sep, { pointerId: 2, button: 0, clientX: 500 });
+    fireEvent.pointerMove(sep, { pointerId: 2, clientX: 450 });
+    fireEvent.pointerCancel(sep, { pointerId: 2 });
+    flushFrames();
+    expect(onLive).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('is abandoned by cancelActiveDrag (Escape), restoring the start size', () => {
+    const { sep, onCommit, onLive } = setup();
+    fireEvent.pointerDown(sep, { pointerId: 1, button: 0, clientX: 500 });
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: 450 });
+    flushFrames();
+    expect(cancelActiveDrag()).toBe(true);
+    expect(onLive).toHaveBeenLastCalledWith(400);
+    expect(sep).toHaveAttribute('aria-valuenow', '400');
+    fireEvent.pointerUp(sep, { pointerId: 1, clientX: 450 });
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(document.body).not.toHaveClass('resizing-col');
   });
 
   it('treats a lost pointer capture as a cancel, and ignores it after release', () => {

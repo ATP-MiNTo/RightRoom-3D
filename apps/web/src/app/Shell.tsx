@@ -5,10 +5,28 @@ import { PropertiesPanel } from './PropertiesPanel';
 import { ProjectsDialog } from './ProjectsDialog';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
+import { useLayoutStore } from './layoutStore';
+import { ModuleFrame } from './ModuleFrame';
 import { PaneGrid } from './PaneGrid';
 import { installShortcuts } from './shortcuts';
 
 const Viewport = lazy(() => import('../viewport3d/Viewport'));
+
+/**
+ * Tells the on-demand canvas when a layout change may have shown it again. It subscribes here, not
+ * in `Viewport`, so the 3D view does not depend on the layout store.
+ */
+function ViewportModule() {
+  const redrawKey = useLayoutStore((s) => {
+    const { left, topRight, bottomRight } = s.slots;
+    return `${s.mode}|${s.primary}|${left},${topRight},${bottomRight}`;
+  });
+  return (
+    <Suspense fallback={<p className="hint">Loading 3D view…</p>}>
+      <Viewport redrawKey={redrawKey} />
+    </Suspense>
+  );
+}
 
 export function Shell() {
   const [projects, setProjects] = useState(false);
@@ -21,20 +39,24 @@ export function Shell() {
       <p className="narrow-note">
         Room Planner needs a window at least 1024 px wide for drawing and editing.
       </p>
-      <PaneGrid
-        plan={<PlanView />}
-        view={
-          <Suspense fallback={<p className="hint">Loading 3D view…</p>}>
-            <Viewport />
-          </Suspense>
-        }
-        panel={
-          <>
+      <PaneGrid>
+        <ModuleFrame id="plan">
+          <div className="module-body">
+            <PlanView />
+          </div>
+        </ModuleFrame>
+        <ModuleFrame id="view3d">
+          <div className="module-body viewport">
+            <ViewportModule />
+          </div>
+        </ModuleFrame>
+        <ModuleFrame id="props">
+          <div className="module-body panel" data-testid="panel">
             {library && <LibraryPanel />}
             <PropertiesPanel />
-          </>
-        }
-      />
+          </div>
+        </ModuleFrame>
+      </PaneGrid>
       <footer>
         <SaveStatus />
         <span className="hint">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { beginDrag } from './drag';
 
 const STEP = 16;
 const STEP_LARGE = 64;
@@ -20,13 +21,6 @@ interface Props {
   testId?: string;
 }
 
-interface Drag {
-  start: number;
-  startValue: number;
-  latest: number;
-  frame: number;
-}
-
 export function Splitter({
   orientation,
   value,
@@ -40,57 +34,43 @@ export function Splitter({
   testId,
 }: Props) {
   const el = useRef<HTMLDivElement>(null);
-  const drag = useRef<Drag | null>(null);
+  const abort = useRef<(() => void) | null>(null);
   const vertical = orientation === 'vertical';
   const clamp = (v: number) => Math.round(Math.min(Math.max(v, min), max));
-
-  const finish = (commit: boolean) => {
-    const d = drag.current;
-    if (!d) return;
-    drag.current = null;
-    cancelAnimationFrame(d.frame);
-    document.body.classList.remove('resizing-col', 'resizing-row');
-    if (commit && d.latest !== d.startValue) {
-      onCommit(d.latest);
-      return;
-    }
-    // Cancelled, or dragged out and back: put the pane and the divider back at the start size.
-    onLive(d.startValue);
-    el.current?.setAttribute('aria-valuenow', String(d.startValue));
-  };
 
   // An unmount mid-drag must not leave a pending frame or the body cursor class behind.
   useEffect(
     () => () => {
-      if (drag.current) cancelAnimationFrame(drag.current.frame);
-      drag.current = null;
-      document.body.classList.remove('resizing-col', 'resizing-row');
+      abort.current?.();
+      abort.current = null;
     },
     [],
   );
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = {
-      start: vertical ? e.clientX : e.clientY,
-      startValue: value,
-      latest: value,
-      frame: 0,
+    const startValue = value;
+    let wrote = false;
+    const at = (dx: number, dy: number) =>
+      clamp(startValue + (reverse ? -1 : 1) * (vertical ? dx : dy));
+    // Put the pane and the divider back at the start size, but only if a live frame moved them.
+    const restore = () => {
+      if (!wrote) return;
+      onLive(startValue);
+      el.current?.setAttribute('aria-valuenow', String(startValue));
     };
-    document.body.classList.add(vertical ? 'resizing-col' : 'resizing-row');
-  };
-
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d) return;
-    const delta = (vertical ? e.clientX : e.clientY) - d.start;
-    d.latest = clamp(d.startValue + (reverse ? -delta : delta));
-    if (d.frame) return;
-    d.frame = requestAnimationFrame(() => {
-      d.frame = 0;
-      el.current?.setAttribute('aria-valuenow', String(d.latest));
-      onLive(d.latest);
+    abort.current = beginDrag(e, vertical ? 'resizing-col' : 'resizing-row', {
+      live: (dx, dy) => {
+        wrote = true;
+        const v = at(dx, dy);
+        el.current?.setAttribute('aria-valuenow', String(v));
+        onLive(v);
+      },
+      commit: (dx, dy) => {
+        const v = at(dx, dy);
+        if (v !== startValue) onCommit(v);
+        else restore(); // dragged out and back
+      },
+      cancel: restore,
     });
   };
 
@@ -122,10 +102,6 @@ export function Splitter({
       tabIndex={0}
       data-testid={testId}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={() => finish(true)}
-      onPointerCancel={() => finish(false)}
-      onLostPointerCapture={() => finish(false)}
       onDoubleClick={onReset}
       onKeyDown={onKeyDown}
     />

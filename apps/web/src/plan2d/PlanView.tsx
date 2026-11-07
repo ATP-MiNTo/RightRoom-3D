@@ -35,7 +35,11 @@ const TOOLS: Record<Tool, PlanTool> = {
   measure: measureTool,
 };
 
-export const cancelAllTools = (): void => Object.values(TOOLS).forEach((t) => t.cancel());
+/** Drops whatever the tools had in progress. True when any of them had something. */
+export const cancelAllTools = (): boolean =>
+  Object.values(TOOLS)
+    .map((t) => t.cancel())
+    .some(Boolean);
 
 function targetOf(el: EventTarget | null): PlanPointer['target'] {
   const hit = (el as Element | null)?.closest?.('[data-kind]');
@@ -67,16 +71,25 @@ export function PlanView() {
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const ro = new ResizeObserver(() =>
-      usePlanView.getState().setSize(el.clientWidth, el.clientHeight),
-    );
+    // A 0 x 0 box means the plan is not laid out; keep the last real size.
+    const measure = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        usePlanView.getState().setSize(el.clientWidth, el.clientHeight);
+      }
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    usePlanView.getState().setSize(el.clientWidth, el.clientHeight);
+    measure();
     return () => ro.disconnect();
   }, []);
 
   // Switching tools abandons whatever the old one had in progress.
-  useEffect(() => () => cancelAllTools(), [tool]);
+  useEffect(
+    () => () => {
+      cancelAllTools();
+    },
+    [tool],
+  );
 
   // Fit the view to a project when it loads.
   useEffect(

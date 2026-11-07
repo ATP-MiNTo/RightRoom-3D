@@ -308,6 +308,9 @@ export const wallTool: PlanTool = {
     const s = useWallTool.getState();
     return e.button === 0 && (s.start !== null || s.armed);
   },
-  cancel: () =>
-    useWallTool.getState().set({ start: null, snap: null, typed: '', error: '', armed: false }),
+  cancel: () => {
+    const { start, typed, armed } = useWallTool.getState();
+    useWallTool.getState().set({ start: null, snap: null, typed: '', error: '', armed: false });
+    return start !== null || typed !== '' || armed;
+  },
 };

@@ -15,7 +15,7 @@ Differences from the PRD: no box selection, no plan PNG or PDF export, no compar
 ## Data model
 
 - `PlanView {scale, originX, originY, width, height, setSize, zoomAt, panBy, setScale, fit}` and `MIN_SCALE`, `MAX_SCALE` in [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts). Not persisted.
-- `PlanPointer {mm, px, target, ctrl, shift, alt, button}` and `PlanTool {down, move, up, dblclick?, cancel, Overlay}` in [types.ts](../../apps/web/src/plan2d/tools/types.ts).
+- `PlanPointer {mm, px, target, ctrl, shift, alt, button}` and `PlanTool {down, move, up, dblclick?, cancel, Overlay}` (`cancel` returns true when something was in progress) in [types.ts](../../apps/web/src/plan2d/tools/types.ts).
 - `Tool`, `Selection {kind: none|wall|opening|ceiling|object, ids, partId}` and `planGrid` (0, 10, 50 or 100; default 10) in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
 - Module-level tool state: `useWallTool` (wall.tsx), `useMeasure` (measure.tsx), `useCeilingDraft` (placement.tsx), the `gesture` variable (select.tsx).
 
@@ -23,7 +23,7 @@ Differences from the PRD: no box selection, no plan PNG or PDF export, no compar
 
 Web UI:
 
-- [PlanView.tsx](../../apps/web/src/plan2d/PlanView.tsx) - the SVG, `TOOLS` table, `cancelAllTools`, `targetOf`, pointer, wheel and double-click wiring, fit on load.
+- [PlanView.tsx](../../apps/web/src/plan2d/PlanView.tsx) - the SVG, `TOOLS` table, `cancelAllTools` (true when any tool had work in progress), `targetOf`, pointer, wheel and double-click wiring, fit on load.
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `GridLayer`, `RoomFill`, `WallShape`, `OpeningSymbol`, `CeilingShape`, `DimensionLabels`, `ObjectRect`, `GroupOutline`.
 - [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts) - `usePlanView`, `screenToMm`, `mmToScreen`.
 - [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - `partAtPoint`: part drill-in only.

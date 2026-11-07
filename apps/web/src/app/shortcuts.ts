@@ -10,6 +10,8 @@ import {
 import { deleteWalls, deleteOpening, previewDeleteWalls } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore, type Tool } from '../store/uiStore';
+import { cancelActiveDrag } from './drag';
+import { useLayoutStore } from './layoutStore';
 
 const TOOL_KEYS: Record<string, Tool> = {
   v: 'select',
@@ -32,16 +34,29 @@ const isTyping = (t: EventTarget | null): boolean => {
   );
 };
 
-/** Esc steps back: part -> object -> its group -> nothing. */
-function stepBack(): void {
+/** Esc steps back: part -> object -> its group -> nothing. Returns false when nothing was selected. */
+function stepBack(): boolean {
   const ui = useUiStore.getState();
   const sel = ui.selection;
-  if (sel.partId) return ui.select('object', sel.ids);
-  if (sel.kind === 'object' && sel.ids.length === 1) {
+  if (sel.ids.length === 0) return false;
+  if (sel.partId) ui.select('object', sel.ids);
+  else if (sel.kind === 'object' && sel.ids.length === 1) {
     const o = useProjectStore.getState().project.objects[sel.ids[0]!];
-    if (o?.groupId) return ui.select('object', [o.groupId]);
-  }
-  ui.clearSelection();
+    if (o?.groupId) ui.select('object', [o.groupId]);
+    else ui.clearSelection();
+  } else ui.clearSelection();
+  return true;
+}
+
+/**
+ * What Escape does, in order: abandon a drag in progress, cancel the tool, step the selection back,
+ * and only when none of those had anything to do leave Full screen.
+ */
+export function escapeKey(): void {
+  if (cancelActiveDrag()) return;
+  const cancelled = cancelAllTools();
+  const stepped = stepBack();
+  if (!cancelled && !stepped) useLayoutStore.getState().leaveFullScreen();
 }
 
 const SEPARATOR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
@@ -85,8 +100,7 @@ export function handleKey(e: KeyboardEvent): void {
   if (mod || e.altKey) return;
 
   if (key === 'escape') {
-    cancelAllTools();
-    stepBack();
+    escapeKey();
     return;
   }
   if (key === 'delete' || key === 'backspace') {

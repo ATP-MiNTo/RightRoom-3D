@@ -30,6 +30,13 @@ function CameraFit() {
   return null;
 }
 
+/** The canvas renders on demand, so ask for a frame whenever a layout change may have shown it again. */
+function LayoutRedraw({ redrawKey }: { redrawKey: string }) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => invalidate(), [invalidate, redrawKey]);
+  return null;
+}
+
 /** Sets the clear colour from the app theme and repaints the demand-driven canvas. */
 function Background() {
   const color = useUiStore((s) => VIEWPORT_BG[selectTheme(s)]);
@@ -38,11 +45,12 @@ function Background() {
   return <color attach="background" args={[color]} />;
 }
 
-function Scene() {
+function Scene({ redrawKey }: { redrawKey: string }) {
   const ids = useObjectIds();
   return (
     <>
       <CameraFit />
+      <LayoutRedraw redrawKey={redrawKey} />
       <Lights />
       <LevelGeometry />
       {ids.map((id) => (
@@ -52,8 +60,11 @@ function Scene() {
   );
 }
 
-/** The 3D view. Renders on demand: only when the scene or the camera changes. */
-export default function Viewport() {
+/**
+ * The 3D view. Renders on demand: only when the scene or the camera changes, or `redrawKey`
+ * changes (the parent changes it when a layout change may have shown the view again).
+ */
+export default function Viewport({ redrawKey }: { redrawKey: string }) {
   useEffect(() => startGeometry(), []);
   return (
     <Canvas
@@ -66,7 +77,7 @@ export default function Viewport() {
       }
     >
       <Background />
-      <Scene />
+      <Scene redrawKey={redrawKey} />
       <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />
     </Canvas>
   );

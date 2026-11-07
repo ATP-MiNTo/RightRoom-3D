@@ -136,7 +136,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with fixed colours.                    |
 | Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | One fixed two-light rig and tone mapping. No sources, moods or quality levels.           |
 | Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, and the geometry worker pipeline.                                |
-| Layout                    | [layout.md](features/layout.md)                                       | Partial | Draggable dividers for the plan, 3D view and panel. Sizes stored per device.    |
+| Layout                    | [layout.md](features/layout.md)                                       | Built   | Default, Full screen, Split and Overlay modes; floating Properties. Stored per device. |
 | Property hints            | [property-hints.md](features/property-hints.md)                       | Built   | Circled "i" beside property labels explains each in one sentence.               |
 | App theme                 | [app-theme.md](features/app-theme.md)                                 | Built   | Light, Dark or Auto colour theme; the 3D background follows it, the lights do not. |
 | App shell                 | [app-shell.md](features/app-shell.md)                                 | Built   | Toolbar, panels, shortcuts, save status, fixed layout.                                   |

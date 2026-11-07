@@ -24,7 +24,7 @@ export interface PlanTool {
    * focus away from an input the tool keeps armed.
    */
   keepsFocus?: (e: { button: number }) => boolean;
-  /** Escape or switching tools. */
-  cancel: () => void;
+  /** Escape or switching tools. Returns true when something was in progress and has been dropped. */
+  cancel: () => boolean;
   Overlay: ComponentType;
 }

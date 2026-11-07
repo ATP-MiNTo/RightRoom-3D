@@ -7,6 +7,9 @@ import { PRESET_LABELS, type PresetId } from '../objects/presets';
 import type { OpeningKind } from '@rp/schema';
 import type { HelperSettings } from '@rp/geometry';
 import { LengthField } from './fields';
+import { MODES, MODE_NAMES, type LayoutMode } from './layout';
+import { useLayoutStore } from './layoutStore';
+import { escapeKey } from './shortcuts';
 import { isThemePref } from '../store/theme';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
@@ -62,6 +65,7 @@ export function Toolbar({
   const canUndo = useProjectStore((s) => s.history.cursor > 0);
   const canRedo = useProjectStore((s) => s.history.cursor < s.history.lastSeq);
   const name = useProjectStore((s) => s.project.name);
+  const layoutMode = useLayoutStore((s) => s.mode);
   const addObject = (preset: PresetId) => {
     const at = defaultPlacement();
     const id = addPreset(preset, at.x, at.z);
@@ -241,6 +245,27 @@ export function Toolbar({
           <option value={1}>1°</option>
           <option value={15}>15°</option>
           <option value={90}>90°</option>
+        </select>
+      </div>
+      <div className="group" role="group" aria-label="Layout">
+        <label htmlFor="layout-mode">Layout</label>
+        <select
+          id="layout-mode"
+          data-testid="layout-mode"
+          value={layoutMode}
+          onChange={(e) => useLayoutStore.getState().setMode(e.target.value as LayoutMode)}
+          onKeyDown={(e) => {
+            // The global shortcuts ignore a focused select, so Escape is handled here.
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            escapeKey();
+          }}
+        >
+          {MODES.map((m) => (
+            <option key={m} value={m}>
+              {MODE_NAMES[m]}
+            </option>
+          ))}
         </select>
       </div>
       <div className="group" role="group" aria-label="Appearance">

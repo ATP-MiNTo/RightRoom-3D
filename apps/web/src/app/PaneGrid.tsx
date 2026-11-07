@@ -1,67 +1,96 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { clampSideW, clampViewportH, PANEL_MIN, PLAN_MIN, SIDE_MIN, VIEWPORT_MIN } from './layout';
+import {
+  PANEL_MIN,
+  PLAN_MIN,
+  SIDE_MIN,
+  VIEWPORT_MIN,
+  clampSideW,
+  clampSplitW,
+  clampViewportH,
+  effectivePropsRect,
+} from './layout';
 import { useLayoutStore } from './layoutStore';
+import { setPropsVars } from './ModuleFrame';
 import { Splitter } from './Splitter';
+import { useWorkArea } from './workAreaStore';
 
 interface Measured {
   mainW: number;
   sideW: number;
   sideH: number;
   viewportH: number;
+  splitW: number;
 }
 
-const NOT_MEASURED: Measured = { mainW: 0, sideW: 0, sideH: 0, viewportH: 0 };
+const NOT_MEASURED: Measured = { mainW: 0, sideW: 0, sideH: 0, viewportH: 0, splitW: 0 };
 
 function setSize(el: HTMLElement, name: string, px: number | null): void {
   if (px === null) el.style.removeProperty(name);
   else el.style.setProperty(name, `${px}px`);
 }
 
-interface Props {
-  plan: ReactNode;
-  view: ReactNode;
-  panel: ReactNode;
-}
+const widthOf = (m: HTMLElement, selector: string): number =>
+  m.querySelector(selector)?.getBoundingClientRect().width ?? 0;
 
 /**
- * The main area: plan, 3D view and panel area with their two dividers. It owns the measured sizes,
- * so a window resize re-renders only this component and the splitters. The panes arrive as
- * elements made by the parent, so they keep their identity and do not re-render with it.
+ * The work area: the three module windows (`children`, made by the parent so they keep their
+ * identity) and the three dividers. It owns the measurement, so a window resize or a layout change
+ * re-renders only this component and the dividers.
  */
-export function PaneGrid({ plan, view, panel }: Props) {
+export function PaneGrid({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
-  const side = useRef<HTMLElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState(NOT_MEASURED);
+  const mode = useLayoutStore((s) => s.mode);
   const storedSideW = useLayoutStore((s) => s.sideW);
   const storedViewportH = useLayoutStore((s) => s.viewportH);
+  const storedSplitW = useLayoutStore((s) => s.splitW);
+  const slots = useLayoutStore((s) => s.slots);
+  const primary = useLayoutStore((s) => s.primary);
+  const propsRect = useLayoutStore((s) => s.propsRect);
 
-  // Applies the stored sizes, clamped to the current window, then reads back what the grid made of them.
+  // Applies the stored layout, clamped to the current window, then reads back what the grid made of it.
   const sync = useCallback(() => {
     const m = main.current;
-    const s = side.current;
-    const v = viewport.current;
-    if (!m || !s || !v) return;
-    const { sideW, viewportH } = useLayoutStore.getState();
+    if (!m) return;
+    const state = useLayoutStore.getState();
     const total = m.getBoundingClientRect();
     if (total.width > 0) {
-      setSize(m, '--side-w', sideW === null ? null : clampSideW(sideW, total.width));
+      setSize(m, '--side-w', state.sideW === null ? null : clampSideW(state.sideW, total.width));
+      setSize(
+        m,
+        '--split-w',
+        state.splitW === null ? null : clampSplitW(state.splitW, total.width),
+      );
     }
-    const sideBox = s.getBoundingClientRect();
-    if (sideBox.height > 0) {
-      setSize(s, '--vp-h', viewportH === null ? null : clampViewportH(viewportH, sideBox.height));
+    if (total.height > 0) {
+      setSize(
+        m,
+        '--vp-h',
+        state.viewportH === null ? null : clampViewportH(state.viewportH, total.height),
+      );
     }
+    if (total.width > 0 && total.height > 0) {
+      const area = { w: total.width, h: total.height };
+      const rect = effectivePropsRect(state.propsRect, area);
+      const props = m.querySelector<HTMLElement>('[data-module="props"]');
+      if (props) setPropsVars(props, rect);
+      // The small window derives its corner from this; the stored corner is never rewritten here.
+      useWorkArea.getState().setArea(area);
+    }
+    const topRight = m.querySelector('[data-slot="topRight"]')?.getBoundingClientRect();
     const next = {
       mainW: total.width,
-      sideW: s.getBoundingClientRect().width,
-      sideH: sideBox.height,
-      viewportH: v.getBoundingClientRect().height,
+      sideW: widthOf(m, '[data-slot="topRight"]'),
+      sideH: total.height,
+      viewportH: topRight?.height ?? 0,
+      splitW: widthOf(m, '[data-pane="left"]'),
     };
     setMeasured((prev) =>
       prev.mainW === next.mainW &&
       prev.sideW === next.sideW &&
       prev.sideH === next.sideH &&
-      prev.viewportH === next.viewportH
+      prev.viewportH === next.viewportH &&
+      prev.splitW === next.splitW
         ? prev
         : next,
     );
@@ -75,20 +104,28 @@ export function PaneGrid({ plan, view, panel }: Props) {
     return () => ro.disconnect();
   }, [sync]);
 
-  // A layout effect, so stored sizes are applied before the first paint.
-  useLayoutEffect(sync, [sync, storedSideW, storedViewportH]);
+  // A layout effect, so the stored layout is applied before the first paint.
+  useLayoutEffect(sync, [
+    sync,
+    mode,
+    slots,
+    primary,
+    propsRect,
+    storedSideW,
+    storedViewportH,
+    storedSplitW,
+  ]);
 
   const sideMax = Math.max(SIDE_MIN, measured.mainW - PLAN_MIN);
   const viewportMax = Math.max(VIEWPORT_MIN, measured.sideH - PANEL_MIN);
+  const splitMax = Math.max(PLAN_MIN, measured.mainW - SIDE_MIN);
   return (
-    <main ref={main}>
-      <section className="plan-pane" aria-label="Floor plan">
-        {plan}
-      </section>
+    <main ref={main} data-layout-mode={mode}>
+      {children}
       <Splitter
         orientation="vertical"
         reverse
-        label="Resize floor plan"
+        label="Resize left and right columns"
         testId="splitter-plan"
         value={Math.round(measured.sideW)}
         min={SIDE_MIN}
@@ -97,25 +134,28 @@ export function PaneGrid({ plan, view, panel }: Props) {
         onCommit={(w) => useLayoutStore.getState().setSideW(w)}
         onReset={() => useLayoutStore.getState().setSideW(null)}
       />
-      <section className="side" ref={side}>
-        <div className="viewport" aria-label="3D view" ref={viewport}>
-          {view}
-        </div>
-        <Splitter
-          orientation="horizontal"
-          label="Resize 3D view"
-          testId="splitter-viewport"
-          value={Math.round(measured.viewportH)}
-          min={VIEWPORT_MIN}
-          max={viewportMax}
-          onLive={(h) => side.current && setSize(side.current, '--vp-h', h)}
-          onCommit={(h) => useLayoutStore.getState().setViewportH(h)}
-          onReset={() => useLayoutStore.getState().setViewportH(null)}
-        />
-        <div className="panel" data-testid="panel">
-          {panel}
-        </div>
-      </section>
+      <Splitter
+        orientation="horizontal"
+        label="Resize top right and bottom right panes"
+        testId="splitter-viewport"
+        value={Math.round(measured.viewportH)}
+        min={VIEWPORT_MIN}
+        max={viewportMax}
+        onLive={(h) => main.current && setSize(main.current, '--vp-h', h)}
+        onCommit={(h) => useLayoutStore.getState().setViewportH(h)}
+        onReset={() => useLayoutStore.getState().setViewportH(null)}
+      />
+      <Splitter
+        orientation="vertical"
+        label="Resize the split views"
+        testId="splitter-split"
+        value={Math.round(measured.splitW)}
+        min={PLAN_MIN}
+        max={splitMax}
+        onLive={(w) => main.current && setSize(main.current, '--split-w', w)}
+        onCommit={(w) => useLayoutStore.getState().setSplitW(w)}
+        onReset={() => useLayoutStore.getState().setSplitW(null)}
+      />
     </main>
   );
 }
