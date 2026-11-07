@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, reloadApp } from './helpers';
 
 const html = (page: Page) => page.locator('html');
 const header = (page: Page) => page.locator('header').first();
@@ -14,8 +14,7 @@ test('Dark changes the theme and survives a reload with no flash', async ({ page
   await expect(html(page)).toHaveAttribute('data-theme', 'dark');
   expect(await bg(page)).not.toBe(lightBg);
 
-  await page.reload();
-  await openApp(page);
+  await reloadApp(page);
   await expect(html(page)).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByTestId('theme-select')).toHaveValue('dark');
 
