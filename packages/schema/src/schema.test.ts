@@ -1,0 +1,253 @@
+import { describe, expect, it } from 'vitest';
+import {
+  NewerSchemaError,
+  SchemaValidationError,
+  checkIntegrity,
+  createEmptyProject,
+  migrateProject,
+  newId,
+  parseHistoryEntry,
+  parseLibraryItem,
+  parseProject,
+  type Project,
+} from './index';
+
+function sample(): Project {
+  const p = createEmptyProject('Flat');
+  const levelId = Object.keys(p.levels)[0]!;
+  p.nodes.n1 = { id: 'n1', levelId, pos: { x: 0, y: 0 } };
+  p.nodes.n2 = { id: 'n2', levelId, pos: { x: 4000, y: 0 } };
+  p.walls.w1 = {
+    id: 'w1',
+    levelId,
+    startNodeId: 'n1',
+    endNodeId: 'n2',
+    thickness: 100,
+    faces: { left: {}, right: {} },
+  };
+  return p;
+}
+
+describe('parseProject', () => {
+  it('accepts a valid project and survives a JSON round trip', () => {
+    const p = sample();
+    expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+
+  it('ignores the retired per-part flipX flag in stored documents', () => {
+    const p = sample();
+    const part = {
+      id: 'p1',
+      objectId: 'o1',
+      name: 'Corner',
+      shape: { kind: 'lshape' as const, size: { x: 800, y: 700, z: 600 }, cut: { x: 300, y: 200 } },
+      position: { x: 0, y: 350, z: 0 },
+      rotation: { x: 0, y: 30, z: 0 },
+      resize: {
+        x: { mode: 'stretch' as const, anchor: 'min' as const },
+        y: { mode: 'stretch' as const, anchor: 'min' as const },
+        z: { mode: 'stretch' as const, anchor: 'min' as const },
+      },
+    };
+    p.parts.p1 = { ...part, flipX: true } as typeof part;
+    const back = parseProject(JSON.parse(JSON.stringify(p)));
+    expect('flipX' in back.parts.p1!).toBe(false);
+    expect(back.parts.p1).toEqual(part);
+  });
+
+  it('rejects fractional millimetres and names the field path', () => {
+    const p = sample();
+    p.nodes.n1!.pos.x = 10.5;
+    expect(() => parseProject(p)).toThrow(SchemaValidationError);
+    expect(() => parseProject(p)).toThrow(/nodes\.n1\.pos\.x/);
+  });
+
+  it('rejects odd wall thickness', () => {
+    const p = sample();
+    p.walls.w1!.thickness = 101;
+    expect(() => parseProject(p)).toThrow(/thickness/);
+  });
+
+  it('rejects a newer schema version', () => {
+    expect(() => parseProject({ ...sample(), schemaVersion: 2 })).toThrow(NewerSchemaError);
+  });
+});
+
+describe('migrateProject', () => {
+  it('is the identity for the current version', () => {
+    const p = sample();
+    expect(migrateProject(p)).toBe(p);
+  });
+  it('applies each step in order up to the target version', () => {
+    const steps = {
+      1: (d: unknown) => ({ ...(d as object), schemaVersion: 2, a: 1 }),
+      2: (d: unknown) => ({ ...(d as object), schemaVersion: 3, b: 2 }),
+    };
+    expect(migrateProject({ schemaVersion: 1 }, 3, steps)).toEqual({
+      schemaVersion: 3,
+      a: 1,
+      b: 2,
+    });
+  });
+  it('fails clearly when a step is missing or the document is newer', () => {
+    expect(() => migrateProject({ schemaVersion: 1 }, 2, {})).toThrow(/No migration from schema 1/);
+    expect(() => migrateProject({ schemaVersion: 4 })).toThrow(NewerSchemaError);
+  });
+  it('rejects documents without a usable version', () => {
+    expect(() => migrateProject(null)).toThrow(/schemaVersion/);
+    expect(() => migrateProject({})).toThrow(/schemaVersion/);
+    expect(() => migrateProject({ schemaVersion: 'x' })).toThrow(/Invalid/);
+    expect(() => migrateProject({ schemaVersion: 0 })).toThrow(/Invalid/);
+  });
+});
+
+describe('checkIntegrity', () => {
+  it('passes a consistent project', () => {
+    expect(checkIntegrity(sample())).toEqual([]);
+  });
+
+  it('reports dangling node references', () => {
+    const p = sample();
+    p.walls.w1!.startNodeId = 'missing';
+    expect(checkIntegrity(p)).toContain('wall w1: unknown start node missing');
+  });
+
+  it('reports duplicate endpoints and openings outside the wall', () => {
+    const p = sample();
+    p.walls.w2 = { ...p.walls.w1!, id: 'w2', startNodeId: 'n2', endNodeId: 'n1' };
+    p.openings.o1 = {
+      id: 'o1',
+      wallId: 'w1',
+      kind: 'swingDoor',
+      offset: 3500,
+      width: 900,
+      height: 2100,
+      sill: 0,
+      frame: { depth: 100, width: 50 },
+    };
+    const problems = checkIntegrity(p);
+    expect(problems.some((s) => s.includes('same endpoints'))).toBe(true);
+    expect(problems.some((s) => s.includes('opening o1: lies outside'))).toBe(true);
+  });
+
+  it('reports unknown levels, bad thickness and mismatched part ownership', () => {
+    const p = sample();
+    p.nodes.n1!.levelId = 'L?';
+    p.walls.w1!.levelId = 'L?';
+    p.walls.w1!.thickness = 15;
+    p.ceilings.c1 = {
+      id: 'c1',
+      levelId: 'L?',
+      polygon: [],
+      shape: { kind: 'flat', height: 2700 },
+    } as never;
+    const levelId = Object.keys(p.levels)[0]!;
+    p.rooms.r1 = { id: 'r1', levelId, name: 'R', wallIds: [], variantIds: [], activeVariantId: '' };
+    p.objects.o1 = {
+      id: 'o1',
+      name: 'x',
+      roomId: 'r1',
+      variantId: 'v',
+      kind: 'furniture',
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      partIds: ['p1'],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    p.parts.p1 = {
+      id: 'p1',
+      objectId: 'other',
+      name: 'p',
+      shape: { kind: 'box', size: { x: 1, y: 1, z: 1 } },
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      resize: {
+        x: { mode: 'stretch', anchor: 'min' },
+        y: { mode: 'stretch', anchor: 'min' },
+        z: { mode: 'stretch', anchor: 'min' },
+      },
+    };
+    const text = checkIntegrity(p).join('\n');
+    expect(text).toMatch(/node n1: unknown level L\?/);
+    expect(text).toMatch(/wall w1: unknown level/);
+    expect(text).toMatch(/thickness 15 must be even/);
+    expect(text).toMatch(/ceiling c1: unknown level/);
+    expect(text).toMatch(/part p1: belongs to other/);
+    expect(text).toMatch(/part p1: unknown object other/);
+  });
+
+  it('reports dangling object, part and room references', () => {
+    const p = sample();
+    p.rooms.r1 = {
+      id: 'r1',
+      levelId: Object.keys(p.levels)[0]!,
+      name: 'R',
+      wallIds: ['ghost'],
+      variantIds: ['v1'],
+      activeVariantId: 'v2',
+    };
+    p.objects.o1 = {
+      id: 'o1',
+      name: 'x',
+      roomId: 'nope',
+      variantId: 'v1',
+      kind: 'furniture',
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      partIds: ['p9'],
+      childObjectIds: ['o9'],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    const text = checkIntegrity(p).join('\n');
+    expect(text).toMatch(/unknown wall ghost/);
+    expect(text).toMatch(/active variant v2/);
+    expect(text).toMatch(/unknown variant v1/);
+    expect(text).toMatch(/unknown room nope/);
+    expect(text).toMatch(/unknown part p9/);
+    expect(text).toMatch(/unknown child o9/);
+  });
+});
+
+describe('other parsers', () => {
+  it('validates library items and history entries', () => {
+    const item = {
+      id: 'a',
+      name: 'Cab',
+      category: 'storage',
+      tags: [],
+      createdAt: 'now',
+      dims: { w: 800, d: 600, h: 720 },
+      parts: [],
+    };
+    expect(parseLibraryItem(item).name).toBe('Cab');
+    expect('mirrorX' in parseLibraryItem(item)).toBe(false);
+    expect(parseLibraryItem({ ...item, mirrorX: true }).mirrorX).toBe(true);
+    expect(() => parseLibraryItem({ ...item, mirrorX: 'yes' })).toThrow();
+    expect(() => parseLibraryItem({ ...item, dims: { w: 1.5, d: 1, h: 1 } })).toThrow();
+    const entry = {
+      projectId: 'p',
+      seq: 1,
+      at: 'now',
+      label: 'x',
+      targetKind: 'wall',
+      targetId: null,
+      field: null,
+      before: 1,
+      after: 2,
+      patches: [{ op: 'replace', path: ['walls', 'w', 'thickness'], value: 120 }],
+      inverse: [],
+    };
+    expect(parseHistoryEntry(entry).seq).toBe(1);
+    expect(() => parseHistoryEntry({ ...entry, seq: -1 })).toThrow();
+  });
+
+  it('newId makes distinct 12 character ids', () => {
+    const a = newId();
+    expect(a).toHaveLength(12);
+    expect(newId()).not.toBe(a);
+  });
+});

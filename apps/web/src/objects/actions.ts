@@ -1,0 +1,543 @@
+import { resolveResize, type PartIn } from '@rp/geometry';
+import {
+  newId,
+  type Id,
+  type LibraryItem,
+  type Part,
+  type PartTemplate,
+  type Project,
+  type SceneObject,
+  type Size,
+  type Vec3,
+} from '@rp/schema';
+import { roundMm } from '@rp/units';
+import type { Draft } from 'immer';
+import { useProjectStore } from '../store/projectStore';
+import { useUiStore } from '../store/uiStore';
+import { fitShape, objectSize, partBox, unionBox } from './partBox';
+import { instantiatePreset, newObjectFrom, type Placement, type PresetId } from './presets';
+import { canGroup, expandToLeaves } from './selection';
+import { alignAxis, rotateAbout } from './transform';
+
+const state = () => useProjectStore.getState();
+const say = (m: string): false => {
+  useUiStore.getState().setMessage(m);
+  return false;
+};
+
+export const partsOf = (p: Project, objectId: Id): Part[] =>
+  (p.objects[objectId]?.partIds ?? []).map((id) => p.parts[id]).filter((x): x is Part => !!x);
+
+export const sizeOfObject = (p: Project, objectId: Id): Size => objectSize(partsOf(p, objectId));
+
+/** The room whose inner polygon holds the plan point, or the first room as a fallback. */
+export function roomAt(
+  p: Project,
+  derived: ReturnType<typeof state>['derived'],
+  x: number,
+  z: number,
+  fallback = true,
+): { roomId: Id; variantId: Id } | null {
+  const inside = (poly: { x: number; y: number }[]) => {
+    let hit = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i]!;
+      const b = poly[j]!;
+      if (a.y > z !== b.y > z && x < ((b.x - a.x) * (z - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+    }
+    return hit;
+  };
+  const rooms = Object.values(p.rooms);
+  const found =
+    rooms.find((r) => derived.rooms[r.id] && inside(derived.rooms[r.id]!.inner)) ??
+    (fallback ? rooms[0] : undefined);
+  return found ? { roomId: found.id, variantId: found.activeVariantId } : null;
+}
+
+function insertObject(draft: Draft<Project>, object: SceneObject, parts: Part[]): void {
+  draft.objects[object.id] = object;
+  for (const part of parts) draft.parts[part.id] = part;
+}
+
+export function addPreset(preset: PresetId, x: number, z: number, y = 0): Id | null {
+  const s = state();
+  const room = roomAt(s.project, s.derived, x, z);
+  if (!room) {
+    say('Draw a room first, then add objects to it');
+    return null;
+  }
+  const at: Placement = { ...room, position: { x: roundMm(x), y, z: roundMm(z) } };
+  const { object, parts } = instantiatePreset(preset, at);
+  if (preset === 'beam') object.position.y = Math.max(0, 2700 - 200);
+  s.commit(`Add ${object.name.toLowerCase()}`, (d) => insertObject(d, object, parts));
+  return object.id;
+}
+
+/** Writes new part boxes back as shapes and centre positions, rounded to whole mm. */
+function writeBoxes(
+  draft: Draft<Project>,
+  parts: Record<
+    Id,
+    {
+      x: { min: number; max: number };
+      y: { min: number; max: number };
+      z: { min: number; max: number };
+    }
+  >,
+): void {
+  for (const [id, b] of Object.entries(parts)) {
+    const part = draft.parts[id];
+    if (!part) continue;
+    const ext: Vec3 = {
+      x: roundMm(b.x.max) - roundMm(b.x.min),
+      y: roundMm(b.y.max) - roundMm(b.y.min),
+      z: roundMm(b.z.max) - roundMm(b.z.min),
+    };
+    part.shape = fitShape(part.shape, ext);
+    part.position = {
+      x: roundMm((b.x.min + b.x.max) / 2),
+      y: roundMm((b.y.min + b.y.max) / 2),
+      z: roundMm((b.z.min + b.z.max) / 2),
+    };
+  }
+}
+
+/** Applies each part's resize rules for a new W x D x H and updates the parts in one commit. */
+export function resizeObject(objectId: Id, next: Size): boolean {
+  const s = state();
+  const obj = s.project.objects[objectId];
+  if (!obj) return false;
+  if (obj.locked) return say('This object is locked');
+  const parts = partsOf(s.project, objectId);
+  const old = objectSize(parts);
+  if (old.w === next.w && old.d === next.d && old.h === next.h) return false;
+  if (next.w < 10 || next.d < 10 || next.h < 10)
+    return say('Objects must be at least 1 cm in every direction');
+  const input: PartIn[] = parts.map((p) => ({
+    id: p.id,
+    box: partBox(p),
+    resize: p.resize,
+    ...(p.splitGroup ? { splitGroup: p.splitGroup } : {}),
+  }));
+  const result = resolveResize(input, old, next);
+  if (result.warnings.length) useUiStore.getState().setMessage(result.warnings[0]!);
+  return s.commit('Resize object', (d) => writeBoxes(d, result.parts));
+}
+
+/** Applies a patch; keys set to undefined are deleted so no undefined reaches the store. */
+function assign<T extends object>(target: Draft<T>, patch: Partial<T>): void {
+  const t = target as Record<string, unknown>;
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) delete t[k];
+    else t[k] = v;
+  }
+}
+
+export function updateObject(
+  id: Id,
+  patch: Partial<Omit<SceneObject, 'id'>>,
+  label = 'Edit object',
+): boolean {
+  const obj = state().project.objects[id];
+  if (!obj) return false;
+  if (obj.locked && ('position' in patch || 'rotation' in patch))
+    return say('This object is locked');
+  return state().commit(label, (d) => assign<SceneObject>(d.objects[id]!, patch));
+}
+
+export function updatePart(id: Id, patch: Partial<Omit<Part, 'id' | 'objectId'>>): boolean {
+  const part = state().project.parts[id];
+  if (!part) return false;
+  const obj = state().project.objects[part.objectId];
+  if (obj?.locked) return say('This object is locked');
+  return state().commit('Edit part', (d) => assign<Part>(d.parts[id]!, patch));
+}
+
+function deleteLeaf(draft: Draft<Project>, id: Id): void {
+  const o = draft.objects[id];
+  if (!o) return;
+  for (const pid of o.partIds) delete draft.parts[pid];
+  if (o.groupId) {
+    const g = draft.objects[o.groupId];
+    if (g?.childObjectIds) g.childObjectIds = g.childObjectIds.filter((c) => c !== id);
+  }
+  delete draft.objects[id];
+}
+
+export function deleteObjects(ids: readonly Id[]): boolean {
+  const p = state().project;
+  const doomed = ids.filter((id) => !p.objects[id]?.locked);
+  if (doomed.length === 0) return say('Nothing to delete: locked objects stay');
+  return state().commit('Delete objects', (d) => {
+    for (const id of doomed) {
+      const o = d.objects[id];
+      if (!o) continue;
+      if (o.childObjectIds) {
+        for (const c of [...o.childObjectIds]) deleteLeaf(d, c);
+        delete d.objects[id];
+      } else deleteLeaf(d, id);
+    }
+    // groups left with fewer than two members dissolve
+    for (const g of Object.values(d.objects)) {
+      if (g.childObjectIds && g.childObjectIds.length < 2) dissolve(d, g.id);
+    }
+  });
+}
+
+function dissolve(draft: Draft<Project>, groupId: Id): void {
+  const g = draft.objects[groupId];
+  if (!g) return;
+  for (const c of g.childObjectIds ?? []) {
+    const child = draft.objects[c];
+    if (child) delete child.groupId;
+  }
+  delete draft.objects[groupId];
+}
+
+/**
+ * After objects moved: each moved leaf joins the room it now stands in, and every group that
+ * lost or gained a member re-centres on its members and takes the room under that centre.
+ * An object standing outside every room keeps its room.
+ */
+function reassignRooms(draft: Draft<Project>, moved: Iterable<Id>): void {
+  const s = state();
+  const groups = new Set<Id>();
+  for (const id of moved) {
+    const o = draft.objects[id];
+    if (!o) continue;
+    if (o.childObjectIds) groups.add(id);
+    else {
+      if (o.groupId) groups.add(o.groupId);
+      const room = roomAt(s.project, s.derived, o.position.x, o.position.z, false);
+      if (room) {
+        o.roomId = room.roomId;
+        o.variantId = room.variantId;
+      }
+    }
+  }
+  for (const gid of groups) {
+    const g = draft.objects[gid];
+    const members = (g?.childObjectIds ?? []).flatMap((c) =>
+      draft.objects[c] ? [draft.objects[c]] : [],
+    );
+    if (!g || members.length === 0) continue;
+    const xs = members.map((m) => m.position.x);
+    const zs = members.map((m) => m.position.z);
+    g.position.x = roundMm((Math.min(...xs) + Math.max(...xs)) / 2);
+    g.position.z = roundMm((Math.min(...zs) + Math.max(...zs)) / 2);
+    const room = roomAt(s.project, s.derived, g.position.x, g.position.z, false);
+    if (room) {
+      g.roomId = room.roomId;
+      g.variantId = room.variantId;
+    }
+  }
+}
+
+/** Moves objects (and group members) by a plan delta in one history entry. */
+export function moveObjects(
+  ids: readonly Id[],
+  delta: { x: number; z: number },
+  label = 'Move objects',
+): boolean {
+  const p = state().project;
+  const leaves = expandToLeaves(p.objects, ids).filter((id) => !p.objects[id]?.locked);
+  if (leaves.length === 0) return say('Locked objects cannot be moved');
+  return state().commit(label, (d) => {
+    for (const id of leaves) {
+      const o = d.objects[id]!;
+      o.position.x += delta.x;
+      o.position.z += delta.z;
+    }
+    reassignRooms(d, leaves);
+  });
+}
+
+/** Sets absolute positions for objects, as produced by a snapped drag. */
+export function placeObjects(positions: Record<Id, Vec3>, label = 'Move objects'): boolean {
+  const s = state();
+  const p = s.project;
+  return s.commit(label, (d) => {
+    for (const [id, pos] of Object.entries(positions)) {
+      const o = d.objects[id];
+      if (!o || p.objects[id]?.locked) continue;
+      const dx = pos.x - o.position.x;
+      const dz = pos.z - o.position.z;
+      o.position = { x: roundMm(pos.x), y: roundMm(pos.y), z: roundMm(pos.z) };
+      if (o.childObjectIds) {
+        for (const c of o.childObjectIds) {
+          const child = d.objects[c];
+          if (child) {
+            child.position.x += dx;
+            child.position.z += dz;
+          }
+        }
+      }
+    }
+    reassignRooms(
+      d,
+      Object.keys(positions).flatMap((id) => {
+        const o = d.objects[id];
+        return o?.childObjectIds ? [id, ...o.childObjectIds] : [id];
+      }),
+    );
+  });
+}
+
+export function rotateObjects(ids: readonly Id[], deg: number): boolean {
+  const p = state().project;
+  const leaves = expandToLeaves(p.objects, ids).filter((id) => !p.objects[id]?.locked);
+  if (leaves.length === 0) return say('Locked objects cannot be rotated');
+  const centre = {
+    x: leaves.reduce((s, id) => s + p.objects[id]!.position.x, 0) / leaves.length,
+    z: leaves.reduce((s, id) => s + p.objects[id]!.position.z, 0) / leaves.length,
+  };
+  return state().commit('Rotate objects', (d) => {
+    for (const id of leaves) {
+      const o = d.objects[id]!;
+      if (leaves.length > 1) {
+        const np = rotateAbout(o.position, centre, deg);
+        o.position.x = np.x;
+        o.position.z = np.z;
+      }
+      o.rotation.y = (((o.rotation.y + deg) % 360) + 360) % 360;
+    }
+  });
+}
+
+export function alignObjects(
+  ids: readonly Id[],
+  axis: 'x' | 'z',
+  mode: 'min' | 'center' | 'max',
+): boolean {
+  const p = state().project;
+  const leaves = expandToLeaves(p.objects, ids).filter((id) => !p.objects[id]?.locked);
+  if (leaves.length < 2) return say('Select at least two objects to align');
+  const boxes = leaves.map((id) => {
+    const o = p.objects[id]!;
+    const u = unionBox(partsOf(p, id))!;
+    const size = axis === 'x' ? u.x.max - u.x.min : u.z.max - u.z.min;
+    const c = axis === 'x' ? o.position.x : o.position.z;
+    return { id, min: c - size / 2, max: c + size / 2 };
+  });
+  const deltas = alignAxis(boxes, mode);
+  return state().commit('Align objects', (d) => {
+    for (const id of leaves) {
+      const o = d.objects[id]!;
+      if (axis === 'x') o.position.x += deltas[id] ?? 0;
+      else o.position.z += deltas[id] ?? 0;
+    }
+  });
+}
+
+export function mirrorObject(id: Id): boolean {
+  const o = state().project.objects[id];
+  if (!o || o.childObjectIds) return say('Select a single object to mirror it');
+  if (o.locked) return say('This object is locked');
+  return state().commit('Mirror object', (d) => {
+    const obj = d.objects[id]!;
+    if (obj.mirrorX) delete obj.mirrorX;
+    else obj.mirrorX = true;
+  });
+}
+
+const OFFSET = 100;
+
+/** Copies objects and parts with fresh ids, shifted 100 mm along x. Returns the new top-level ids. */
+export function duplicateObjects(ids: readonly Id[]): Id[] {
+  const p = state().project;
+  const created: Id[] = [];
+  state().commit('Duplicate objects', (d) => {
+    const clone = (src: SceneObject, groupId?: Id): Id => {
+      const newObjId = newId();
+      const parts = partsOf(p, src.id).map((part) => ({
+        ...structuredClone(part),
+        id: newId(),
+        objectId: newObjId,
+      }));
+      const copy: SceneObject = {
+        ...structuredClone(src),
+        id: newObjId,
+        position: { ...src.position, x: src.position.x + OFFSET },
+        partIds: parts.map((x) => x.id),
+        locked: false,
+      };
+      delete copy.childObjectIds;
+      delete copy.groupId;
+      if (groupId) copy.groupId = groupId;
+      insertObject(d, copy, parts);
+      return newObjId;
+    };
+    for (const id of ids) {
+      const src = p.objects[id];
+      if (!src) continue;
+      if (src.childObjectIds) {
+        const gid = newId();
+        const members = src.childObjectIds.flatMap((c) =>
+          p.objects[c] ? [clone(p.objects[c], gid)] : [],
+        );
+        d.objects[gid] = {
+          ...structuredClone(src),
+          id: gid,
+          position: { ...src.position, x: src.position.x + OFFSET },
+          childObjectIds: members,
+        };
+        created.push(gid);
+      } else created.push(clone(src));
+    }
+  });
+  return created;
+}
+
+export function groupObjects(ids: readonly Id[]): Id | null {
+  const p = state().project;
+  const check = canGroup(p.objects, ids);
+  if (!check.ok) {
+    say(check.reason);
+    return null;
+  }
+  const members = ids.map((id) => p.objects[id]!);
+  const gid = newId();
+  const xs = members.map((m) => m.position.x);
+  const zs = members.map((m) => m.position.z);
+  state().commit('Group objects', (d) => {
+    d.objects[gid] = {
+      id: gid,
+      name: 'Group',
+      roomId: members[0]!.roomId,
+      variantId: members[0]!.variantId,
+      kind: 'furniture',
+      position: {
+        x: roundMm((Math.min(...xs) + Math.max(...xs)) / 2),
+        y: 0,
+        z: roundMm((Math.min(...zs) + Math.max(...zs)) / 2),
+      },
+      rotation: { x: 0, y: 0, z: 0 },
+      partIds: [],
+      childObjectIds: [...ids],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    for (const id of ids) d.objects[id]!.groupId = gid;
+  });
+  return gid;
+}
+
+export function ungroupObjects(ids: readonly Id[]): boolean {
+  const p = state().project;
+  const groups = ids.filter((id) => p.objects[id]?.childObjectIds);
+  if (groups.length === 0) return say('Select a group to ungroup it');
+  return state().commit('Ungroup objects', (d) => {
+    for (const id of groups) dissolve(d, id);
+  });
+}
+
+/* ---- Library ---------------------------------------------------------------------------- */
+
+const TEMPLATE_KEYS = [
+  'name',
+  'shape',
+  'position',
+  'rotation',
+  'materialId',
+  'resize',
+  'splitGroup',
+] as const;
+
+/** Parts of an object as library templates: positions are already object-relative. */
+export function libraryPartsOf(p: Project, objectId: Id): PartTemplate[] {
+  return partsOf(p, objectId).map(({ id: _id, objectId: _objectId, ...tpl }) =>
+    structuredClone(tpl),
+  );
+}
+
+export function makeLibraryItem(
+  p: Project,
+  objectId: Id,
+  meta: { name: string; category: string; tags: string[] },
+  existingId?: Id,
+): LibraryItem | null {
+  const o = p.objects[objectId];
+  if (!o || o.childObjectIds) return null;
+  return {
+    id: existingId ?? newId(),
+    name: meta.name,
+    category: meta.category,
+    tags: meta.tags,
+    createdAt: new Date().toISOString(),
+    dims: sizeOfObject(p, objectId),
+    parts: libraryPartsOf(p, objectId),
+    ...(o.mirrorX ? { mirrorX: true } : {}),
+  };
+}
+
+/** Parts only: mirroring is a per-copy setting that library updates never touch. */
+const signature = (parts: readonly PartTemplate[]): string =>
+  JSON.stringify(parts.map((part) => TEMPLATE_KEYS.map((k) => part[k] ?? null)));
+
+/** Places a copy of a library item; linked copies follow later edits to the item. */
+export function placeLibraryItem(
+  item: LibraryItem,
+  x: number,
+  z: number,
+  mode: 'linked' | 'detached',
+): Id | null {
+  const s = state();
+  const room = roomAt(s.project, s.derived, x, z);
+  if (!room) {
+    say('Draw a room first, then add objects to it');
+    return null;
+  }
+  const { object, parts } = newObjectFrom(item.name, 'furniture', item.parts, {
+    ...room,
+    position: { x: roundMm(x), y: 0, z: roundMm(z) },
+  });
+  object.libraryItemId = item.id;
+  object.linkMode = mode;
+  if (item.mirrorX) object.mirrorX = true;
+  s.commit(`Place ${item.name}`, (d) => insertObject(d, object, parts));
+  return object.id;
+}
+
+/**
+ * Rewrites the parts of every linked copy of `item` from the item, in a single commit.
+ * Copies whose parts already match are skipped; detached copies are never touched.
+ * Returns the number of objects updated.
+ */
+export function propagateLibraryItem(item: LibraryItem): number {
+  const p = state().project;
+  const targets = Object.values(p.objects).filter(
+    (o) => o.libraryItemId === item.id && o.linkMode === 'linked',
+  );
+  const stale = targets.filter((o) => signature(partsOf(p, o.id)) !== signature(item.parts));
+  if (stale.length === 0) return 0;
+  state().commit(`Update ${item.name}`, (d) => {
+    for (const o of stale) {
+      const obj = d.objects[o.id]!;
+      const old = obj.partIds;
+      const next = item.parts.map((tpl, i) => {
+        const id = old[i] ?? newId();
+        return { ...structuredClone(tpl), id, objectId: o.id };
+      });
+      for (const id of old.slice(item.parts.length)) delete d.parts[id];
+      for (const part of next) d.parts[part.id] = part;
+      obj.partIds = next.map((x) => x.id);
+    }
+  });
+  return stale.length;
+}
+
+/** After opening a project: bring linked copies up to date with the shared library, one commit per changed item. */
+export function syncLinkedItems(library: readonly LibraryItem[]): number {
+  const p = state().project;
+  const byId = new Map(library.map((l) => [l.id, l]));
+  const stale = Object.values(p.objects).filter((o) => {
+    const item = o.libraryItemId ? byId.get(o.libraryItemId) : undefined;
+    return item && o.linkMode === 'linked' && signature(partsOf(p, o.id)) !== signature(item.parts);
+  });
+  if (stale.length === 0) return 0;
+  const touched = new Set(stale.map((o) => o.libraryItemId!));
+  let count = 0;
+  for (const id of touched) count += propagateLibraryItem(byId.get(id)!);
+  return count;
+}

@@ -1,0 +1,110 @@
+import type { Id, Vec2 } from '@rp/schema';
+import { clickTarget } from '../../objects/selection';
+import { useDragStore } from '../../store/dragStore';
+import { useProjectStore } from '../../store/projectStore';
+import { useUiStore } from '../../store/uiStore';
+import { usePlanView } from '../viewStore';
+import { beginDrag, type DragController } from '../objectDrag';
+import type { PlanPointer, PlanTool } from './types';
+import { partAtPoint } from '../hitTest';
+
+type Gesture =
+  | { kind: 'pan'; lastPx: Vec2 }
+  | { kind: 'object'; id: Id; startPx: Vec2; startMm: Vec2; controller: DragController | null }
+  | null;
+
+let gesture: Gesture = null;
+const DRAG_THRESHOLD_PX = 4;
+
+function selectTarget(p: PlanPointer): void {
+  const ui = useUiStore.getState();
+  const t = p.target;
+  if (!t || t.kind === 'room') {
+    if (!p.ctrl) ui.clearSelection();
+    return;
+  }
+  if (t.kind === 'wall' || t.kind === 'opening' || t.kind === 'ceiling') {
+    if (p.ctrl) ui.toggleSelect(t.kind, t.id);
+    else ui.select(t.kind, [t.id]);
+  }
+}
+
+function Overlay() {
+  const guides = useDragStore((s) => s.guides);
+  return (
+    <g pointerEvents="none">
+      {guides.map((g, i) =>
+        g.axis === 'x' ? (
+          <line key={i} x1={g.value} y1={g.from} x2={g.value} y2={g.to} className="guide" />
+        ) : (
+          <line key={i} x1={g.from} y1={g.value} x2={g.to} y2={g.value} className="guide" />
+        ),
+      )}
+    </g>
+  );
+}
+
+export const selectTool: PlanTool = {
+  Overlay,
+  down: (p) => {
+    const ui = useUiStore.getState();
+    const t = p.target;
+    if (t?.kind === 'object') {
+      const store = useProjectStore.getState();
+      const objects = store.project.objects;
+      const sel = ui.selection;
+      const picked = clickTarget(objects, t.id, false);
+      const already = sel.kind === 'object' && sel.ids.includes(picked);
+      if (p.ctrl) ui.toggleSelect('object', picked);
+      else if (!already) ui.select('object', [picked]);
+      const after = useUiStore.getState().selection;
+      gesture = after.ids.includes(picked)
+        ? { kind: 'object', id: t.id, startPx: p.px, startMm: p.mm, controller: null }
+        : null;
+      return;
+    }
+    selectTarget(p);
+    if (!t || t.kind === 'room') gesture = { kind: 'pan', lastPx: p.px };
+    else gesture = null;
+  },
+  move: (p) => {
+    if (!gesture) return;
+    if (gesture.kind === 'pan') {
+      usePlanView.getState().panBy(p.px.x - gesture.lastPx.x, p.px.y - gesture.lastPx.y);
+      gesture.lastPx = p.px;
+      return;
+    }
+    const g = gesture;
+    if (!g.controller) {
+      if (Math.hypot(p.px.x - g.startPx.x, p.px.y - g.startPx.y) < DRAG_THRESHOLD_PX) return;
+      const s = useProjectStore.getState();
+      g.controller = beginDrag(
+        s.project,
+        s.derived,
+        useUiStore.getState().helpers,
+        useUiStore.getState().selection.ids,
+        g.id,
+        g.startMm,
+      );
+      if (!g.controller) return;
+    }
+    g.controller.move(p.mm, p.alt);
+  },
+  up: () => {
+    const g = gesture;
+    gesture = null;
+    if (g?.kind === 'object' && g.controller) g.controller.end();
+  },
+  dblclick: (p) => {
+    if (p.target?.kind !== 'object') return;
+    const s = useProjectStore.getState();
+    const obj = s.project.objects[p.target.id];
+    if (!obj) return;
+    const part = partAtPoint(s.project, obj.id, p.mm);
+    useUiStore.getState().select('object', [obj.id], part);
+  },
+  cancel: () => {
+    if (gesture?.kind === 'object') gesture.controller?.cancel();
+    gesture = null;
+  },
+};

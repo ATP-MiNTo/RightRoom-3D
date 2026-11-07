@@ -1,0 +1,389 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createEmptyProject, type Id, type LibraryItem } from '@rp/schema';
+import { deleteWalls, drawWall } from '../store/actions';
+import { useProjectStore } from '../store/projectStore';
+import { useUiStore } from '../store/uiStore';
+import {
+  addPreset,
+  alignObjects,
+  deleteObjects,
+  duplicateObjects,
+  groupObjects,
+  makeLibraryItem,
+  mirrorObject,
+  moveObjects,
+  partsOf,
+  placeLibraryItem,
+  placeObjects,
+  roomAt,
+  propagateLibraryItem,
+  resizeObject,
+  rotateObjects,
+  sizeOfObject,
+  syncLinkedItems,
+  ungroupObjects,
+  updateObject,
+  updatePart,
+} from './actions';
+
+const store = () => useProjectStore.getState();
+const project = () => store().project;
+
+beforeEach(() => {
+  store().loadProject(createEmptyProject('Test'));
+  useUiStore.setState({ message: '' });
+  drawWall({ x: 0, y: 0 }, { x: 4100, y: 0 }, 100);
+  drawWall({ x: 4100, y: 0 }, { x: 4100, y: 3600 }, 100);
+  drawWall({ x: 4100, y: 3600 }, { x: 0, y: 3600 }, 100);
+  drawWall({ x: 0, y: 3600 }, { x: 0, y: 0 }, 100);
+});
+
+const add = (preset: Parameters<typeof addPreset>[0], x = 2000, z = 1800): Id =>
+  addPreset(preset, x, z)!;
+
+describe('adding objects', () => {
+  it('places a preset in the room under the point and undoes in one step', () => {
+    const id = add('cabinet');
+    const o = project().objects[id]!;
+    expect(o.roomId).toBe(Object.keys(project().rooms)[0]);
+    expect(partsOf(project(), id)).toHaveLength(o.partIds.length);
+    expect(sizeOfObject(project(), id)).toEqual({ w: 800, d: 600, h: 720 });
+    store().undo();
+    expect(project().objects[id]).toBeUndefined();
+    expect(Object.keys(project().parts)).toHaveLength(0);
+  });
+
+  it('asks for a room first when the project has none', () => {
+    store().loadProject(createEmptyProject('Empty'));
+    expect(addPreset('box', 1000, 1000)).toBeNull();
+    expect(useUiStore.getState().message).toMatch(/room/i);
+    expect(Object.keys(project().objects)).toHaveLength(0);
+  });
+
+  it('hangs a beam near the ceiling', () => {
+    const id = add('beam');
+    expect(id).toBeTruthy();
+    expect(project().objects[id]?.position.y).toBe(2500);
+  });
+});
+
+describe('resizing', () => {
+  it('stretches the cabinet and keeps the legs 5 cm wide at the corners', () => {
+    const id = add('cabinet');
+    expect(resizeObject(id, { w: 1200, d: 600, h: 720 })).toBe(true);
+    expect(sizeOfObject(project(), id).w).toBe(1200);
+    const leg = partsOf(project(), id).find((p) => p.name === 'Leg front-left')!;
+    expect(leg.shape).toMatchObject({ size: { x: 50 } });
+    expect(leg.position.x - 25).toBe(-600);
+    expect(store().history.cursor).toBe(store().history.lastSeq);
+  });
+
+  it('keeps local anchors when the object is mirrored', () => {
+    const id = add('cabinet');
+    mirrorObject(id);
+    expect(resizeObject(id, { w: 1200, d: 600, h: 720 })).toBe(true);
+    expect(project().objects[id]!.mirrorX).toBe(true);
+    const leg = partsOf(project(), id).find((p) => p.name === 'Leg front-left')!;
+    expect(leg.position.x - 25).toBe(-600);
+    expect(sizeOfObject(project(), id).w).toBe(1200);
+  });
+
+  it('does nothing for the same size, rejects tiny sizes and locked objects', () => {
+    const id = add('box');
+    const size = sizeOfObject(project(), id);
+    expect(resizeObject(id, size)).toBe(false);
+    expect(resizeObject(id, { ...size, w: 5 })).toBe(false);
+    expect(useUiStore.getState().message).toMatch(/1 cm/);
+    updateObject(id, { locked: true });
+    expect(resizeObject(id, { ...size, w: 700 })).toBe(false);
+  });
+});
+
+describe('edits', () => {
+  it('updates objects and parts, deleting keys set to undefined', () => {
+    const id = add('box');
+    updateObject(id, { name: 'Crate', clearance: { front: 500, back: 0, left: 0, right: 0 } });
+    expect(project().objects[id]!.name).toBe('Crate');
+    updateObject(id, { clearance: undefined });
+    expect('clearance' in project().objects[id]!).toBe(false);
+    const part = partsOf(project(), id)[0]!;
+    expect(updatePart(part.id, { name: 'Body' })).toBe(true);
+    expect(project().parts[part.id]!.name).toBe('Body');
+  });
+
+  it('moves, places and rotates unlocked objects only', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 3000, 1000);
+    updateObject(b, { locked: true });
+    moveObjects([a, b], { x: 100, z: 50 });
+    expect(project().objects[a]!.position).toMatchObject({ x: 1100, z: 1050 });
+    expect(project().objects[b]!.position).toMatchObject({ x: 3000, z: 1000 });
+    placeObjects({ [a]: { x: 1234, y: 0, z: 2000 } });
+    expect(project().objects[a]!.position).toMatchObject({ x: 1234, z: 2000 });
+    rotateObjects([a], 90);
+    expect(project().objects[a]!.rotation.y).toBe(90);
+    store().undo();
+    expect(project().objects[a]!.rotation.y).toBe(0);
+  });
+
+  it('rotates a pair about their common centre', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    rotateObjects([a, b], 90);
+    expect(project().objects[a]!.position).toMatchObject({ x: 1500, z: 1500 });
+    expect(project().objects[b]!.position).toMatchObject({ x: 1500, z: 500 });
+  });
+
+  it('aligns objects on an axis', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1500);
+    alignObjects([a, b], 'z', 'min');
+    expect(project().objects[b]!.position.z).toBe(1000);
+  });
+
+  it('mirrors a cabinet by setting only mirrorX, leaving every part untouched', () => {
+    const id = add('cabinet');
+    const before = structuredClone(partsOf(project(), id));
+    mirrorObject(id);
+    expect(project().objects[id]!.mirrorX).toBe(true);
+    expect(partsOf(project(), id)).toEqual(before);
+  });
+
+  it('returns exactly to the original after mirroring twice, leaving no mirrorX key', () => {
+    const id = add('cabinet');
+    const part = partsOf(project(), id)[0]!;
+    updatePart(part.id, { rotation: { x: 0, y: 30, z: 0 } });
+    const before = structuredClone(project());
+    mirrorObject(id);
+    expect(project()).not.toEqual(before);
+    mirrorObject(id);
+    expect(project()).toEqual(before);
+    expect('mirrorX' in project().objects[id]!).toBe(false);
+  });
+
+  it('refuses to mirror locked objects and groups', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    expect(mirrorObject(g)).toBe(false);
+    updateObject(a, { locked: true });
+    expect(mirrorObject(a)).toBe(false);
+    expect('mirrorX' in project().objects[a]!).toBe(false);
+  });
+
+  it('deletes objects with their parts', () => {
+    const id = add('cabinet');
+    expect(deleteObjects([id])).toBe(true);
+    expect(project().objects[id]).toBeUndefined();
+    expect(Object.keys(project().parts)).toHaveLength(0);
+  });
+});
+
+describe('duplicate and groups', () => {
+  it('duplicates with fresh ids, shifted 10 cm', () => {
+    const id = add('cabinet');
+    const [copy] = duplicateObjects([id]);
+    const c = project().objects[copy!]!;
+    expect(c.position.x).toBe(project().objects[id]!.position.x + 100);
+    expect(c.partIds.some((p) => project().objects[id]!.partIds.includes(p))).toBe(false);
+    expect(partsOf(project(), copy!).every((p) => p.objectId === copy)).toBe(true);
+  });
+
+  it('groups, moves members together and ungroups', () => {
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    expect(project().objects[a]!.groupId).toBe(g);
+    expect(groupObjects([a, add('box', 3000, 1000)])).toBeNull();
+    moveObjects([g], { x: 10, z: 0 });
+    expect(project().objects[a]!.position.x).toBe(1010);
+    expect(project().objects[b]!.position.x).toBe(2010);
+    const [gc] = duplicateObjects([g]);
+    expect(project().objects[gc!]!.childObjectIds).toHaveLength(2);
+    expect(ungroupObjects([g])).toBe(true);
+    expect(project().objects[g]).toBeUndefined();
+    expect(project().objects[a]!.groupId).toBeUndefined();
+    expect(ungroupObjects([a])).toBe(false);
+  });
+});
+
+describe('rooms of moved objects and groups', () => {
+  /** A second 4000 x 3500 room to the right of the one drawn in beforeEach. */
+  function secondRoom() {
+    drawWall({ x: 6000, y: 0 }, { x: 10100, y: 0 }, 100);
+    drawWall({ x: 10100, y: 0 }, { x: 10100, y: 3600 }, 100);
+    drawWall({ x: 10100, y: 3600 }, { x: 6000, y: 3600 }, 100);
+    drawWall({ x: 6000, y: 3600 }, { x: 6000, y: 0 }, 100);
+    return {
+      one: roomAt(project(), store().derived, 2000, 1800)!.roomId,
+      two: roomAt(project(), store().derived, 8000, 1800)!.roomId,
+    };
+  }
+
+  it('assigns a grouped object dragged into another room, and moves its group', () => {
+    const rooms = secondRoom();
+    expect(rooms.one).not.toBe(rooms.two);
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    expect(project().objects[g]!.roomId).toBe(rooms.one);
+
+    placeObjects({ [a]: { x: 7000, y: 0, z: 1000 }, [b]: { x: 8000, y: 0, z: 1000 } });
+
+    for (const id of [a, b, g]) {
+      expect(project().objects[id]!.roomId).toBe(rooms.two);
+      expect(project().objects[id]!.variantId).toBe(project().rooms[rooms.two]!.activeVariantId);
+    }
+    expect(project().objects[g]!.position).toMatchObject({ x: 7500, z: 1000 });
+  });
+
+  it('assigns a whole group moved by a delta, and each member by its own position', () => {
+    const rooms = secondRoom();
+    const a = add('box', 1000, 1000);
+    const b = add('box', 3000, 1000);
+    const g = groupObjects([a, b])!;
+    moveObjects([g], { x: 6000, z: 0 });
+    expect(project().objects[g]!.position).toMatchObject({ x: 8000, z: 1000 });
+    expect(project().objects[a]!.roomId).toBe(rooms.two);
+    expect(project().objects[b]!.roomId).toBe(rooms.two);
+    expect(project().objects[g]!.roomId).toBe(rooms.two);
+  });
+
+  it('keeps furniture that moved out of a room when that room is deleted', () => {
+    const rooms = secondRoom();
+    const a = add('box', 1000, 1000);
+    const b = add('box', 2000, 1000);
+    const g = groupObjects([a, b])!;
+    placeObjects({ [a]: { x: 7000, y: 0, z: 1000 }, [b]: { x: 8000, y: 0, z: 1000 } });
+    deleteWalls(project().rooms[rooms.one]!.wallIds);
+    expect(project().rooms[rooms.one]).toBeUndefined();
+    for (const id of [a, b, g]) expect(project().objects[id]).toBeDefined();
+  });
+
+  it('keeps the room of an object that is nudged without leaving it', () => {
+    const rooms = secondRoom();
+    const a = add('box', 8000, 1000);
+    expect(project().objects[a]!.roomId).toBe(rooms.two);
+    moveObjects([a], { x: 10, z: 0 });
+    expect(project().objects[a]!.roomId).toBe(rooms.two);
+  });
+});
+
+describe('library items', () => {
+  const legWidth = (id: Id) =>
+    (
+      partsOf(project(), id).find((p) => p.name === 'Leg front-left')!.shape as {
+        size: { x: number };
+      }
+    ).size.x;
+
+  const withLibrary = (): { item: LibraryItem; linked: Id; detached: Id } => {
+    const src = add('cabinet', 1000, 1000);
+    const item = makeLibraryItem(project(), src, {
+      name: 'Cabinet',
+      category: 'furniture',
+      tags: [],
+    })!;
+    const linked = placeLibraryItem(item, 2000, 1000, 'linked')!;
+    const detached = placeLibraryItem(item, 3000, 1000, 'detached')!;
+    return { item, linked, detached };
+  };
+
+  it('stores parts as templates without ids', () => {
+    const { item } = withLibrary();
+    expect(item.parts[0]).not.toHaveProperty('id');
+    expect(item.parts[0]).not.toHaveProperty('objectId');
+    expect(item.dims).toEqual({ w: 800, d: 600, h: 720 });
+  });
+
+  it('propagates to linked copies only, in one history entry', () => {
+    const { item, linked, detached } = withLibrary();
+    const before = store().history.lastSeq;
+    const edited: LibraryItem = {
+      ...item,
+      parts: item.parts.map((p) =>
+        p.name === 'Leg front-left'
+          ? { ...p, shape: { kind: 'box', size: { x: 80, y: 100, z: 50 } } }
+          : p,
+      ),
+    };
+    expect(propagateLibraryItem(edited)).toBe(1);
+    expect(store().history.lastSeq).toBe(before + 1);
+    expect(legWidth(linked)).toBe(80);
+    expect(legWidth(detached)).toBe(50);
+    expect(propagateLibraryItem(edited)).toBe(0);
+  });
+
+  it('syncs linked copies on project open without touching detached ones', () => {
+    const { item, linked, detached } = withLibrary();
+    const edited: LibraryItem = {
+      ...item,
+      parts: item.parts.map((p) =>
+        p.name === 'Leg front-left'
+          ? { ...p, shape: { kind: 'box', size: { x: 90, y: 100, z: 50 } } }
+          : p,
+      ),
+    };
+    expect(syncLinkedItems([edited])).toBe(1);
+    expect(legWidth(linked)).toBe(90);
+    expect(legWidth(detached)).toBe(50);
+    expect(syncLinkedItems([edited])).toBe(0);
+    expect(syncLinkedItems([])).toBe(0);
+  });
+
+  it('keeps a mirrored linked copy equal to its item and mirrored', () => {
+    const { item, linked } = withLibrary();
+    mirrorObject(linked);
+    expect(project().objects[linked]!.mirrorX).toBe(true);
+    expect(partsOf(project(), linked).map(({ id: _i, objectId: _o, ...tpl }) => tpl)).toEqual(
+      item.parts,
+    );
+  });
+
+  it('does not count a mirrored linked copy as stale when the project reopens', () => {
+    const { item, linked } = withLibrary();
+    mirrorObject(linked);
+    const before = structuredClone(project());
+    expect(syncLinkedItems([item])).toBe(0);
+    expect(project()).toEqual(before);
+    expect(project().objects[linked]!.mirrorX).toBe(true);
+  });
+
+  it('propagates an edited item into a mirrored copy without un-mirroring it', () => {
+    const { item, linked } = withLibrary();
+    mirrorObject(linked);
+    const edited: LibraryItem = {
+      ...item,
+      parts: item.parts.map((p) =>
+        p.name === 'Leg front-left'
+          ? { ...p, shape: { kind: 'box', size: { x: 80, y: 100, z: 50 } } }
+          : p,
+      ),
+    };
+    expect(propagateLibraryItem(edited)).toBe(1);
+    expect(legWidth(linked)).toBe(80);
+    expect(project().objects[linked]!.mirrorX).toBe(true);
+    expect(syncLinkedItems([edited])).toBe(0);
+  });
+
+  it('saves a mirrored object with unmirrored parts and its mirror, and places mirrored copies', () => {
+    const src = add('cabinet', 1000, 1000);
+    const plain = makeLibraryItem(project(), src, { name: 'C', category: 'f', tags: [] })!;
+    expect('mirrorX' in plain).toBe(false);
+    mirrorObject(src);
+    const item = makeLibraryItem(project(), src, { name: 'C', category: 'f', tags: [] })!;
+    expect(item.mirrorX).toBe(true);
+    expect(item.parts).toEqual(plain.parts);
+    const copy = placeLibraryItem(item, 3000, 1000, 'linked')!;
+    expect(project().objects[copy]!.mirrorX).toBe(true);
+    const unmirrored = placeLibraryItem(plain, 3000, 2000, 'linked')!;
+    expect('mirrorX' in project().objects[unmirrored]!).toBe(false);
+    expect(syncLinkedItems([item, plain])).toBe(0);
+  });
+
+  it('refuses to place when the project has no room', () => {
+    const { item } = withLibrary();
+    store().loadProject(createEmptyProject('Empty'));
+    expect(placeLibraryItem(item, 1000, 1000, 'linked')).toBeNull();
+  });
+});

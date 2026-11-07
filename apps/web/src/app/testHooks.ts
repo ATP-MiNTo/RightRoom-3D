@@ -1,0 +1,81 @@
+import { Box3 } from 'three';
+import { flushSave, isBootstrapDone } from './bootstrap';
+import { shortcutsInstalled } from './shortcuts';
+import { objectGroups } from '../viewport3d/ObjectMesh';
+import { meshCache } from '../viewport3d/meshCache';
+import { useSceneVersion } from '../viewport3d/geometryClient';
+import { screenToMm, mmToScreen, usePlanView } from '../plan2d/viewStore';
+import { useProjectStore } from '../store/projectStore';
+import { useUiStore } from '../store/uiStore';
+
+/**
+ * Only installed in builds made with VITE_E2E=1. Lets Playwright read timings, geometry
+ * reports and rendered bounds that the DOM does not expose.
+ */
+export function installTestHooks(): void {
+  if (import.meta.env.VITE_E2E !== '1') return;
+  const planRect = () => document.querySelector('[data-testid="plan"]')!.getBoundingClientRect();
+  const hooks = {
+    getProject: () => useProjectStore.getState().project,
+    getHistory: () => {
+      const { cursor, lastSeq } = useProjectStore.getState().history;
+      return { cursor, lastSeq };
+    },
+    getUi: () => useUiStore.getState(),
+    get lastMeshUpdateMs() {
+      return useSceneVersion.getState().lastMeshUpdateMs;
+    },
+    get sceneVersion() {
+      return useSceneVersion.getState().version;
+    },
+    geometryReport: () => {
+      const r = meshCache.report;
+      return r
+        ? {
+            bulkheadCount: r.bulkheadCount,
+            bulkheadLength: r.bulkheadLength,
+            ceilingGaps: r.gapCount,
+            ceilingOverlaps: r.overlapCount,
+            gapArea: r.gapArea,
+            overlapArea: r.overlapArea,
+          }
+        : null;
+    },
+    /** World bounding box of a rendered object, in mm. */
+    objectBox: (id: string) => {
+      const g = objectGroups.get(id);
+      if (!g) return null;
+      g.updateWorldMatrix(true, true);
+      const b = new Box3().setFromObject(g);
+      return {
+        min: { x: b.min.x * 1000, y: b.min.y * 1000, z: b.min.z * 1000 },
+        max: { x: b.max.x * 1000, y: b.max.y * 1000, z: b.max.z * 1000 },
+      };
+    },
+    /** Client coordinates -> plan mm. */
+    toMm: (clientX: number, clientY: number) => {
+      const r = planRect();
+      return screenToMm(usePlanView.getState(), clientX - r.left, clientY - r.top);
+    },
+    /** Plan mm -> client coordinates. */
+    toScreen: (x: number, y: number) => {
+      const r = planRect();
+      const p = mmToScreen(usePlanView.getState(), { x, y });
+      return { x: r.left + p.x, y: r.top + p.y };
+    },
+    /** Plan mm -> client coordinates as currently drawn, read from the DOM rather than the view state. */
+    toScreenDrawn: (x: number, y: number) => {
+      const svg = document.querySelector<SVGSVGElement>('[data-testid="plan"]')!;
+      const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()!);
+      return { x: p.x, y: p.y };
+    },
+    setPlanScale: (scale: number) => usePlanView.getState().setScale(scale, { x: 0, y: 0 }),
+    setPlanOrigin: (x: number, y: number) => usePlanView.setState({ originX: x, originY: y }),
+    measureText: () =>
+      document.querySelector('[data-testid="measure-readout"]')?.textContent ?? null,
+    /** True once the app has mounted and keyboard shortcuts are listening. */
+    ready: () => isBootstrapDone() && shortcutsInstalled(),
+    flushSave,
+  };
+  (window as unknown as { __RP_TEST__: typeof hooks }).__RP_TEST__ = hooks;
+}

@@ -1,0 +1,140 @@
+import { useState } from 'react';
+import type { Id } from '@rp/schema';
+import { getDb } from '../../persistence/db';
+import { putLibraryItem } from '../../persistence/library';
+import { guarded } from '../../persistence/storage';
+import { useProjectStore } from '../../store/projectStore';
+import { useUiStore } from '../../store/uiStore';
+import { makeLibraryItem, placeLibraryItem, propagateLibraryItem } from '../actions';
+import { useLibrary } from './libraryStore';
+import { defaultPlacement } from '../defaultPlacement';
+
+/** Save-as-item and update-item controls shown in the object inspector. */
+export function LibraryActions({ objectId }: { objectId: Id }) {
+  const obj = useProjectStore((s) => s.project.objects[objectId]);
+  const items = useLibrary((s) => s.items);
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState('furniture');
+  if (!obj) return null;
+  const linked = obj.libraryItemId ? items.find((i) => i.id === obj.libraryItemId) : undefined;
+
+  const save = async (item: ReturnType<typeof makeLibraryItem>) => {
+    if (!item) return;
+    await guarded('Could not save the library item', () => putLibraryItem(getDb(), item));
+    useLibrary.getState().upsert(item);
+  };
+
+  return (
+    <fieldset aria-label="Library">
+      <legend>Library</legend>
+      <div className="field">
+        <label htmlFor="item-name">Item name</label>
+        <input
+          id="item-name"
+          data-testid="library-name"
+          value={name}
+          placeholder={obj.name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="item-category">Category</label>
+        <input id="item-category" value={category} onChange={(e) => setCategory(e.target.value)} />
+      </div>
+      <button
+        type="button"
+        data-testid="library-save"
+        onClick={() => {
+          const p = useProjectStore.getState().project;
+          const item = makeLibraryItem(p, objectId, {
+            name: name.trim() || obj.name,
+            category,
+            tags: [],
+          });
+          void save(item).then(() => {
+            if (!item) return;
+            useProjectStore.getState().commit('Link to library item', (d) => {
+              const o = d.objects[objectId]!;
+              o.libraryItemId = item.id;
+              o.linkMode = 'linked';
+            });
+          });
+        }}
+      >
+        Save as library item
+      </button>
+      {linked && obj.linkMode === 'linked' && (
+        <button
+          type="button"
+          data-testid="library-update"
+          onClick={() => {
+            const p = useProjectStore.getState().project;
+            const item = makeLibraryItem(
+              p,
+              objectId,
+              { name: linked.name, category: linked.category, tags: linked.tags },
+              linked.id,
+            );
+            if (!item) return;
+            void save(item).then(() => propagateLibraryItem(item));
+          }}
+        >
+          Update library item from this object
+        </button>
+      )}
+      {obj.libraryItemId && (
+        <label className="check">
+          <input
+            type="checkbox"
+            data-testid="library-linked"
+            checked={obj.linkMode === 'linked'}
+            onChange={(e) =>
+              useProjectStore
+                .getState()
+                .commit(e.target.checked ? 'Link to library' : 'Detach from library', (d) => {
+                  d.objects[objectId]!.linkMode = e.target.checked ? 'linked' : 'detached';
+                })
+            }
+          />
+          Linked to library item
+        </label>
+      )}
+    </fieldset>
+  );
+}
+
+/** The shared library: place items as linked or detached copies. */
+export function LibraryPanel() {
+  const items = useLibrary((s) => s.items);
+  return (
+    <section aria-label="Library" className="library" data-testid="library-panel">
+      <h3>Library</h3>
+      {items.length === 0 && (
+        <p className="hint">Save an object as a library item to reuse it in any project.</p>
+      )}
+      <ul>
+        {items.map((item) => (
+          <li key={item.id} data-testid={`library-item-${item.name}`}>
+            <span>
+              {item.name} <small>({item.category})</small>
+            </span>
+            {(['linked', 'detached'] as const).map((mode) => (
+              <button
+                type="button"
+                key={mode}
+                data-testid={`place-${mode}-${item.name}`}
+                onClick={() => {
+                  const at = defaultPlacement();
+                  const id = placeLibraryItem(item, at.x, at.z, mode);
+                  if (id) useUiStore.getState().select('object', [id]);
+                }}
+              >
+                Place {mode}
+              </button>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

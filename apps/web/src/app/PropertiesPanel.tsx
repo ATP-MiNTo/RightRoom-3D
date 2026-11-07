@@ -1,0 +1,272 @@
+import { formatLength } from '@rp/units';
+import type { Id, Opening, OpeningKind } from '@rp/schema';
+import { memo } from 'react';
+import { ObjectInspector } from '../objects/ObjectInspector';
+import { MultiSelectPanel } from '../objects/MultiSelectPanel';
+import {
+  DEFAULT_SKIRTING,
+  deleteOpening,
+  deleteWalls,
+  moveWall,
+  previewDeleteWalls,
+  roomsOfWall,
+  setCeilingHeight,
+  setWallInnerLength,
+  setWallThickness,
+  setWallTrim,
+  updateOpening,
+} from '../store/actions';
+import { useProjectStore } from '../store/projectStore';
+import { useCeiling, useOpening, useWall } from '../store/selectors';
+import { useUiStore } from '../store/uiStore';
+import { LengthField } from './fields';
+
+const KINDS: [OpeningKind, string][] = [
+  ['swingDoor', 'Swing door'],
+  ['slidingDoor', 'Sliding door'],
+  ['doubleDoor', 'Double door'],
+  ['fixedWindow', 'Fixed window'],
+  ['casementWindow', 'Casement window'],
+  ['slidingWindow', 'Sliding window'],
+];
+
+function confirmLoss(ids: readonly Id[]): boolean {
+  const lost = previewDeleteWalls(ids);
+  if (lost.length === 0) return true;
+  const names = lost
+    .map((l) => `${l.name} (${l.objectCount} object${l.objectCount === 1 ? '' : 's'})`)
+    .join(', ');
+  return window.confirm(`Deleting this wall removes ${names} and everything in it. Continue?`);
+}
+
+const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
+  const wall = useWall(id);
+  const rooms = useProjectStore((s) => roomsOfWall(s.project, id).join(','));
+  const innerLengths = useProjectStore((s) =>
+    roomsOfWall(s.project, id)
+      .map((r) => {
+        const e = s.derived.rooms[r]?.edges.find((x) => x.wallId === id);
+        return e
+          ? `${r}:${Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y))}`
+          : `${r}:0`;
+      })
+      .join(','),
+  );
+  const roomNames = useProjectStore((s) =>
+    roomsOfWall(s.project, id)
+      .map((r) => s.project.rooms[r]?.name ?? '')
+      .join(','),
+  );
+  if (!wall) return null;
+  const roomIds = rooms ? rooms.split(',') : [];
+  const lengths = Object.fromEntries(
+    innerLengths
+      .split(',')
+      .filter(Boolean)
+      .map((x) => x.split(':') as [string, string]),
+  );
+  const names = roomNames.split(',');
+  const trim = (side: 'left' | 'right') => wall.faces[side];
+  return (
+    <section aria-label="Wall properties" data-testid="wall-panel">
+      <h3>Wall</h3>
+      {roomIds.length === 0 && <p className="hint">This wall does not enclose a room yet.</p>}
+      {roomIds.map((r, i) => (
+        <LengthField
+          key={r}
+          label={`Length in ${names[i]} (inner face)`}
+          value={Number(lengths[r])}
+          testId={`wall-length-${i}`}
+          onCommit={(mm) => setWallInnerLength(id, r, mm)}
+        />
+      ))}
+      <LengthField
+        label="Thickness"
+        value={wall.thickness}
+        testId="wall-thickness"
+        onCommit={(mm) => setWallThickness(id, mm)}
+      />
+      <LengthField
+        label="Move sideways by"
+        value={0}
+        clearOnCommit
+        testId="wall-offset"
+        onCommit={(mm) => moveWall(id, mm)}
+      />
+      {(['left', 'right'] as const).map((side) => (
+        <fieldset key={side}>
+          <legend>{side === 'left' ? 'Left face' : 'Right face'}</legend>
+          <label className="check">
+            <input
+              type="checkbox"
+              data-testid={`skirting-${side}`}
+              checked={!!trim(side).skirting}
+              onChange={(e) =>
+                setWallTrim(id, side, 'skirting', e.target.checked ? DEFAULT_SKIRTING : null)
+              }
+            />
+            Skirting ({formatLength(trim(side).skirting?.height ?? DEFAULT_SKIRTING.height)})
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              data-testid={`crown-${side}`}
+              checked={!!trim(side).crown}
+              onChange={(e) =>
+                setWallTrim(id, side, 'crown', e.target.checked ? { height: 60, depth: 20 } : null)
+              }
+            />
+            Crown moulding ({formatLength(trim(side).crown?.height ?? 60)})
+          </label>
+        </fieldset>
+      ))}
+      <button
+        type="button"
+        data-testid="delete-wall"
+        onClick={() => confirmLoss([id]) && deleteWalls([id])}
+      >
+        Delete wall
+      </button>
+    </section>
+  );
+});
+
+const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
+  const o = useOpening(id);
+  if (!o) return null;
+  const set = (patch: Partial<Opening>) => updateOpening(id, patch);
+  return (
+    <section aria-label="Opening properties" data-testid="opening-panel">
+      <h3>Door or window</h3>
+      <div className="field">
+        <label htmlFor="opening-kind">Type</label>
+        <select
+          id="opening-kind"
+          data-testid="opening-kind"
+          value={o.kind}
+          onChange={(e) => set({ kind: e.target.value as OpeningKind })}
+        >
+          {KINDS.map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <LengthField
+        label="Width"
+        value={o.width}
+        testId="opening-width"
+        onCommit={(mm) => set({ width: mm })}
+      />
+      <LengthField
+        label="Height"
+        value={o.height}
+        testId="opening-height"
+        onCommit={(mm) => set({ height: mm })}
+      />
+      <LengthField
+        label="Sill height"
+        value={o.sill}
+        testId="opening-sill"
+        onCommit={(mm) => set({ sill: mm })}
+      />
+      <LengthField
+        label="Offset from wall start"
+        value={o.offset}
+        testId="opening-offset"
+        onCommit={(mm) => set({ offset: mm })}
+      />
+      <LengthField
+        label="Frame width"
+        value={o.frame.width}
+        onCommit={(mm) => set({ frame: { ...o.frame, width: mm } })}
+      />
+      <LengthField
+        label="Frame depth"
+        value={o.frame.depth}
+        onCommit={(mm) => set({ frame: { ...o.frame, depth: mm } })}
+      />
+      {o.kind.endsWith('Door') && (
+        <>
+          <div className="field">
+            <label htmlFor="opening-swing">Opens</label>
+            <select
+              id="opening-swing"
+              value={o.swing ?? 'in'}
+              onChange={(e) => set({ swing: e.target.value as 'in' | 'out' })}
+            >
+              <option value="in">Towards the left face</option>
+              <option value="out">Towards the right face</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="opening-hinge">Hinge</label>
+            <select
+              id="opening-hinge"
+              value={o.hinge ?? 'left'}
+              onChange={(e) => set({ hinge: e.target.value as 'left' | 'right' })}
+            >
+              <option value="left">Left</option>
+              <option value="right">Right</option>
+            </select>
+          </div>
+        </>
+      )}
+      <button type="button" onClick={() => deleteOpening(id)}>
+        Delete opening
+      </button>
+    </section>
+  );
+});
+
+const CeilingPanel = memo(function CeilingPanel({ id }: { id: Id }) {
+  const c = useCeiling(id);
+  if (!c) return null;
+  const height = c.shape.kind === 'flat' ? c.shape.height : 0;
+  return (
+    <section aria-label="Ceiling section" data-testid="ceiling-panel">
+      <h3>Ceiling section</h3>
+      <LengthField
+        label="Height"
+        value={height}
+        testId="ceiling-height"
+        onCommit={(mm) => setCeilingHeight(id, mm)}
+      />
+    </section>
+  );
+});
+
+export function PropertiesPanel() {
+  const selection = useUiStore((s) => s.selection);
+  const message = useUiStore((s) => s.message);
+  const clear = useUiStore((s) => s.setMessage);
+  const first = selection.ids[0];
+  return (
+    <aside className="properties" aria-label="Properties" data-testid="properties">
+      {message && (
+        <div className="message" role="status" data-testid="message">
+          {message}
+          <button type="button" aria-label="Dismiss message" onClick={() => clear('')}>
+            ×
+          </button>
+        </div>
+      )}
+      {selection.kind === 'none' && (
+        <p className="hint">Select a wall, opening, ceiling section or object to edit it.</p>
+      )}
+      {selection.kind === 'wall' && first && selection.ids.length === 1 && <WallPanel id={first} />}
+      {selection.kind === 'wall' && selection.ids.length > 1 && (
+        <p>{selection.ids.length} walls selected</p>
+      )}
+      {selection.kind === 'opening' && first && <OpeningPanel id={first} />}
+      {selection.kind === 'ceiling' && first && <CeilingPanel id={first} />}
+      {selection.kind === 'object' && selection.ids.length === 1 && first && (
+        <ObjectInspector id={first} />
+      )}
+      {selection.kind === 'object' && selection.ids.length > 1 && (
+        <MultiSelectPanel ids={selection.ids} />
+      )}
+    </aside>
+  );
+}

@@ -1,0 +1,143 @@
+# Architecture
+
+This is the source of truth for cross-cutting rules and for the list of feature docs. Product
+background is in [PRD.md](PRD.md) and [TECH_SPEC.md](TECH_SPEC.md). Those describe what we want; the
+docs here describe what the code does today. When they differ, the feature doc says so.
+
+## System overview
+
+A pnpm monorepo. Everything runs in the browser; there is no backend.
+
+- `packages/schema` - types, zod schemas, defaults, migrations, integrity checks.
+- `packages/geometry` - pure geometry: wall graph, rooms, footprints, meshes, ceilings, resize,
+  snapping, collision. No UI, no storage, no three.js.
+- `packages/units` - integer millimetre helpers, length parsing and formatting.
+- `apps/web` - the app: `store/` (Zustand + Immer), `persistence/` (Dexie), `plan2d/` (SVG plan),
+  `viewport3d/` (react-three-fiber), `objects/`, `workers/`, `app/` (shell, toolbar, panels).
+- `e2e` - Playwright specs. `scripts/` - bundle gate and docs check.
+- `services/converter` - placeholder for the phase 2 converter. No code.
+
+### Data flow
+
+Every project change takes the same path:
+
+1. A UI handler (plan tool, panel field, shortcut) calls an action function.
+2. The action calls `commit(label, recipe, { structural })` in the project store.
+3. If `structural`, `reconcile` runs inside the same Immer recipe: rooms are re-detected and keep
+   their ids, ceilings are clipped to rooms, orphaned data is removed.
+4. `computeDirty` turns the Immer patches into a set of dirty walls, level and ceilings.
+5. `derive` recomputes wall footprints, room polygons and room sides for the dirty part only.
+6. The geometry client sends the dirty walls (and the level if flagged) to the geometry worker.
+7. The worker builds meshes and transfers typed arrays back; three.js meshes swap their buffers.
+8. In parallel, the autosave subscription writes the project and the new history rows to
+   IndexedDB 500 ms after the last change.
+
+```text
+ UI event --> action --> commit(label, recipe, {structural})
+                              |
+                 Immer patches + inverse patches
+                  |                     |                    |
+            reconcile (rooms,      history entry         journal
+            ceilings) if structural   (undo/redo)            |
+                  |                                     autosave
+              computeDirty                            (IndexedDB, 500 ms)
+                  |
+               derive (footprints, rooms)  -->  plan2d (SVG) re-renders
+                  |
+         geometry client --> worker (buildScene) --> mesh cache --> viewport3d
+```
+
+Drags (object moves) do not commit while the pointer moves. They write previews to the drag store,
+which the plan and the 3D view read, and commit once on release.
+
+## Units and coordinates
+
+- Every stored length is an integer in millimetres (`Mm`). Round at commit time, not inside solver
+  loops. Convert for display with `formatLength`; parse typed input with `parseLength`.
+- Convert to metres only at the three.js boundary (`toMetres`).
+- Plan points are `Vec2` in mm with y down. World position is `(x, 0, y)`.
+- Object `Vec3` uses y for height. Yaw follows three.js `rotation.y`. The plan draws objects with
+  `rotate(-yaw)` because SVG y points down.
+- An object's origin is the bottom centre of its footprint (y is the base height). Part positions
+  are part centres in object-local space.
+- Wall thickness is even and at least 20 mm. The wall's stored reference is its centre line.
+
+See [units-and-length-input.md](features/units-and-length-input.md).
+
+## Commit and history rules
+
+- All project mutations go through `commit`. Undo and redo (`step`) and `loadProject` are the only
+  other writers. Never assign into `project` directly.
+- A recipe that changes nothing is not recorded. Each recorded commit is one linear history entry
+  holding forward and inverse patches. A commit after an undo drops the redo branch. The log is
+  capped at 5,000 entries.
+- Undo and redo apply stored patches. They do not add entries.
+- To remove an optional field, `delete` it. Never set it to `undefined`.
+- `structural: true` is for edits that can change rooms or ceilings (drawing, moving or deleting
+  walls, thickness, new ceiling sections). Opening, object and trim edits are not structural.
+- Use per-entity selectors (`store/selectors.ts`) so a change re-renders only the affected
+  component.
+
+See [history.md](features/history.md) and [derived-state-and-workers.md](features/derived-state-and-workers.md).
+
+## Package boundaries
+
+`packages/*` must not import react, three, dexie or zustand, and must not use `window`, `document`,
+`localStorage` or `indexedDB`. ESLint enforces this in `eslint.config.js`. Internal packages are
+consumed as TypeScript source. `packages/geometry` depends on schema types, units and earcut only.
+`packages/schema` imports immer types because `HistoryEntry` carries patches.
+
+## Persistence boundary
+
+- Projects, history rows, library items, assets and small meta values live in one IndexedDB
+  database through Dexie. Only `apps/web/src/persistence` talks to it.
+- Batch reads and writes in one transaction. No per-item loops against the database.
+- Validate with zod on every read and on import. There is no validation on write.
+- Helper toggles (placement snapping) live in `localStorage` as a per-device setting, not in the
+  project. `localStorage` is reached only through
+  [localPrefs.ts](../apps/web/src/persistence/localPrefs.ts) (`readLocal`, `writeLocal`), for per-device
+  UI preferences.
+
+See [projects-and-persistence.md](features/projects-and-persistence.md).
+
+## Testing layers
+
+- Unit tests for `geometry`, `units` and `schema`, with a 90% line coverage gate.
+- Component tests with Testing Library for key UI. Web code is not in the coverage gate.
+- Playwright e2e for acceptance checks. Test hooks exist only in builds made with `VITE_E2E=1`.
+- `pnpm check` runs docs-check, typecheck, lint, format check, coverage tests, build, bundle check
+  and e2e.
+
+See [testing.md](features/testing.md).
+
+## Feature docs
+
+Each feature has one doc in `docs/features/`. This table is the index. `scripts/check-docs.mjs`
+fails CI if a doc is missing from it, or a row points to a file that does not exist. Status values
+are Built, Partial and Not built. How to write and update a doc is in
+[features/README.md](features/README.md).
+
+| Feature                   | Doc                                                                   | Status  | One line                                                                        |
+| ------------------------- | --------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------- |
+| Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog. No export or import.             |
+| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads. No history panel.               |
+| Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                           |
+| Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, trim, delete.          |
+| Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids. No naming or variant UI.    |
+| Openings                  | [openings.md](features/openings.md)                                   | Partial | Doors and windows cut into walls. Sliding doors have no real behaviour.         |
+| Ceilings and bulkheads    | [ceilings-and-bulkheads.md](features/ceilings-and-bulkheads.md)       | Partial | Flat rectangular sections with bulkheads between heights.                       |
+| Plan view                 | [plan-view.md](features/plan-view.md)                                 | Built   | SVG plan, view transform, tools, selection, measure, wall-drawing snap.         |
+| Objects                   | [objects.md](features/objects.md)                                     | Built   | Parametric parts, presets, resize rules, mirror, groups, lock, hide, clearance. |
+| Object snapping           | [object-snapping.md](features/object-snapping.md)                     | Built   | Drag-time helpers: surface, edge, guides, grid, collision, clearance.           |
+| Library                   | [library.md](features/library.md)                                     | Partial | Custom items shared across projects, linked or detached copies.                 |
+| GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                 |
+| 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with fixed colours.           |
+| Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | One fixed two-light rig and tone mapping. No sources, moods or quality levels.  |
+| Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, and the geometry worker pipeline.                       |
+| App shell                 | [app-shell.md](features/app-shell.md)                                 | Built   | Toolbar, panels, shortcuts, save status, fixed layout.                          |
+| Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                    |
+
+Not built yet, with no doc until work starts: textures and material calibration, lighting sources
+and moods, render quality levels, walk and top-down cameras, variants UI and compare, history
+panel, project zip export and import, PNG and PDF export, storage warnings, offline install, and
+the phase 2 converter. The app colour theme arrives later as `app-theme.md`.

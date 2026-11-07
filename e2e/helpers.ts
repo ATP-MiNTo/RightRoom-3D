@@ -1,0 +1,195 @@
+import { expect, type Page } from '@playwright/test';
+
+interface RpHooks {
+  getProject: () => {
+    rooms: Record<string, { id: string; name: string; wallIds: string[]; activeVariantId: string }>;
+    walls: Record<
+      string,
+      { id: string; startNodeId: string; endNodeId: string; thickness: number }
+    >;
+    nodes: Record<string, { id: string; pos: { x: number; y: number } }>;
+    objects: Record<
+      string,
+      {
+        id: string;
+        name: string;
+        position: { x: number; y: number; z: number };
+        partIds: string[];
+        libraryItemId?: string;
+        linkMode?: string;
+        mirrorX?: boolean;
+        childObjectIds?: string[];
+        groupId?: string;
+      }
+    >;
+    parts: Record<
+      string,
+      {
+        id: string;
+        name: string;
+        objectId: string;
+        shape: { kind: string; size?: { x: number; y: number; z: number }; radius?: number };
+        position: { x: number; y: number; z: number };
+      }
+    >;
+    ceilings: Record<
+      string,
+      { id: string; polygon: { x: number; y: number }[]; shape: { kind: string; height: number } }
+    >;
+    id: string;
+  };
+  getUi: () => { select: (kind: string, ids: string[]) => void };
+  getHistory: () => { cursor: number; lastSeq: number };
+  lastMeshUpdateMs: number;
+  sceneVersion: number;
+  geometryReport: () => {
+    bulkheadCount: number;
+    bulkheadLength: number;
+    ceilingGaps: number;
+    ceilingOverlaps: number;
+  } | null;
+  objectBox: (id: string) => {
+    min: { x: number; y: number; z: number };
+    max: { x: number; y: number; z: number };
+  } | null;
+  toMm: (x: number, y: number) => { x: number; y: number };
+  toScreen: (x: number, y: number) => { x: number; y: number };
+  toScreenDrawn: (x: number, y: number) => { x: number; y: number };
+  setPlanScale: (s: number) => void;
+  setPlanOrigin: (x: number, y: number) => void;
+  flushSave: () => Promise<void>;
+  ready: () => boolean;
+}
+
+declare global {
+  interface Window {
+    __RP_TEST__: RpHooks;
+  }
+}
+
+async function waitReady(page: Page): Promise<void> {
+  await expect(page.getByTestId('plan')).toBeVisible();
+  await expect(page.getByTestId('save-status')).toHaveText('Saved');
+  // the lazy 3D panel changes the layout when it mounts; wait so screen mappings stay valid
+  await expect(page.getByTestId('viewport3d').locator('canvas')).toBeVisible();
+  const hasReady = await page.evaluate(() => typeof window.__RP_TEST__?.ready === 'function');
+  if (!hasReady) {
+    throw new Error(
+      'The test hooks have no ready(), so the preview is serving a stale build. Run `pnpm build` and stop any preview already running on port 4173.',
+    );
+  }
+  // the hooks exist before bootstrap finishes; ready() is true once bootstrap is done and shortcuts are listening
+  await page.waitForFunction(() => !!window.__RP_TEST__ && window.__RP_TEST__.ready());
+}
+
+export async function openApp(page: Page): Promise<void> {
+  await page.goto('/');
+  await waitReady(page);
+}
+
+/** Reload and wait until the app is usable again. Use this, not page.reload(), before sending keys. */
+export async function reloadApp(page: Page): Promise<void> {
+  await page.reload();
+  await waitReady(page);
+}
+
+export const project = (page: Page) => page.evaluate(() => window.__RP_TEST__.getProject());
+
+/**
+ * Client coordinates of a plan point. The view state can run a frame ahead of what is drawn
+ * (for example while the 3D panel is mounting), so wait until both agree before using it.
+ */
+export async function screenOf(
+  page: Page,
+  x: number,
+  y: number,
+): Promise<{ x: number; y: number }> {
+  const read = () =>
+    page.evaluate(
+      ([px, py]) => ({
+        state: window.__RP_TEST__.toScreen(px, py),
+        drawn: window.__RP_TEST__.toScreenDrawn(px, py),
+      }),
+      [x, y] as const,
+    );
+  await expect
+    .poll(async () => {
+      const { state, drawn } = await read();
+      return Math.hypot(state.x - drawn.x, state.y - drawn.y) < 0.5;
+    })
+    .toBe(true);
+  return (await read()).state;
+}
+
+export async function clickAt(
+  page: Page,
+  x: number,
+  y: number,
+  options: { modifiers?: ('Control' | 'Shift' | 'Alt')[]; clickCount?: number } = {},
+): Promise<void> {
+  const p = await screenOf(page, x, y);
+  await page.mouse.click(p.x, p.y, options);
+}
+
+export async function moveTo(page: Page, x: number, y: number): Promise<void> {
+  const p = await screenOf(page, x, y);
+  await page.mouse.move(p.x, p.y);
+}
+
+export async function dragMm(
+  page: Page,
+  from: [number, number],
+  to: [number, number],
+  steps = 8,
+): Promise<void> {
+  const a = await screenOf(page, ...from);
+  const b = await screenOf(page, ...to);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps });
+  await page.mouse.up();
+}
+
+export const tool = (page: Page, name: string) => page.getByTestId(`tool-${name}`).click();
+
+/**
+ * Draws a closed chain with the wall tool by typing each inner-face length (cm), the way a
+ * person would: click the start, point in a direction, type the length, Enter.
+ */
+export async function drawChain(
+  page: Page,
+  start: [number, number],
+  steps: { dir: 'right' | 'down' | 'left' | 'up'; cm: number }[],
+): Promise<void> {
+  await tool(page, 'wall');
+  await clickAt(page, ...start);
+  let [x, y] = start;
+  const input = page.getByTestId('wall-length-input');
+  for (const s of steps) {
+    const dx = s.dir === 'right' ? 600 : s.dir === 'left' ? -600 : 0;
+    const dy = s.dir === 'down' ? 600 : s.dir === 'up' ? -600 : 0;
+    await moveTo(page, x + dx, y + dy);
+    await input.fill(String(s.cm));
+    await input.press('Enter');
+    const len = s.cm * 10 + 100;
+    x += s.dir === 'right' ? len : s.dir === 'left' ? -len : 0;
+    y += s.dir === 'down' ? len : s.dir === 'up' ? -len : 0;
+  }
+}
+
+/** The standard test room: 400 x 350 cm inside, centre line starting at (1000, 1000). */
+export async function drawStandardRoom(
+  page: Page,
+  start: [number, number] = [1000, 1000],
+): Promise<void> {
+  await drawChain(page, start, [
+    { dir: 'right', cm: 400 },
+    { dir: 'down', cm: 350 },
+    { dir: 'left', cm: 400 },
+    { dir: 'up', cm: 350 },
+  ]);
+  await expect.poll(async () => Object.keys((await project(page)).rooms).length).toBe(1);
+}
+
+export const waitSaved = (page: Page) =>
+  expect(page.getByTestId('save-status')).toHaveText('Saved');

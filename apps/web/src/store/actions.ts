@@ -1,0 +1,381 @@
+import { produce, type Draft } from 'immer';
+import {
+  MIN_WALL_LENGTH,
+  applyNewSection,
+  detectRooms,
+  moveWallPerpendicular,
+  setInnerLength,
+  type MoveResult,
+} from '@rp/geometry';
+import {
+  newId,
+  type Id,
+  type Opening,
+  type OpeningKind,
+  type Project,
+  type Vec2,
+  type Wall,
+  type WallFace,
+} from '@rp/schema';
+import { roundMm } from '@rp/units';
+import { graphOf } from './graph';
+import { useProjectStore } from './projectStore';
+import { roomsAtRisk, type RoomLoss } from './reconcile';
+import { useUiStore } from './uiStore';
+
+export const DEFAULT_SKIRTING = { height: 80, depth: 15 };
+
+const state = () => useProjectStore.getState();
+const fail = (message: string): false => {
+  useUiStore.getState().setMessage(message);
+  return false;
+};
+
+function levelIdOf(p: Project): Id {
+  return Object.keys(p.levels)[0]!;
+}
+
+const onSegmentInterior = (a: Vec2, b: Vec2, p: Vec2): number | null => {
+  if (a.x === b.x && p.x === a.x) {
+    const u = (p.y - a.y) * Math.sign(b.y - a.y);
+    return u >= MIN_WALL_LENGTH && u <= Math.abs(b.y - a.y) - MIN_WALL_LENGTH ? u : null;
+  }
+  if (a.y === b.y && p.y === a.y) {
+    const u = (p.x - a.x) * Math.sign(b.x - a.x);
+    return u >= MIN_WALL_LENGTH && u <= Math.abs(b.x - a.x) - MIN_WALL_LENGTH ? u : null;
+  }
+  return null;
+};
+
+/** Finds or creates the node at `p`, splitting a wall when `p` lies inside one. */
+function nodeAt(draft: Draft<Project>, p: Vec2): Id {
+  for (const n of Object.values(draft.nodes)) if (n.pos.x === p.x && n.pos.y === p.y) return n.id;
+  const levelId = levelIdOf(draft);
+  const nodeId = newId();
+  for (const w of Object.values(draft.walls)) {
+    const a = draft.nodes[w.startNodeId]!.pos;
+    const b = draft.nodes[w.endNodeId]!.pos;
+    const u = onSegmentInterior(a, b, p);
+    if (u === null) continue;
+    draft.nodes[nodeId] = { id: nodeId, levelId, pos: { x: p.x, y: p.y } };
+    const tailId = newId();
+    draft.walls[tailId] = {
+      id: tailId,
+      levelId,
+      startNodeId: nodeId,
+      endNodeId: w.endNodeId,
+      thickness: w.thickness,
+      faces: JSON.parse(JSON.stringify(w.faces)) as Wall['faces'],
+    };
+    w.endNodeId = nodeId;
+    // Openings follow the part of the wall they sit on; one that straddles the cut is removed.
+    for (const o of Object.values(draft.openings)) {
+      if (o.wallId !== w.id) continue;
+      if (o.offset >= u) {
+        o.wallId = tailId;
+        o.offset -= u;
+      } else if (o.offset + o.width > u) {
+        delete draft.openings[o.id];
+      }
+    }
+    return nodeId;
+  }
+  draft.nodes[nodeId] = { id: nodeId, levelId, pos: { x: p.x, y: p.y } };
+  return nodeId;
+}
+
+const defaultFaces = (): Wall['faces'] => ({
+  left: { skirting: { ...DEFAULT_SKIRTING } },
+  right: { skirting: { ...DEFAULT_SKIRTING } },
+});
+
+/** Adds one axis-aligned wall; returns false (with a message) if it is not valid. */
+export function drawWall(from: Vec2, to: Vec2, thickness: number): boolean {
+  const a = { x: roundMm(from.x), y: roundMm(from.y) };
+  const b = { x: roundMm(to.x), y: roundMm(to.y) };
+  if (a.x !== b.x && a.y !== b.y) return fail('Walls must run along the grid axes');
+  if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < MIN_WALL_LENGTH)
+    return fail('That wall is too short');
+  if (thickness % 2 !== 0 || thickness < 20)
+    return fail('Wall thickness must be an even number of mm, at least 20');
+  return state().commit(
+    'Draw wall',
+    (draft) => {
+      const startId = nodeAt(draft, a);
+      const endId = nodeAt(draft, b);
+      if (startId === endId) return;
+      const exists = Object.values(draft.walls).some(
+        (w) =>
+          (w.startNodeId === startId && w.endNodeId === endId) ||
+          (w.startNodeId === endId && w.endNodeId === startId),
+      );
+      if (exists) return;
+      const id = newId();
+      draft.walls[id] = {
+        id,
+        levelId: levelIdOf(draft),
+        startNodeId: startId,
+        endNodeId: endId,
+        thickness,
+        faces: defaultFaces(),
+      };
+    },
+    { structural: true },
+  );
+}
+
+function applyMove(label: string, result: MoveResult): boolean {
+  if ('error' in result) return fail(result.error);
+  if (Object.keys(result.moved).length === 0) return false;
+  return state().commit(
+    label,
+    (draft) => {
+      const before = Object.fromEntries(
+        Object.keys(result.moved).map((id) => [id, { ...draft.nodes[id]!.pos }]),
+      );
+      for (const [id, pos] of Object.entries(result.moved))
+        draft.nodes[id]!.pos = { x: roundMm(pos.x), y: roundMm(pos.y) };
+      reanchorOpenings(draft, before);
+    },
+    { structural: true },
+  );
+}
+
+/**
+ * Openings are measured from the wall's start node. After nodes move, an opening keeps its place
+ * in the plan by following the shift of the start node along the wall, and is removed when it
+ * no longer fits inside the wall.
+ */
+function reanchorOpenings(draft: Draft<Project>, before: Record<Id, Vec2>): void {
+  const shifts = new Map<Id, { shift: number; length: number }>();
+  for (const w of Object.values(draft.walls)) {
+    const oldA = before[w.startNodeId];
+    const oldB = before[w.endNodeId];
+    if (!oldA && !oldB) continue;
+    const a = draft.nodes[w.startNodeId]!.pos;
+    const b = draft.nodes[w.endNodeId]!.pos;
+    const was = {
+      a: oldA ?? a,
+      b: oldB ?? b,
+    };
+    const dx = Math.sign(was.b.x - was.a.x);
+    const dy = Math.sign(was.b.y - was.a.y);
+    shifts.set(w.id, {
+      shift: (a.x - was.a.x) * dx + (a.y - was.a.y) * dy,
+      length: Math.abs(b.x - a.x) + Math.abs(b.y - a.y),
+    });
+  }
+  for (const o of Object.values(draft.openings)) {
+    const moved = shifts.get(o.wallId);
+    if (!moved) continue;
+    const offset = o.offset - moved.shift;
+    if (offset < 0 || offset + o.width > moved.length) delete draft.openings[o.id];
+    else o.offset = offset;
+  }
+}
+
+/** Rooms that contain `wallId`, in stable order. */
+export function roomsOfWall(p: Project, wallId: Id): Id[] {
+  return Object.values(p.rooms)
+    .filter((r) => r.wallIds.includes(wallId))
+    .map((r) => r.id)
+    .sort();
+}
+
+/** The typed length is the room-side face, as measured with a tape. */
+export function setWallInnerLength(wallId: Id, roomId: Id, innerLen: number): boolean {
+  const p = state().project;
+  const room = p.rooms[roomId];
+  if (!room) return fail('Unknown room');
+  const g = graphOf(p);
+  const key = [...room.wallIds].sort().join('|');
+  const detected = detectRooms(g).find((d) => d.key === key);
+  if (!detected) return fail('That room is not closed any more');
+  return applyMove('Change wall length', setInnerLength(g, detected, wallId, roundMm(innerLen)));
+}
+
+/** Moves a wall sideways; both rooms on either side resize. */
+export function moveWall(wallId: Id, offset: number): boolean {
+  return applyMove(
+    'Move wall',
+    moveWallPerpendicular(graphOf(state().project), wallId, roundMm(offset)),
+  );
+}
+
+export function setWallThickness(wallId: Id, thickness: number): boolean {
+  const t = Math.round(thickness / 2) * 2;
+  if (t < 20) return fail('Wall thickness must be at least 20 mm');
+  return state().commit('Change wall thickness', (d) => void (d.walls[wallId]!.thickness = t), {
+    structural: true,
+  });
+}
+
+export function setWallTrim(
+  wallId: Id,
+  side: 'left' | 'right',
+  kind: 'skirting' | 'crown',
+  value: { height: number; depth: number } | null,
+): boolean {
+  return state().commit(`Change ${kind}`, (d) => {
+    const face: Draft<WallFace> = d.walls[wallId]!.faces[side];
+    if (value) face[kind] = value;
+    else delete face[kind];
+  });
+}
+
+/** What deleting these walls would cost, so the UI can ask first. */
+export function previewDeleteWalls(ids: readonly Id[]): RoomLoss[] {
+  const p = state().project;
+  return roomsAtRisk(produce(p, (d) => removeWalls(d, ids)));
+}
+
+function removeWalls(draft: Draft<Project>, ids: readonly Id[]): void {
+  const gone = new Set(ids);
+  const touched = new Set<Id>();
+  for (const id of gone) {
+    const w = draft.walls[id];
+    if (!w) continue;
+    touched.add(w.startNodeId);
+    touched.add(w.endNodeId);
+    delete draft.walls[id];
+  }
+  for (const o of Object.values(draft.openings))
+    if (gone.has(o.wallId)) delete draft.openings[o.id];
+  const used = new Set<Id>();
+  for (const w of Object.values(draft.walls)) {
+    used.add(w.startNodeId);
+    used.add(w.endNodeId);
+  }
+  for (const n of touched) if (!used.has(n)) delete draft.nodes[n];
+}
+
+export function deleteWalls(ids: readonly Id[]): boolean {
+  return state().commit('Delete wall', (d) => removeWalls(d, ids), { structural: true });
+}
+
+export interface OpeningDefaults {
+  width: number;
+  height: number;
+  sill: number;
+}
+
+export const OPENING_DEFAULTS: Record<OpeningKind, OpeningDefaults> = {
+  swingDoor: { width: 900, height: 2100, sill: 0 },
+  slidingDoor: { width: 1800, height: 2100, sill: 0 },
+  doubleDoor: { width: 1600, height: 2100, sill: 0 },
+  fixedWindow: { width: 1200, height: 1200, sill: 900 },
+  casementWindow: { width: 1000, height: 1200, sill: 900 },
+  slidingWindow: { width: 1600, height: 1200, sill: 900 },
+};
+
+export function addOpening(
+  wallId: Id,
+  centreU: number,
+  kind: OpeningKind,
+  side: 'left' | 'right',
+): Id | null {
+  const p = state().project;
+  const wall = p.walls[wallId];
+  if (!wall) return null;
+  const a = p.nodes[wall.startNodeId]!.pos;
+  const b = p.nodes[wall.endNodeId]!.pos;
+  const length = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+  const def = OPENING_DEFAULTS[kind];
+  if (def.width + 2 * 50 > length) {
+    fail('That wall is too short for this opening');
+    return null;
+  }
+  const offset = roundMm(Math.min(Math.max(centreU - def.width / 2, 50), length - def.width - 50));
+  const id = newId();
+  const opening: Opening = {
+    id,
+    wallId,
+    kind,
+    offset,
+    width: def.width,
+    height: def.height,
+    sill: def.sill,
+    frame: { depth: Math.min(wall.thickness, 100), width: 50 },
+    ...(kind === 'swingDoor' || kind === 'doubleDoor'
+      ? { hinge: 'left' as const, swing: side === 'left' ? ('in' as const) : ('out' as const) }
+      : {}),
+  };
+  state().commit('Add opening', (d) => void (d.openings[id] = opening));
+  return id;
+}
+
+export function updateOpening(id: Id, patch: Partial<Omit<Opening, 'id' | 'wallId'>>): boolean {
+  const p = state().project;
+  const o = p.openings[id];
+  if (!o) return false;
+  const next = { ...o, ...patch };
+  const w = p.walls[o.wallId]!;
+  const a = p.nodes[w.startNodeId]!.pos;
+  const b = p.nodes[w.endNodeId]!.pos;
+  const length = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+  if (next.offset < 0 || next.offset + next.width > length)
+    return fail('The opening has to fit inside its wall');
+  if (next.width < 100 || next.height < 100) return fail('The opening is too small');
+  return state().commit('Edit opening', (d) => void (d.openings[id] = next));
+}
+
+export function deleteOpening(id: Id): boolean {
+  return state().commit('Delete opening', (d) => void delete d.openings[id]);
+}
+
+/** Draws a rectangular ceiling section; it is cut out of every section it overlaps. */
+export function addCeilingRect(a: Vec2, b: Vec2, height: number): boolean {
+  const x0 = roundMm(Math.min(a.x, b.x));
+  const x1 = roundMm(Math.max(a.x, b.x));
+  const y0 = roundMm(Math.min(a.y, b.y));
+  const y1 = roundMm(Math.max(a.y, b.y));
+  if (x1 - x0 < 100 || y1 - y0 < 100) return fail('Draw a larger section');
+  const polygon = [
+    { x: x0, y: y0 },
+    { x: x1, y: y0 },
+    { x: x1, y: y1 },
+    { x: x0, y: y1 },
+  ];
+  return state().commit(
+    'Add ceiling section',
+    (draft) => {
+      const existing = Object.values(draft.ceilings).map((c) => ({
+        id: c.id,
+        polygon: c.polygon.map((p) => ({ ...p })),
+      }));
+      const { updated, removed } = applyNewSection(existing, polygon);
+      for (const id of removed) delete draft.ceilings[id];
+      for (const [id, parts] of updated) {
+        draft.ceilings[id]!.polygon = parts[0]!;
+        for (const extra of parts.slice(1)) {
+          const nid = newId();
+          draft.ceilings[nid] = {
+            ...(JSON.parse(JSON.stringify(draft.ceilings[id])) as Draft<Project>['ceilings'][Id]),
+            id: nid,
+            polygon: extra,
+          };
+        }
+      }
+      const id = newId();
+      draft.ceilings[id] = {
+        id,
+        levelId: levelIdOf(draft),
+        polygon,
+        shape: { kind: 'flat', height },
+      };
+    },
+    { structural: true },
+  );
+}
+
+export function setCeilingHeight(id: Id, height: number): boolean {
+  if (height < 1500 || height > 6000) return fail('Ceiling height must be between 150 and 600 cm');
+  return state().commit('Change ceiling height', (d) => {
+    const c = d.ceilings[id];
+    if (c) c.shape = { kind: 'flat', height };
+  });
+}
+
+export function renameRoom(id: Id, name: string): boolean {
+  return state().commit('Rename room', (d) => void (d.rooms[id]!.name = name));
+}

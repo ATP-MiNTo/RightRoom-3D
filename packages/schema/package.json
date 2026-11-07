@@ -1,0 +1,18 @@
+{
+  "name": "@rp/schema",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@rp/units": "workspace:*",
+    "immer": "11.2.9",
+    "nanoid": "6.0.2",
+    "zod": "4.6.7"
+  }
+}

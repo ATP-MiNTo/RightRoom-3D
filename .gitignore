@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+.vite
+*.tsbuildinfo
+.env*
+.DS_Store
+services/converter/.venv
+__pycache__

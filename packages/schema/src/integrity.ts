@@ -1,0 +1,67 @@
+import type { Project } from './types';
+
+/** Referential and geometric sanity checks that zod's shape validation cannot express. */
+export function checkIntegrity(p: Project): string[] {
+  const problems: string[] = [];
+  const seenPairs = new Map<string, string>();
+
+  for (const n of Object.values(p.nodes)) {
+    if (!p.levels[n.levelId]) problems.push(`node ${n.id}: unknown level ${n.levelId}`);
+  }
+  for (const w of Object.values(p.walls)) {
+    if (!p.levels[w.levelId]) problems.push(`wall ${w.id}: unknown level ${w.levelId}`);
+    if (!p.nodes[w.startNodeId]) problems.push(`wall ${w.id}: unknown start node ${w.startNodeId}`);
+    if (!p.nodes[w.endNodeId]) problems.push(`wall ${w.id}: unknown end node ${w.endNodeId}`);
+    if (w.thickness % 2 !== 0 || w.thickness < 20) {
+      problems.push(`wall ${w.id}: thickness ${w.thickness} must be even and at least 20`);
+    }
+    const key = [w.startNodeId, w.endNodeId].sort().join('|');
+    const other = seenPairs.get(key);
+    if (other) problems.push(`wall ${w.id}: same endpoints as wall ${other}`);
+    else seenPairs.set(key, w.id);
+  }
+  for (const r of Object.values(p.rooms)) {
+    for (const wid of r.wallIds) {
+      if (!p.walls[wid]) problems.push(`room ${r.id}: unknown wall ${wid}`);
+    }
+    if (!r.variantIds.includes(r.activeVariantId)) {
+      problems.push(`room ${r.id}: active variant ${r.activeVariantId} is not in variantIds`);
+    }
+    for (const vid of r.variantIds) {
+      if (!p.variants[vid]) problems.push(`room ${r.id}: unknown variant ${vid}`);
+    }
+  }
+  for (const o of Object.values(p.openings)) {
+    const w = p.walls[o.wallId];
+    if (!w) {
+      problems.push(`opening ${o.id}: unknown wall ${o.wallId}`);
+      continue;
+    }
+    const a = p.nodes[w.startNodeId];
+    const b = p.nodes[w.endNodeId];
+    if (!a || !b) continue;
+    const length = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y);
+    if (o.offset < 0 || o.offset + o.width > length) {
+      problems.push(`opening ${o.id}: lies outside wall ${w.id}`);
+    }
+  }
+  for (const c of Object.values(p.ceilings)) {
+    if (!p.levels[c.levelId]) problems.push(`ceiling ${c.id}: unknown level ${c.levelId}`);
+  }
+  for (const o of Object.values(p.objects)) {
+    if (!p.rooms[o.roomId]) problems.push(`object ${o.id}: unknown room ${o.roomId}`);
+    for (const pid of o.partIds) {
+      const part = p.parts[pid];
+      if (!part) problems.push(`object ${o.id}: unknown part ${pid}`);
+      else if (part.objectId !== o.id) problems.push(`part ${pid}: belongs to ${part.objectId}`);
+    }
+    for (const cid of o.childObjectIds ?? []) {
+      if (!p.objects[cid]) problems.push(`object ${o.id}: unknown child ${cid}`);
+    }
+  }
+  for (const part of Object.values(p.parts)) {
+    if (!p.objects[part.objectId])
+      problems.push(`part ${part.id}: unknown object ${part.objectId}`);
+  }
+  return problems;
+}
