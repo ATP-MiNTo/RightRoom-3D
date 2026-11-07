@@ -11,7 +11,7 @@ Not built (PRD): textures and the material library, walk and top-down cameras, r
 ## Data model
 
 - No persisted 3D settings. Camera and view state are not saved.
-- The canvas background colour comes from `VIEWPORT_BG[theme]` in [theme.ts](../../apps/web/src/app/theme.ts), read from `theme` in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Surfaces and lights do not depend on the theme.
+- The canvas background colour comes from `VIEWPORT_BG[selectTheme(s)]` in [theme.ts](../../apps/web/src/store/theme.ts), read from `themePref` and `systemDark` in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Surfaces and lights do not depend on the theme.
 - Surface colours and material options are constants in `SURFACES` in [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx).
 - `Part.materialId` only picks one of two hard-coded colours in [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx). There is no `Material` type.
 - `useSceneVersion {version, lastMeshUpdateMs}` in [geometryClient.ts](../../apps/web/src/viewport3d/geometryClient.ts); the `meshCache` singleton in [meshCache.ts](../../apps/web/src/viewport3d/meshCache.ts); the `objectGroups` map in ObjectMesh.tsx.

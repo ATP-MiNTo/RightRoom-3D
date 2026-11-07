@@ -6,14 +6,12 @@ import { ProjectsDialog } from './ProjectsDialog';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
 import { installShortcuts } from './shortcuts';
-import { useThemeSync } from './useThemeSync';
 
 const Viewport = lazy(() => import('../viewport3d/Viewport'));
 
 export function Shell() {
   const [projects, setProjects] = useState(false);
   const [library, setLibrary] = useState(false);
-  useThemeSync();
   useEffect(() => installShortcuts(), []);
   return (
     <div className="app">

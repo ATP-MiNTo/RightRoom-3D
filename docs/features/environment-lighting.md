@@ -9,7 +9,7 @@ This doc covers the light in the 3D scene: what lights the room the user sees, a
 What is built:
 
 - A hemisphere light (sky white, ground `#8a8378`, intensity 1.1) and one directional light (position 6, 10, 4; intensity 1.6), in `Lights`.
-- ACES filmic tone mapping on the canvas, and a flat scene background that follows the app theme: `#dfe3e8` in the light theme and `#2b3139` in the dark one (`VIEWPORT_BG` in [theme.ts](../../apps/web/src/app/theme.ts)). The theme changes only this background; the lights and tone mapping are the same in both themes.
+- ACES filmic tone mapping on the canvas, and a flat scene background that follows the app theme: `#dfe3e8` in the light theme and `#2b3139` in the dark one (`VIEWPORT_BG` in [theme.ts](../../apps/web/src/store/theme.ts)). The theme changes only this background; the lights and tone mapping are the same in both themes.
 - No shadows.
 
 What the PRD asks for that is not built:

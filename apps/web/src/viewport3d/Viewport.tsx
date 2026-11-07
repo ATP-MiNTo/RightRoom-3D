@@ -2,7 +2,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useEffect } from 'react';
 import { ACESFilmicToneMapping } from 'three';
-import { VIEWPORT_BG } from '../app/theme';
+import { selectTheme, VIEWPORT_BG } from '../store/theme';
 import { useUiStore } from '../store/uiStore';
 import { useProjectStore } from '../store/projectStore';
 import { useObjectIds } from '../store/selectors';
@@ -32,7 +32,7 @@ function CameraFit() {
 
 /** Sets the clear colour from the app theme and repaints the demand-driven canvas. */
 function Background() {
-  const color = useUiStore((s) => VIEWPORT_BG[s.theme]);
+  const color = useUiStore((s) => VIEWPORT_BG[selectTheme(s)]);
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => invalidate(), [color, invalidate]);
   return <color attach="background" args={[color]} />;

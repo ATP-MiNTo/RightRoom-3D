@@ -47,8 +47,7 @@ export function systemPrefersDark(): boolean {
   }
 }
 
-export function applyTheme(theme: Theme): void {
-  const root = document.documentElement;
-  root.dataset.theme = theme;
-  root.style.colorScheme = theme;
+/** The resolved theme, derived from the two stored inputs. */
+export function selectTheme(s: { themePref: ThemePref; systemDark: boolean }): Theme {
+  return resolveTheme(s.themePref, s.systemDark);
 }

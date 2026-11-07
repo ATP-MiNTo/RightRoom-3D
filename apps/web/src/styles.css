@@ -1,4 +1,5 @@
-/* Light values live in :root; JS always sets data-theme to the resolved theme. */
+/* Light values live in :root. Dark values appear twice: under the system query (no JS needed) and
+   under data-theme='dark'. theme.test.ts keeps the two blocks identical. */
 :root {
   --bg: #f4f5f7;
   --panel: #ffffff;
@@ -34,6 +35,26 @@
   --object-tint: #b8884a;
   --shadow: rgb(0 0 0 / 0.6);
   color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #14181d;
+    --panel: #1c2128;
+    --ink: #e6eaf0;
+    --muted: #9aa5b3;
+    --line: #333b46;
+    --accent: #5b9dff;
+    --danger: #ff6b6b;
+    --wall: #b5bfcc;
+    --on-accent: #0b1220;
+    --warn-bg: #3d3310;
+    --warn-ink: #f3dd8a;
+    --warn-text: #e0b04a;
+    --guide: #ff5c9a;
+    --object-tint: #b8884a;
+    --shadow: rgb(0 0 0 / 0.6);
+    color-scheme: dark;
+  }
 }
 * {
   box-sizing: border-box;

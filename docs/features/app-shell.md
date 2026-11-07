@@ -17,7 +17,7 @@ Not built: a settings UI (site, north, storage, converter), export and import, a
 
 ## Data model
 
-- `UiState {tool, selection, helpers, planGrid, rotationStep, openingKind, ceilingHeight, wallThickness, message}` and its actions in [uiStore.ts](../../apps/web/src/store/uiStore.ts). `themePref` and `theme` are also in `UiState` (see [app-theme.md](app-theme.md)). Only `helpers` and `themePref` are persisted (to `localStorage`, per device, under `rp.helpers` and `rp.theme`). The rest resets on reload.
+- `UiState {tool, selection, helpers, planGrid, rotationStep, openingKind, ceilingHeight, wallThickness, message}` and its actions in [uiStore.ts](../../apps/web/src/store/uiStore.ts). `themePref` and `systemDark` are also in `UiState` (see [app-theme.md](app-theme.md)). Only `helpers` and `themePref` are persisted (to `localStorage`, per device, under `rp.helpers` and `rp.theme`). The rest resets on reload.
 - `saveStatus` and `saveMessage` in [projectStore.ts](../../apps/web/src/store/projectStore.ts).
 - Local component state: the Projects and Library booleans in `Shell`, the name field in `ProjectsDialog`.
 
@@ -27,7 +27,7 @@ Web UI:
 
 - [main.tsx](../../apps/web/src/main.tsx) - `installTestHooks`, then renders `App` in StrictMode. [index.html](../../apps/web/index.html), [styles.css](../../apps/web/src/styles.css) - page and layout (`narrow-note` under 1024 px, `touch-action: none` on the plan).
 - [App.tsx](../../apps/web/src/app/App.tsx) - bootstrap effect and the "Opening your project" message.
-- [Shell.tsx](../../apps/web/src/app/Shell.tsx) - layout, lazy `Viewport`, narrow note, footer, `installShortcuts`, `useThemeSync` (see [app-theme.md](app-theme.md)).
+- [Shell.tsx](../../apps/web/src/app/Shell.tsx) - layout, lazy `Viewport`, narrow note, footer, `installShortcuts`. The theme is wired up outside it, by `startThemeSync` in `main.tsx` (see [app-theme.md](app-theme.md)).
 - [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - `TOOLS`, `HELPERS`, `OPENING_KINDS`, `PRESETS`, and the Theme select.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - selection routing to wall, opening, ceiling and object editors; the message banner; the empty-selection hint.
 - [SaveStatus.tsx](../../apps/web/src/app/SaveStatus.tsx), [ProjectsDialog.tsx](../../apps/web/src/app/ProjectsDialog.tsx), [bootstrap.ts](../../apps/web/src/app/bootstrap.ts).

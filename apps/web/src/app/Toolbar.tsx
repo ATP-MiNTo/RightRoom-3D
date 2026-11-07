@@ -7,7 +7,7 @@ import { PRESET_LABELS, type PresetId } from '../objects/presets';
 import type { OpeningKind } from '@rp/schema';
 import type { HelperSettings } from '@rp/geometry';
 import { LengthField } from './fields';
-import { isThemePref } from './theme';
+import { isThemePref } from '../store/theme';
 
 const TOOLS: { tool: Tool; label: string; key: string }[] = [
   { tool: 'select', label: 'Select', key: 'V' },
