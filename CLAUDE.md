@@ -12,14 +12,28 @@ furnished with parametric objects and GLB models. Background: [docs/PRD.md](docs
 - `packages/geometry` - pure geometry, no UI or storage.
 - `packages/units` - integer mm helpers and length parsing.
 - `e2e` - Playwright specs. `scripts/check-bundle.mjs` - bundle size gate.
+  `scripts/check-docs.mjs` - docs drift check.
+- `docs` - PRD, tech spec, `architecture.md` and one doc per feature in `docs/features/`.
 - `services/converter` - placeholder.
+
+## Feature docs
+
+- `docs/features/<feature>.md` is the single source of truth for each feature, and
+  `docs/architecture.md` is the source of truth for cross-cutting rules and the feature index.
+- Before starting a task, read the feature docs it touches, and follow them.
+- Any change that adds, changes or removes a feature's behaviour, data, flows, files or tests
+  updates that feature's doc in the same PR.
+- A new feature adds a new doc from the template in `docs/features/README.md`, plus a row in the
+  `docs/architecture.md` index.
+- The PR's Change list links every feature doc it updated.
+- When code and doc disagree, fix the one that is wrong in the same PR. Never leave them diverged.
 
 ## Commands
 
 ```sh
 pnpm install
 pnpm dev
-pnpm check      # typecheck, lint, format:check, test:coverage, build, bundle-check, e2e
+pnpm check      # docs-check, typecheck, lint, format:check, test:coverage, build, bundle-check, e2e
 pnpm e2e        # needs `pnpm build` first (preview serves apps/web/dist)
 ```
 

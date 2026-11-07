@@ -1,0 +1,67 @@
+# Library
+
+Status: Partial. PRD: [Custom item library](../PRD.md#objects). Related: [objects.md](objects.md), [glb-import.md](glb-import.md), [projects-and-persistence.md](projects-and-persistence.md).
+
+## Purpose
+
+Any single object can be saved as a library item (name and category typed; tags are always empty). Items are stored in IndexedDB outside any project and listed in the Library panel (toolbar Library button). Placing an item creates a copy at the middle of the first room, either linked (follows the item) or detached. "Update library item from this object" rewrites the item and every linked copy's parts in one commit. A copy's Linked checkbox links or detaches it. Mirror is a per-copy setting.
+
+Built: sharing across projects, linked and detached copies. Not built: thumbnails, tags, groups as items, rename or delete of items, search, placement at a clicked point.
+
+## Data model
+
+- `LibraryItem {id, name, category, tags, createdAt, dims, parts: PartTemplate[], mirrorX?, thumbnailAssetId?}` in [types.ts](../../packages/schema/src/types.ts); `libraryItemSchema` in [zod.ts](../../packages/schema/src/zod.ts). `thumbnailAssetId` is never set.
+- On the object: `libraryItemId` and `linkMode` (linked or detached) - see [objects.md](objects.md).
+- Dexie table `library` (indexes `id, category`) in [db.ts](../../apps/web/src/persistence/db.ts).
+- `useLibrary {items, set, upsert}` in [libraryStore.ts](../../apps/web/src/objects/library/libraryStore.ts).
+
+## Code map
+
+Schema:
+
+- [types.ts](../../packages/schema/src/types.ts), [zod.ts](../../packages/schema/src/zod.ts).
+
+Persistence:
+
+- [library.ts](../../apps/web/src/persistence/library.ts) - `putLibraryItem`, `listLibrary`, `getLibraryItem`. [db.ts](../../apps/web/src/persistence/db.ts), [load.ts](../../apps/web/src/persistence/load.ts) - items are read when a project opens.
+
+Web objects:
+
+- [actions.ts](../../apps/web/src/objects/actions.ts) - `libraryPartsOf`, `makeLibraryItem`, `placeLibraryItem`, `propagateLibraryItem`, `syncLinkedItems`.
+- [presets.ts](../../apps/web/src/objects/presets.ts) - `newObjectFrom`.
+- [LibraryPanel.tsx](../../apps/web/src/objects/library/LibraryPanel.tsx) - `LibraryPanel`, `LibraryActions`.
+- [libraryStore.ts](../../apps/web/src/objects/library/libraryStore.ts) - in-memory items.
+- [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx) - shows `LibraryActions` for non-group objects.
+
+Web UI:
+
+- [bootstrap.ts](../../apps/web/src/app/bootstrap.ts) - sets the store and calls `syncLinkedItems` on open. [Shell.tsx](../../apps/web/src/app/Shell.tsx), [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - panel toggle and button.
+
+## Key flows
+
+1. Save: "Save as library item" -> `makeLibraryItem` -> `putLibraryItem` -> `useLibrary.upsert` -> `commit("Link to library item")` sets `libraryItemId` and `linkMode: linked`.
+2. Update: "Update library item from this object" -> `makeLibraryItem` with the existing id -> save -> `propagateLibraryItem`: targets linked copies whose part signature differs (the signature drops ids); one commit "Update <name>" rewrites their parts, reusing part ids by index.
+3. Place: "Place linked" or "Place detached" -> `placeLibraryItem` (`roomAt`, which falls back to the first room) -> `newObjectFrom` -> `commit("Place <name>")`.
+4. Open a project: `syncLinkedItems` propagates stale linked copies, one commit per changed item.
+
+## Rules and invariants
+
+- Detached copies are never touched by `propagateLibraryItem`.
+- Mirror is not part of item parts; the signature ignores it. Placed copies take `mirrorX` from the item.
+- Item `dims` come from the object's part union at save time. The item id is kept on update.
+- Library data is global. Reads are zod-validated.
+
+## Tests
+
+- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - "library items": linked copy follows the item; a mirrored linked copy stays mirrored after reopen and update.
+- [linked-library.spec.ts](../../e2e/linked-library.spec.ts) - a linked copy updates in two projects; mirror survives reload and update.
+- [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - library rows.
+- No tests for `LibraryPanel` or `libraryStore`.
+
+## Known gaps and decisions
+
+- Groups cannot be saved: `makeLibraryItem` returns null for groups, and `LibraryPanel` ignores the null silently. The inspector hides the actions for groups.
+- No thumbnails, tags, rename, delete or search. Category is free text. `dims` is stored but unused.
+- GLB library items need asset bytes that are in memory only for the project being opened (see [projects-and-persistence.md](projects-and-persistence.md), [glb-import.md](glb-import.md)).
+- Placement is always at the first room's centre, not at a click.
+- Opening a project can write history entries through `syncLinkedItems`.

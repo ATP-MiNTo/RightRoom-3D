@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { drawStandardRoom, openApp, project, screenOf } from './helpers';
+import { drawStandardRoom, openApp, project, reloadApp, screenOf } from './helpers';
 
 const HELPERS = ['surfaceSnap', 'edgeSnap', 'alignGuides', 'gridSnap', 'clearance', 'collision'];
 
@@ -59,7 +59,7 @@ test('with helpers on the same drag lands on the grid, and Alt turns them off fo
 test('toggles persist per device and Alt does not change them', async ({ page }) => {
   await openApp(page);
   await page.getByTestId('helper-edgeSnap').uncheck();
-  await page.reload();
+  await reloadApp(page);
   await expect(page.getByTestId('helper-edgeSnap')).not.toBeChecked();
   await expect(page.getByTestId('helper-surfaceSnap')).toBeChecked();
 });
