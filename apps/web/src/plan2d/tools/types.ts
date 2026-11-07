@@ -19,6 +19,11 @@ export interface PlanTool {
   move: (p: PlanPointer) => void;
   up: (p: PlanPointer) => void;
   dblclick?: (p: PlanPointer) => void;
+  /**
+   * Consulted on every mousedown. Return true to preventDefault it, so the canvas does not take
+   * focus away from an input the tool keeps armed.
+   */
+  keepsFocus?: (e: { button: number }) => boolean;
   /** Escape or switching tools. */
   cancel: () => void;
   Overlay: ComponentType;

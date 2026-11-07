@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_HELPERS, type HelperSettings } from '@rp/geometry';
 import type { Id, OpeningKind } from '@rp/schema';
 import { loadThemePref, saveThemePref, systemPrefersDark, type ThemePref } from './theme';
+import { ceilingHeightError } from './ceilingHeight';
 import { readLocal, writeLocal } from '../persistence/localPrefs';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling' | 'measure';
@@ -103,7 +104,11 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setPlanGrid: (planGrid) => set({ planGrid }),
   setRotationStep: (rotationStep) => set({ rotationStep }),
   setOpeningKind: (openingKind) => set({ openingKind }),
-  setCeilingHeight: (ceilingHeight) => set({ ceilingHeight }),
+  setCeilingHeight: (ceilingHeight) => {
+    const bad = ceilingHeightError(ceilingHeight);
+    if (bad) set({ message: bad });
+    else set({ ceilingHeight });
+  },
   setMessage: (message) => set({ message }),
   setThemePref: (themePref) => {
     saveThemePref(themePref);

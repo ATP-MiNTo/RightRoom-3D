@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { bulkheads, coverageGaps, overlapArea, totalArea } from '@rp/geometry';
+import { buildWallSnapIndex, bulkheads, coverageGaps, overlapArea, totalArea } from '@rp/geometry';
 import { createEmptyProject } from '@rp/schema';
 import {
   addCeilingRect,
@@ -7,8 +7,11 @@ import {
   deleteWalls,
   drawWall,
   moveWall,
+  setWallThickness,
+  setWallTrim,
   previewDeleteWalls,
   roomsOfWall,
+  setCeilingHeight,
   setWallInnerLength,
 } from './actions';
 import { mergeJournal } from './journal';
@@ -144,6 +147,20 @@ describe('rooms from drawn walls', () => {
     expect(Object.keys(rooms)).toHaveLength(2);
     expect(rooms[original]).toBeDefined();
     expect(Object.keys(store().project.walls)).toHaveLength(7);
+  });
+
+  it('splits the top wall at its midpoint into a T-joint', () => {
+    drawRect(4100, 3600);
+    const nodesBefore = Object.keys(store().project.nodes).length;
+    drawWall({ x: 2050, y: 0 }, { x: 2050, y: 3600 }, 100);
+    const p = store().project;
+    const split = Object.values(p.nodes).filter((n) => n.pos.x === 2050 && n.pos.y === 0);
+    expect(split).toHaveLength(1);
+    expect(Object.keys(p.nodes)).toHaveLength(nodesBefore + 2);
+    const touching = Object.values(p.walls).filter(
+      (w) => w.startNodeId === split[0]!.id || w.endNodeId === split[0]!.id,
+    );
+    expect(touching).toHaveLength(3);
   });
 
   it('makes the room measure what was typed', () => {
@@ -365,6 +382,34 @@ describe('ceiling sections', () => {
     expect(addCeilingRect({ x: 0, y: 0 }, { x: 10, y: 10 }, 2400)).toBe(false);
   });
 
+  it('rejects a ceiling height outside 150 to 600 cm with the same message', () => {
+    drawRect(4100, 3600);
+    const id = Object.keys(store().project.ceilings)[0]!;
+    const message = 'Ceiling height must be between 150 cm and 600 cm';
+    expect(setCeilingHeight(id, 1000)).toBe(false);
+    expect(useUiStore.getState().message).toBe(message);
+    useUiStore.getState().setMessage('');
+    expect(setCeilingHeight(id, 6500)).toBe(false);
+    expect(useUiStore.getState().message).toBe(message);
+    expect(setCeilingHeight(id, 1500)).toBe(true);
+    expect(setCeilingHeight(id, 6000)).toBe(true);
+  });
+
+  it('keeps the new-section height when a value outside the range is rejected', () => {
+    useUiStore.getState().setCeilingHeight(3000);
+    expect(useUiStore.getState().ceilingHeight).toBe(3000);
+    useUiStore.getState().setMessage('');
+    useUiStore.getState().setCeilingHeight(1000);
+    expect(useUiStore.getState().ceilingHeight).toBe(3000);
+    expect(useUiStore.getState().message).toBe('Ceiling height must be between 150 cm and 600 cm');
+    useUiStore.getState().setMessage('');
+    useUiStore.getState().setCeilingHeight(7000);
+    expect(useUiStore.getState().ceilingHeight).toBe(3000);
+    useUiStore.getState().setCeilingHeight(1500);
+    expect(useUiStore.getState().ceilingHeight).toBe(1500);
+    useUiStore.getState().setCeilingHeight(2400);
+  });
+
   it('refills a room that grows with the default height', () => {
     drawRect(4100, 3600);
     const room = Object.values(store().project.rooms)[0]!;
@@ -397,5 +442,86 @@ describe('mergeJournal', () => {
       puts: [],
       deleteAfter: 2,
     });
+  });
+});
+
+describe('wall snap index', () => {
+  it('is rebuilt when walls change and reused for unrelated edits', () => {
+    drawRect(4100, 3600);
+    const built = store().derived.wallSnap;
+    const builtGraph = built.graph;
+    expect(Object.keys(built.graph.walls)).toHaveLength(4);
+
+    const wall = Object.values(store().project.walls)[0]!;
+    addOpening(wall.id, 2000, 'swingDoor', 'left');
+    expect(store().derived.wallSnap).toBe(built);
+    addCeilingRect({ x: 0, y: 0 }, { x: 2000, y: 2000 }, 2400);
+    expect(store().derived.wallSnap).toBe(built);
+
+    drawWall({ x: 2050, y: 0 }, { x: 2050, y: 3600 }, 100);
+    const rebuilt = store().derived.wallSnap;
+    // Updated in place for the changed walls: same instance, new graph.
+    expect(rebuilt.graph).not.toBe(builtGraph);
+    expect(Object.keys(rebuilt.graph.walls)).toHaveLength(7);
+
+    store().undo();
+    expect(Object.keys(store().derived.wallSnap.graph.walls)).toHaveLength(4);
+    store().redo();
+    expect(Object.keys(store().derived.wallSnap.graph.walls)).toHaveLength(7);
+  });
+
+  const sorted = <T>(v: Iterable<T>) => [...v].sort();
+  const sameAsFullBuild = () => {
+    const have = store().derived.wallSnap;
+    const want = buildWallSnapIndex(have.graph);
+    expect(have.xs).toEqual(want.xs);
+    expect(have.ys).toEqual(want.ys);
+    expect(sorted(have.xSpan.entries())).toEqual(sorted(want.xSpan.entries()));
+    expect(sorted(have.ySpan.entries())).toEqual(sorted(want.ySpan.entries()));
+    expect(sorted(have.nodes.query({ minX: -9e3, minY: -9e3, maxX: 9e3, maxY: 9e3 }))).toEqual(
+      sorted(want.nodes.query({ minX: -9e3, minY: -9e3, maxX: 9e3, maxY: 9e3 })),
+    );
+    const everyWall = { minX: -9e3, minY: -9e3, maxX: 9e3, maxY: 9e3 };
+    for (const id of want.walls.query(everyWall)) {
+      expect(have.walls.get(id)).toEqual(want.walls.get(id));
+      expect(have.midpoints.get(id)).toEqual(want.midpoints.get(id));
+    }
+    expect(have.walls.size).toBe(want.walls.size);
+  };
+
+  it('keeps the same index instance for thickness and trim changes', () => {
+    drawRect(4100, 3600);
+    const built = store().derived.wallSnap;
+    const wall = Object.values(store().project.walls)[0]!;
+    expect(setWallThickness(wall.id, 160)).toBe(true);
+    expect(store().derived.wallSnap).toBe(built);
+    expect(built.graph.walls[wall.id]!.thickness).toBe(160);
+    expect(setWallTrim(wall.id, 'left', 'skirting', null)).toBe(true);
+    expect(store().derived.wallSnap).toBe(built);
+    sameAsFullBuild();
+  });
+
+  it('matches a full build after node moves, undo and redo', () => {
+    drawRect(4100, 3600);
+    const wall = Object.values(store().project.walls)[0]!;
+    expect(moveWall(wall.id, 300)).toBe(true);
+    sameAsFullBuild();
+    store().undo();
+    sameAsFullBuild();
+    store().redo();
+    sameAsFullBuild();
+    deleteWalls([wall.id]);
+    sameAsFullBuild();
+    store().undo();
+    sameAsFullBuild();
+  });
+
+  it('is rebuilt when a project loads', () => {
+    drawRect(4100, 3600);
+    const loaded = store().project;
+    store().loadProject(createEmptyProject('Other'));
+    expect(Object.keys(store().derived.wallSnap.graph.nodes)).toHaveLength(0);
+    store().loadProject(loaded);
+    expect(Object.keys(store().derived.wallSnap.graph.nodes)).toHaveLength(4);
   });
 });

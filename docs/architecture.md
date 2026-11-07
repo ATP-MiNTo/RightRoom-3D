@@ -93,7 +93,7 @@ consumed as TypeScript source. `packages/geometry` depends on schema types, unit
   database through Dexie. Only `apps/web/src/persistence` talks to it.
 - Batch reads and writes in one transaction. No per-item loops against the database.
 - Validate with zod on every read and on import. There is no validation on write.
-- Helper toggles (placement snapping) and the colour theme choice (see
+- Helper toggles (placement snapping), pane sizes and the colour theme choice (see
   [app-theme.md](features/app-theme.md)) live in `localStorage` as per-device settings, not in the
   project. `localStorage` is reached only through
   [localPrefs.ts](../apps/web/src/persistence/localPrefs.ts) (`readLocal`, `writeLocal`), for per-device
@@ -118,26 +118,29 @@ fails CI if a doc is missing from it, or a row points to a file that does not ex
 are Built, Partial and Not built. How to write and update a doc is in
 [features/README.md](features/README.md).
 
-| Feature                   | Doc                                                                   | Status  | One line                                                                           |
-| ------------------------- | --------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------- |
-| Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog. No export or import.                |
-| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads. No history panel.                  |
-| Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                              |
-| Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, trim, delete.             |
-| Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids. No naming or variant UI.       |
-| Openings                  | [openings.md](features/openings.md)                                   | Partial | Doors and windows cut into walls. Sliding doors have no real behaviour.            |
-| Ceilings and bulkheads    | [ceilings-and-bulkheads.md](features/ceilings-and-bulkheads.md)       | Partial | Flat rectangular sections with bulkheads between heights.                          |
-| Plan view                 | [plan-view.md](features/plan-view.md)                                 | Built   | SVG plan, view transform, tools, selection, measure, wall-drawing snap.            |
-| Objects                   | [objects.md](features/objects.md)                                     | Built   | Parametric parts, presets, resize rules, mirror, groups, lock, hide, clearance.    |
-| Object snapping           | [object-snapping.md](features/object-snapping.md)                     | Built   | Drag-time helpers: surface, edge, guides, grid, collision, clearance.              |
-| Library                   | [library.md](features/library.md)                                     | Partial | Custom items shared across projects, linked or detached copies.                    |
-| GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                    |
-| 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with fixed colours.              |
-| Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | One fixed two-light rig and tone mapping. No sources, moods or quality levels.     |
-| Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, and the geometry worker pipeline.                          |
+| Feature                   | Doc                                                                   | Status  | One line                                                                                 |
+| ------------------------- | --------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog. No export or import.                      |
+| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads. No history panel.                        |
+| Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                                    |
+| Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, trim, delete.                   |
+| Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids. No naming or variant UI.             |
+| Openings                  | [openings.md](features/openings.md)                                   | Partial | Doors and windows cut into walls. Sliding doors have no real behaviour.                  |
+| Ceilings and bulkheads    | [ceilings-and-bulkheads.md](features/ceilings-and-bulkheads.md)       | Partial | Flat rectangular sections with bulkheads between heights.                                |
+| Wall snapping             | [wall-snapping.md](features/wall-snapping.md)                         | Built   | Wall drawing snaps to corners, midpoints, guides and wall points, with a distance label. |
+| Plan view                 | [plan-view.md](features/plan-view.md)                                 | Built   | SVG plan, view transform, tools, selection, measure, wall-drawing snap.                  |
+| Objects                   | [objects.md](features/objects.md)                                     | Built   | Parametric parts, presets, resize rules, mirror, groups, lock, hide, clearance.          |
+| Object snapping           | [object-snapping.md](features/object-snapping.md)                     | Built   | Drag-time helpers: surface, edge, guides, grid, collision, clearance.                    |
+| Library                   | [library.md](features/library.md)                                     | Partial | Custom items shared across projects, linked or detached copies.                          |
+| GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                          |
+| 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with fixed colours.                    |
+| Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | One fixed two-light rig and tone mapping. No sources, moods or quality levels.           |
+| Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, and the geometry worker pipeline.                                |
+| Layout                    | [layout.md](features/layout.md)                                       | Partial | Draggable dividers for the plan, 3D view and panel. Sizes stored per device.    |
+| Property hints            | [property-hints.md](features/property-hints.md)                       | Built   | Circled "i" beside property labels explains each in one sentence.               |
 | App theme                 | [app-theme.md](features/app-theme.md)                                 | Built   | Light, Dark or Auto colour theme; the 3D background follows it, the lights do not. |
-| App shell                 | [app-shell.md](features/app-shell.md)                                 | Built   | Toolbar, panels, shortcuts, save status, fixed layout.                             |
-| Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                       |
+| App shell                 | [app-shell.md](features/app-shell.md)                                 | Built   | Toolbar, panels, shortcuts, save status, fixed layout.                                   |
+| Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 
 Not built yet, with no doc until work starts: textures and material calibration, lighting sources
 and moods, render quality levels, walk and top-down cameras, variants UI and compare, history

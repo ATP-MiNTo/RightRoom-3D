@@ -18,6 +18,7 @@ import {
   type WallFace,
 } from '@rp/schema';
 import { roundMm } from '@rp/units';
+import { ceilingHeightError } from './ceilingHeight';
 import { graphOf } from './graph';
 import { useProjectStore } from './projectStore';
 import { roomsAtRisk, type RoomLoss } from './reconcile';
@@ -369,7 +370,8 @@ export function addCeilingRect(a: Vec2, b: Vec2, height: number): boolean {
 }
 
 export function setCeilingHeight(id: Id, height: number): boolean {
-  if (height < 1500 || height > 6000) return fail('Ceiling height must be between 150 and 600 cm');
+  const bad = ceilingHeightError(height);
+  if (bad) return fail(bad);
   return state().commit('Change ceiling height', (d) => {
     const c = d.ceilings[id];
     if (c) c.shape = { kind: 'flat', height };

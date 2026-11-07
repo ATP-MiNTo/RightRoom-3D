@@ -1,10 +1,10 @@
 # Walls
 
-Status: Built. PRD: [Room builder](../PRD.md#room-builder). Related: [rooms.md](rooms.md), [openings.md](openings.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md), [plan-view.md](plan-view.md), [units-and-length-input.md](units-and-length-input.md), [derived-state-and-workers.md](derived-state-and-workers.md).
+Status: Built. PRD: [Room builder](../PRD.md#room-builder). Related: [wall-snapping.md](wall-snapping.md), [rooms.md](rooms.md), [openings.md](openings.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md), [plan-view.md](plan-view.md), [units-and-length-input.md](units-and-length-input.md), [derived-state-and-workers.md](derived-state-and-workers.md).
 
 ## Purpose
 
-A wall is an axis-aligned segment between two nodes of one shared graph, with an even thickness (default 100 mm) and optional skirting and crown on each face. The wall tool (W) draws chains: click, click, or type a length after the first click. It snaps to existing nodes and wall centre lines, and a wall that ends on another wall splits it (a T-junction). Selecting one wall shows, for each room it encloses, the inner-face length (editable), the thickness, "Move sideways by", skirting and crown toggles per face, and delete. Two rooms that share a wall resize together because both come from one graph.
+A wall is an axis-aligned segment between two nodes of one shared graph, with an even thickness (default 100 mm) and optional skirting and crown on each face. The wall tool (W) draws chains: click, click, or type a length after the first click. Snapping while drawing (corners, midpoints, guides, points on a wall, typed distance along a wall) is described in [wall-snapping.md](wall-snapping.md). A wall that ends on another wall splits it (a T-junction). Selecting one wall shows, for each room it encloses, the inner-face length (editable), the thickness, "Move sideways by", skirting and crown toggles per face, and delete. Two rooms that share a wall resize together because both come from one graph.
 
 Differences from the PRD:
 
@@ -45,8 +45,9 @@ Web store:
 
 Web UI:
 
-- [wall.tsx](../../apps/web/src/plan2d/tools/wall.tsx) - `wallTool`, `useWallTool`, `resolveEnd`, `place`, `commitTypedLength`, `Overlay`.
-- [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - `snapPlanPoint`, `nearestNode`, `nearestOnWall`, `axisLock`.
+- [wall.tsx](../../apps/web/src/plan2d/tools/wall.tsx) - `wallTool`, `useWallTool`, `place`, `commitTypedLength`, `Overlay`. Snapping is in [wall-snapping.md](wall-snapping.md).
+- [wallSnap.ts](../../packages/geometry/src/wallSnap.ts) - `snapWallPoint`, `pointAtWallDistance`, `touchesWalls`: the wall tool's snapping.
+- [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - `axisDirection`, used for typed lengths.
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `WallShape`.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `WallPanel`, `confirmLoss`.
 - [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - Delete and Backspace.
@@ -57,8 +58,8 @@ Workers:
 
 ## Key flows
 
-1. Draw: `PlanView` pointer-down -> `wallTool.down`. First click: `snapPlanPoint` sets the start. Second click: `resolveEnd` (grid snap, axis lock, node or wall snap) -> `place` -> `drawWall`. `drawWall` rejects diagonals, walls under 10 mm and bad thicknesses, calls `nodeAt` for both ends (reuses a node at the same point, or splits a wall whose interior contains it and re-homes its openings), adds the wall with default faces (skirting 80 x 15 on both sides) and calls `commit("Draw wall", structural)`. The chain continues from the end point unless the end touched existing geometry.
-2. Typed length: Enter in the length input -> `commitTypedLength` -> `place(start + dir * (len + thickness))`. In a closed rectangle this makes the inner face equal the typed length.
+1. Draw: `PlanView` pointer-down -> `wallTool.down`. Each click uses the point from `snapWallPoint` (see [wall-snapping.md](wall-snapping.md)); the first sets the start and later ones call `place` -> `drawWall`. `drawWall` rejects diagonals, walls under 10 mm and bad thicknesses, calls `nodeAt` for both ends (reuses a node at the same point, or splits a wall whose interior contains it and re-homes its openings), adds the wall with default faces (skirting 80 x 15 on both sides) and calls `commit("Draw wall", structural)`. The chain continues from the end point unless the end touched existing geometry (`touchesWalls`).
+2. Typed length: Enter in the length input -> `commitTypedLength` -> `place(start + dir * (len + thickness))`, also when the pointer is on a wall and a chain is active. Without a chain, or with Shift+Enter over a wall, the input places a point at a typed distance along that wall instead (see [wall-snapping.md](wall-snapping.md)). The box is focused by the chain or by typing a digit over a wall, not by hovering. In a closed rectangle this makes the inner face equal the typed length.
 3. Inner length: `WallPanel` `LengthField` -> `setWallInnerLength` -> finds the room by its sorted wall ids, `setInnerLength` moves the far node and checks `innerLength` -> `applyMove` -> `commit("Change wall length", structural)` -> `reanchorOpenings`.
 4. Move sideways: `moveWall` -> `moveWallPerpendicular` -> `moveNodeOrtho` shifts every node in the wall's x-class (vertical walls) or y-class (horizontal walls). It rejects the move if a wall gets shorter than 10 mm, flips, or crosses a wall that shares no node.
 5. Thickness: `setWallThickness` rounds to even, rejects under 20, structural commit.
