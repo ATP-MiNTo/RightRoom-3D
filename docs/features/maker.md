@@ -47,6 +47,7 @@ Web, all in the lazy maker chunk except the first two:
 
 - Lengths are integer mm in the store, the schema and the CSG. They become metres only in `buildSolidGroup` (`toMetres`), at the three.js boundary.
 - The maker never commits to the project and never touches its history. While the maker is open the global `handleKey` ignores every design shortcut and passes keys to the maker's handler: Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y and Delete. Typing in a field is still left to the field. There is one global key listener, the existing `installShortcuts`.
+- The design toolbar is not rendered while the maker is open (`Shell`); only the maker's own toolbar, with Back to design, shows, together with the footer.
 - Only one WebGL canvas exists at a time: the design `Viewport` is unmounted while the maker is open.
 - Faces cut by a subtract shape take that shape's colour. Switching a shape to Subtract recolours it from a stock colour to red (and back); a colour the user picked is kept.
 - Undo and redo hold immutable snapshots, at most 200. A new edit drops the redo branch. Selection is not undoable. Loading an item clears both stacks.
@@ -63,14 +64,13 @@ Web, all in the lazy maker chunk except the first two:
 - [makerStore.test.ts](../../apps/web/src/maker/makerStore.test.ts) - add, edit, delete, duplicate, reorder, undo and redo, coalescing, the shape cap, the 200 snapshot cap, unsaved-change tracking.
 - [csg.test.ts](../../apps/web/src/maker/csg.test.ts) - real Manifold under Node: union bounds, a hole, a recess, a coplanar cut, rotation, spheres and cylinders, emptiness, colours of cut faces.
 - [MakerView.test.tsx](../../apps/web/src/maker/MakerView.test.tsx) - toolbar, list, fields, undo and redo including the keys, Back and its confirmation, naming and saving, a refused save (r3f and drei mocked).
-- [LibraryPanel.test.tsx](../../apps/web/src/objects/library/LibraryPanel.test.tsx) - the open and edit buttons. [Shell.test.tsx](../../apps/web/src/app/Shell.test.tsx) - the panes are replaced while the maker is open.
+- [LibraryPanel.test.tsx](../../apps/web/src/objects/library/LibraryPanel.test.tsx) - the open and edit buttons, and the confirmation before an update drops the maker source. [Shell.test.tsx](../../apps/web/src/app/Shell.test.tsx) - the panes and the design toolbar are gone while the maker is open.
 - [maker.spec.ts](../../e2e/maker.spec.ts) - build an 800 x 400 x 800 stool with a cylinder subtracted, confirm on Back, save, place it and check the rendered box, edit and watch a linked copy follow, no confirm when nothing changed, and an empty result is refused.
 
 ## Known gaps and decisions
 
 - The preview and the bake run on the main thread. Each rebuild is debounced; a model of many shapes can stall the page briefly.
-- The design `Toolbar` (and its project Undo and Redo buttons) stays on screen while the maker is open; keys never reach the project, but the buttons would. Only the pane area is replaced.
-- "Update library item from this object" on a placed copy writes an item without `maker`: the object's parts are the only source then, so the item can no longer be edited in the maker.
+- "Update library item from this object" on a placed copy writes an item without `maker`: the object's parts are the only source then, so the item can no longer be edited in the maker. `LibraryActions` asks first (`DROP_MAKER_MESSAGE`, via `window.confirm`) for an item that has a `maker` source; Cancel changes nothing.
 - The item's category is `furniture` for a new item and is kept when editing; there is no field for it in the maker. Names are not checked for duplicates.
 - Shapes have no names, only their kind and place in the list. Spheres are not stretchable into ellipsoids; use a rotated box or a cylinder.
 - No snapping, no mirror, no grouping and no import of other library items into the maker.

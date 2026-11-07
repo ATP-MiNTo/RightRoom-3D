@@ -388,10 +388,14 @@ describe('3D maker view', () => {
     act(() => useAppView.getState().openMaker());
     await screen.findByTestId('mock-maker');
     expect(document.querySelector('main')).toBeNull();
+    // the design toolbar (project Undo, tools, Snap) is hidden; only the maker's own bar shows
+    expect(screen.queryByTestId('open-projects')).toBeNull();
+    expect(screen.queryByTestId('tool-select')).toBeNull();
     expect(screen.queryByTestId('mock-view')).toBeNull();
     expect(mounts.viewGone).toBe(1);
     act(() => useAppView.getState().closeMaker());
     await screen.findByTestId('mock-view');
     expect(screen.queryByTestId('mock-maker')).toBeNull();
+    expect(screen.getByTestId('open-projects')).toBeInTheDocument();
   });
 });

@@ -923,6 +923,9 @@ fieldset {
   align-items: center;
   justify-content: space-between;
 }
+.app > .maker {
+  grid-row: 2;
+}
 .maker {
   display: grid;
   grid-template-rows: auto 1fr;

@@ -30,6 +30,9 @@ test('build a stool in the 3D maker, place it, edit it and watch the linked copy
   // one WebGL canvas: the design view is gone
   await expect(page.locator('canvas')).toHaveCount(1);
   await expect(page.getByTestId('viewport3d')).toHaveCount(0);
+  // the design toolbar is hidden; the maker has its own
+  await expect(page.getByTestId('open-projects')).toHaveCount(0);
+  await expect(page.getByTestId('tool-select')).toHaveCount(0);
 
   // a box 800 x 400 x 800 with a cylinder subtracted through the middle
   await page.getByTestId('maker-add-box').click();

@@ -60,7 +60,12 @@ export function Shell() {
 
   return (
     <div className="app">
-      <Toolbar onProjects={() => setProjects((v) => !v)} onLibrary={() => setLibrary((v) => !v)} />
+      {view !== 'maker' && (
+        <Toolbar
+          onProjects={() => setProjects((v) => !v)}
+          onLibrary={() => setLibrary((v) => !v)}
+        />
+      )}
       <p className="narrow-note">
         Room Planner needs a window at least 1024 px wide for drawing and editing.
       </p>

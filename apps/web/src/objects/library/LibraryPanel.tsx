@@ -11,6 +11,9 @@ import { makeLibraryItem, placeLibraryItem, propagateLibraryItem } from '../acti
 import { useLibrary } from './libraryStore';
 import { defaultPlacement } from '../defaultPlacement';
 
+export const DROP_MAKER_MESSAGE =
+  'This item was made in the 3D maker. Updating it from this object means it can no longer be edited in the maker.';
+
 /** Save-as-item and update-item controls shown in the object inspector. */
 export function LibraryActions({ objectId }: { objectId: Id }) {
   const obj = useProjectStore((s) => s.project.objects[objectId]);
@@ -80,6 +83,7 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
           type="button"
           data-testid="library-update"
           onClick={() => {
+            if (linked.maker && !window.confirm(DROP_MAKER_MESSAGE)) return;
             const p = useProjectStore.getState().project;
             const item = makeLibraryItem(
               p,
