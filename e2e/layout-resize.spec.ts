@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, reloadApp } from './helpers';
 
 const box = async (page: Page, testId: string) => {
   const b = await page.getByTestId(testId).boundingBox();
@@ -61,8 +61,7 @@ test('sizes persist across a reload', async ({ page }) => {
   const side = await box(page, 'viewport3d');
   const panel = await box(page, 'panel');
 
-  await page.reload();
-  await openApp(page);
+  await reloadApp(page);
 
   const side1 = await box(page, 'viewport3d');
   const panel1 = await box(page, 'panel');
