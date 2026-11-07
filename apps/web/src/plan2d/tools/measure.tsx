@@ -47,7 +47,11 @@ export const measureTool: PlanTool = {
   },
   move: (p) => useMeasure.setState({ hover: snapMeasure(p.mm) }),
   up: () => undefined,
-  cancel: () => useMeasure.setState({ a: null, b: null, hover: null }),
+  cancel: () => {
+    const { a, b } = useMeasure.getState();
+    useMeasure.setState({ a: null, b: null, hover: null });
+    return a !== null || b !== null;
+  },
 };
 
 export function MeasureReadout() {

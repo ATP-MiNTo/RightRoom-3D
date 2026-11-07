@@ -9,6 +9,7 @@ import { Lights } from './Lights';
 import { ObjectMesh } from './ObjectMesh';
 import { startGeometry } from './geometryClient';
 import { frameCamera } from './cameraRig';
+import { useLayoutStore } from '../app/layoutStore';
 
 /** Re-frames the orbit camera whenever a different project is loaded. */
 function CameraFit() {
@@ -28,11 +29,22 @@ function CameraFit() {
   return null;
 }
 
+/** The canvas renders on demand, so ask for a frame whenever a layout change may have shown it again. */
+function LayoutRedraw() {
+  const invalidate = useThree((s) => s.invalidate);
+  const mode = useLayoutStore((s) => s.mode);
+  const primary = useLayoutStore((s) => s.primary);
+  const slots = useLayoutStore((s) => s.slots);
+  useEffect(() => invalidate(), [invalidate, mode, primary, slots]);
+  return null;
+}
+
 function Scene() {
   const ids = useObjectIds();
   return (
     <>
       <CameraFit />
+      <LayoutRedraw />
       <Lights />
       <LevelGeometry />
       {ids.map((id) => (

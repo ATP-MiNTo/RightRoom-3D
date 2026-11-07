@@ -144,5 +144,9 @@ export const wallTool: PlanTool = {
   },
   move: (p) => useWallTool.getState().set({ cursor: p.mm }),
   up: () => undefined,
-  cancel: () => useWallTool.getState().set({ start: null, typed: '', error: '' }),
+  cancel: () => {
+    const { start, typed } = useWallTool.getState();
+    useWallTool.getState().set({ start: null, typed: '', error: '' });
+    return start !== null || typed !== '';
+  },
 };

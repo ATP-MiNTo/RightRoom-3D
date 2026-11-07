@@ -104,7 +104,9 @@ export const selectTool: PlanTool = {
     useUiStore.getState().select('object', [obj.id], part);
   },
   cancel: () => {
+    const was = gesture !== null;
     if (gesture?.kind === 'object') gesture.controller?.cancel();
     gesture = null;
+    return was;
   },
 };

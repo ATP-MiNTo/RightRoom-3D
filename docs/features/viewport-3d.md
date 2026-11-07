@@ -19,7 +19,7 @@ Not built (PRD): textures and the material library, walk and top-down cameras, r
 
 Web viewport:
 
-- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props), `Scene`, `CameraFit`.
+- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props), `Scene`, `CameraFit`, `LayoutRedraw` (invalidates the on-demand canvas after a layout change; see [layout.md](layout.md)).
 - [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - `createSurfaces`, `setGeometry`, the swap effect, disposal.
 - [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) - `ObjectMesh`, `PartMesh`: position, yaw, mirror scale, part rotation and colour.
 - [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) - `partGeometry` for box, cylinder, L-shape and wedge.

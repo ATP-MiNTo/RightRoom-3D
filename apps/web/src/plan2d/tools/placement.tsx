@@ -35,7 +35,7 @@ export const openingTool: PlanTool = {
   },
   move: () => undefined,
   up: () => undefined,
-  cancel: () => undefined,
+  cancel: () => false,
 };
 
 /* ---- Column and beam -------------------------------------------------------------------- */
@@ -78,7 +78,7 @@ function placer(preset: 'column' | 'beam'): PlanTool {
     },
     move: () => undefined,
     up: () => undefined,
-    cancel: () => undefined,
+    cancel: () => false,
   };
 }
 export const columnTool = placer('column');
@@ -125,5 +125,9 @@ export const ceilingTool: PlanTool = {
     useCeilingDraft.setState({ a: null, b: null });
     if (a && b) addCeilingRect(a, b, useUiStore.getState().ceilingHeight);
   },
-  cancel: () => useCeilingDraft.setState({ a: null, b: null }),
+  cancel: () => {
+    const was = useCeilingDraft.getState().a !== null;
+    useCeilingDraft.setState({ a: null, b: null });
+    return was;
+  },
 };

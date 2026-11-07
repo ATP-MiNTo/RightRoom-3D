@@ -19,7 +19,7 @@ export interface PlanTool {
   move: (p: PlanPointer) => void;
   up: (p: PlanPointer) => void;
   dblclick?: (p: PlanPointer) => void;
-  /** Escape or switching tools. */
-  cancel: () => void;
+  /** Escape or switching tools. Returns true when something was in progress and has been dropped. */
+  cancel: () => boolean;
   Overlay: ComponentType;
 }
