@@ -27,6 +27,7 @@ import {
   previewDeleteWalls,
   roomsOfWall,
   setCeilingHeight,
+  setOpeningGap,
   setWallGrow,
   setWallInnerLength,
   setWallThickness,
@@ -36,7 +37,8 @@ import {
 import { useProjectStore } from '../store/projectStore';
 import { useCeiling, useOpening, useWall } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
-import { faceLabels } from '../store/wallRooms';
+import { gapsOf } from '../store/graph';
+import { endLabels, faceLabels } from '../store/wallRooms';
 import { LengthField } from './fields';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from './InfoHint';
@@ -251,6 +253,15 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
   // the same names the wall's face groups and Grow picker use
   const leftLabel = useProjectStore((s) => faceLabels(s.project, s.derived, wallId).left);
   const rightLabel = useProjectStore((s) => faceLabels(s.project, s.derived, wallId).right);
+  const gaps = useProjectStore(
+    useShallow((s) => {
+      const op = s.project.openings[id];
+      return op ? gapsOf(s.project, op.wallId, op.offset, op.width) : null;
+    }),
+  );
+  const ends = useProjectStore(
+    useShallow((s) => (wallId && s.project.walls[wallId] ? endLabels(s.project, wallId) : null)),
+  );
   if (!o) return null;
   const set = (patch: Partial<Opening>) => updateOpening(id, patch);
   return (
@@ -295,13 +306,24 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
         testId="opening-sill"
         onCommit={(mm) => set({ sill: mm })}
       />
-      <LengthField
-        label="Offset from wall start"
-        hint="opening-offset"
-        value={o.offset}
-        testId="opening-offset"
-        onCommit={(mm) => set({ offset: mm })}
-      />
+      {gaps && ends && (
+        <>
+          <LengthField
+            label={`${ends.start} gap`}
+            hint="opening-gap-start"
+            value={gaps.leftGap}
+            testId="opening-gap-start"
+            onCommit={(mm) => setOpeningGap(id, 'start', mm)}
+          />
+          <LengthField
+            label={`${ends.end} gap`}
+            hint="opening-gap-end"
+            value={gaps.rightGap}
+            testId="opening-gap-end"
+            onCommit={(mm) => setOpeningGap(id, 'end', mm)}
+          />
+        </>
+      )}
       <LengthField
         label="Frame width"
         hint="opening-frame-width"

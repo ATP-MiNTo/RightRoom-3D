@@ -109,3 +109,43 @@ test('each door and window kind draws a different plan symbol', async ({ page })
   }
   expect(new Set(signatures).size).toBe(kinds.length);
 });
+
+test('a door shows its gaps to a T wall and a typed gap moves it', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  // a divider from the top wall to the bottom wall; Alt skips snapping so it stays on x = 3000
+  await tool(page, 'wall');
+  await page.keyboard.down('Alt');
+  await clickAt(page, 3000, 1000);
+  await clickAt(page, 3000, 4600);
+  await page.keyboard.up('Alt');
+  await expect.poll(async () => Object.keys((await project(page)).rooms).length).toBe(2);
+
+  // a 90 cm door centred between the left wall and the divider
+  await tool(page, 'opening');
+  await clickAt(page, 2000, 1000);
+  await expect(page.getByTestId('opening-panel')).toBeVisible();
+  const offset = async () =>
+    Object.values(
+      ((await project(page)) as unknown as { openings: Record<string, { offset: number }> })
+        .openings,
+    )[0]!.offset;
+  const start = await offset();
+
+  // the walls are 10 cm thick: the left wall's inner face and the divider's face are 5 cm in
+  await expect(page.getByTestId('opening-gap-start')).toHaveValue('50');
+  await expect(page.getByTestId('opening-gap-end')).toHaveValue('50');
+  await expect(page.getByLabel('Left gap', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('opening-gap-label-start')).toHaveText('50 cm');
+  await expect(page.getByTestId('opening-gap-label-end')).toHaveText('50 cm');
+
+  const seq = await page.evaluate(() => window.__RP_TEST__.getHistory().cursor);
+  await page.getByTestId('opening-gap-start').fill('10');
+  await page.getByTestId('opening-gap-start').press('Enter');
+  await expect.poll(offset).toBe(start - 400);
+  expect(await page.evaluate(() => window.__RP_TEST__.getHistory().cursor)).toBe(seq + 1);
+  await expect(page.getByTestId('opening-gap-start')).toHaveValue('10');
+  await expect(page.getByTestId('opening-gap-end')).toHaveValue('90');
+  await expect(page.getByTestId('opening-gap-label-start')).toHaveText('10 cm');
+  await expect(page.getByTestId('opening-gap-label-end')).toHaveText('90 cm');
+});

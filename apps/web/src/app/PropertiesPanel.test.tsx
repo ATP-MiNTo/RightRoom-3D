@@ -113,6 +113,65 @@ describe('opening panel fields', () => {
   });
 });
 
+describe('opening gap fields', () => {
+  const setup = (width = 6000) => {
+    drawWall({ x: 0, y: 0 }, { x: width, y: 0 }, 100);
+    drawWall({ x: width, y: 0 }, { x: width, y: 3000 }, 100);
+    drawWall({ x: width, y: 3000 }, { x: 0, y: 3000 }, 100);
+    drawWall({ x: 0, y: 3000 }, { x: 0, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, 'swingDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    return oid;
+  };
+  const type = (testId: string, text: string) => {
+    const input = screen.getByTestId(testId);
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+  };
+
+  it('replaces the offset field with a gap on each side, named by direction', () => {
+    setup();
+    expect(screen.queryByTestId('opening-offset')).toBeNull();
+    // offset 2550, width 900, between faces at 50 and 5950
+    expect(screen.getByTestId('opening-gap-start')).toHaveValue('250');
+    expect(screen.getByTestId('opening-gap-end')).toHaveValue('250');
+    expect(screen.getByLabelText('Left gap')).toBe(screen.getByTestId('opening-gap-start'));
+    expect(screen.getByLabelText('Right gap')).toBe(screen.getByTestId('opening-gap-end'));
+  });
+
+  it('names the gaps Top and Bottom on a wall that runs down the plan', () => {
+    drawWall({ x: 0, y: 0 }, { x: 0, y: 6000 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, 'swingDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    expect(screen.getByLabelText('Top gap')).toBe(screen.getByTestId('opening-gap-start'));
+    expect(screen.getByLabelText('Bottom gap')).toBe(screen.getByTestId('opening-gap-end'));
+  });
+
+  it('moves the opening, keeping its width, in one history entry', () => {
+    const oid = setup();
+    const seq = useProjectStore.getState().history.lastSeq;
+    type('opening-gap-start', '10');
+    const o = useProjectStore.getState().project.openings[oid]!;
+    expect(o.offset).toBe(150);
+    expect(o.width).toBe(900);
+    expect(useProjectStore.getState().history.lastSeq).toBe(seq + 1);
+    expect(screen.getByTestId('opening-gap-end')).toHaveValue('490');
+  });
+
+  it('rejects a gap that would push the opening past the other face', () => {
+    const oid = setup();
+    const before = useProjectStore.getState().project.openings[oid]!.offset;
+    type('opening-gap-end', '1000');
+    expect(useProjectStore.getState().project.openings[oid]!.offset).toBe(before);
+    expect(useUiStore.getState().message).toMatch(/push the opening past/);
+  });
+});
+
 describe('PropertiesPanel hints', () => {
   it('shows hint icons next to the wall fields', () => {
     selectTopWall();

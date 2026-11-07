@@ -7,6 +7,9 @@ import {
   lineBlocker,
   moveWallPerpendicular,
   oneSidedThickness,
+  offsetFromLeftGap,
+  offsetFromRightGap,
+  openingBounds,
   setInnerLength,
   type MoveResult,
 } from '@rp/geometry';
@@ -31,7 +34,7 @@ import {
 } from '@rp/schema';
 import { roundMm } from '@rp/units';
 import { ceilingHeightError } from './ceilingHeight';
-import { graphOf } from './graph';
+import { graphOf, topologyFor } from './graph';
 import { useProjectStore } from './projectStore';
 import { roomsAtRisk, type RoomLoss } from './reconcile';
 import { useUiStore } from './uiStore';
@@ -430,6 +433,28 @@ export function updateOpening(id: Id, patch: Partial<Omit<Opening, 'id' | 'wallI
   if (next.panels !== undefined && ![2, 3, 4].includes(next.panels))
     return fail('Panels has to be 2, 3 or 4');
   return state().commit('Edit opening', (d) => void (d.openings[id] = next));
+}
+
+/**
+ * Moves an opening so the gap on one side is `gap` mm, keeping its width. The gap is measured
+ * from the frame edge to the inner face of the nearest crossing wall (or the wall end). One
+ * commit; refused when the opening would end up past either face or outside its wall.
+ */
+export function setOpeningGap(id: Id, side: 'start' | 'end', gap: number): boolean {
+  const p = state().project;
+  const o = p.openings[id];
+  if (!o || !p.walls[o.wallId]) return false;
+  const g = graphOf(p);
+  const topo = topologyFor(g);
+  const offset = roundMm(
+    side === 'start'
+      ? offsetFromLeftGap(g, topo, o.wallId, gap)
+      : offsetFromRightGap(g, topo, o.wallId, gap, o.width),
+  );
+  const bounds = openingBounds(g, topo, o.wallId);
+  if (offset < bounds.start || offset + o.width > bounds.end)
+    return fail('That gap would push the opening past a wall face or the wall end');
+  return updateOpening(id, { offset });
 }
 
 export function deleteOpening(id: Id): boolean {

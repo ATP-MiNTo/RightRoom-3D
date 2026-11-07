@@ -32,6 +32,17 @@ function compass(p: Project, wallId: Id, face: 'left' | 'right'): string {
   return n.y < 0 ? 'Top' : 'Bottom';
 }
 
+/**
+ * The names of the two ends of a wall by where they look on screen: Left or Right for a
+ * horizontal wall, Top or Bottom for a vertical one. `start` is the wall's start node end.
+ */
+export function endLabels(p: Project, wallId: Id): { start: string; end: string } {
+  const g = graphOf(p);
+  const { d } = wallAxis(g, g.walls[wallId]!);
+  if (d.x !== 0) return d.x > 0 ? { start: 'Left', end: 'Right' } : { start: 'Right', end: 'Left' };
+  return d.y > 0 ? { start: 'Top', end: 'Bottom' } : { start: 'Bottom', end: 'Top' };
+}
+
 /** The Grow picker labels, from the same room-per-face data the default grow side uses. */
 export function faceLabels(p: Project, derived: Derived, wallId: Id): FaceLabels {
   const wall = p.walls[wallId];

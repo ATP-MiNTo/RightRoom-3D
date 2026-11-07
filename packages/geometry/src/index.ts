@@ -25,3 +25,4 @@ export * from './wallSnap';
 export * from './openingDrag';
 export * from './partFootprint';
 export * from './openingLayout';
+export * from './openingGaps';

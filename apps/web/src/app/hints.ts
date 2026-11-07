@@ -25,8 +25,10 @@ export const HINTS = {
   'opening-height': 'How tall the opening is, from its bottom edge to its top edge.',
   'opening-sill':
     'How far the bottom edge of the opening is above the floor, which is 0 for most doors.',
-  'opening-offset':
-    "How far along the wall, measured from the wall's start point, the opening's nearest edge sits.",
+  'opening-gap-start':
+    "The space between the opening's frame and the inner face of the nearest crossing wall on its wall-start side, or the wall's end; changing it moves the opening and keeps its width.",
+  'opening-gap-end':
+    "The space between the opening's frame and the inner face of the nearest crossing wall on its wall-end side, or the wall's end; changing it moves the opening and keeps its width.",
   'opening-frame-width': 'How wide the visible frame is around the opening.',
   'opening-frame-depth':
     "How far the frame reaches through the wall; in 3D it stops at the wall's thickness however deep it is set.",

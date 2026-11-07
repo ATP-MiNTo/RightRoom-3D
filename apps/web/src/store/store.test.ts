@@ -20,11 +20,13 @@ import {
   roomsOfWall,
   setWallGrow,
   setCeilingHeight,
+  setOpeningGap,
   setWallInnerLength,
   updateOpening,
   setWallThickness,
 } from './actions';
 import { computeDirty } from './dirty';
+import { gapsOf } from './graph';
 import { mergeJournal } from './journal';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
@@ -777,6 +779,67 @@ describe('opening kind changes', () => {
     const id = addOpening(topWall(), 2000, 'swingDoor', 'right')!;
     updateOpening(id, { width: 800 });
     expect(store().project.openings[id]!.swing).toBe('out');
+  });
+});
+
+describe('opening gaps', () => {
+  const setup = () => {
+    drawRect(4100, 3600);
+    const room = Object.values(store().project.rooms)[0]!;
+    const top = room.wallIds.find((w) => {
+      const wall = store().project.walls[w]!;
+      const a = store().project.nodes[wall.startNodeId]!.pos;
+      const b = store().project.nodes[wall.endNodeId]!.pos;
+      return a.y === 0 && b.y === 0;
+    })!;
+    return { top, id: addOpening(top, 2000, 'swingDoor', 'left')! };
+  };
+
+  it('moves the opening with the start gap, keeping the width, in one commit', () => {
+    const { id } = setup();
+    const seq = store().history.lastSeq;
+    expect(setOpeningGap(id, 'start', 300)).toBe(true);
+    const o = store().project.openings[id]!;
+    // the wall's inner face is 50 mm in from the node
+    expect(o.offset).toBe(350);
+    expect(o.width).toBe(900);
+    expect(store().history.lastSeq).toBe(seq + 1);
+    store().undo();
+    expect(store().project.openings[id]!.offset).toBe(1550);
+  });
+
+  it('moves the opening with the end gap', () => {
+    const { id } = setup();
+    expect(setOpeningGap(id, 'end', 200)).toBe(true);
+    expect(store().project.openings[id]!.offset).toBe(4050 - 200 - 900);
+  });
+
+  it('refuses a gap that pushes the opening past a face, with a message', () => {
+    const { id } = setup();
+    const before = store().project.openings[id]!.offset;
+    const seq = store().history.lastSeq;
+    expect(setOpeningGap(id, 'start', -10)).toBe(false);
+    expect(useUiStore.getState().message).toMatch(/wall face|wall end/);
+    expect(setOpeningGap(id, 'start', 3500)).toBe(false);
+    expect(setOpeningGap(id, 'end', 3500)).toBe(false);
+    expect(store().project.openings[id]!.offset).toBe(before);
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('measures to a T wall that splits the host wall', () => {
+    const { id } = setup();
+    drawWall({ x: 2500, y: 0 }, { x: 2500, y: 3600 }, 160);
+    const o = store().project.openings[id]!;
+    const wall = store().project.walls[o.wallId]!;
+    const a = store().project.nodes[wall.startNodeId]!.pos;
+    const b = store().project.nodes[wall.endNodeId]!.pos;
+    const gaps = gapsOf(store().project, o.wallId, o.offset, o.width)!;
+    // the opening sits in the piece left of the stem: its end face is the stem's face
+    expect(Math.max(a.x, b.x)).toBe(2500);
+    expect(gaps.rightGap).toBe(2500 - 80 - (o.offset + o.width));
+    expect(setOpeningGap(id, 'end', 100)).toBe(true);
+    expect(store().project.openings[id]!.offset + 900 + 100).toBe(2420);
+    expect(setOpeningGap(id, 'end', -1)).toBe(false);
   });
 });
 
