@@ -157,6 +157,32 @@ button[aria-pressed='true'] {
 .hover-menu-panel .check {
   margin-right: 4px;
 }
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history-list button {
+  width: 100%;
+  text-align: left;
+}
+.history-list button[data-redo='true'] {
+  opacity: 0.55;
+}
+.history-list button[aria-current='step'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.hover-menu > button svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
 main {
   position: relative;
   display: grid;

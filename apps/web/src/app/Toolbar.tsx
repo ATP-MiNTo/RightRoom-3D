@@ -10,7 +10,9 @@ import { LengthField } from './fields';
 import { MODES, MODE_NAMES, type LayoutMode } from './layout';
 import { useLayoutStore } from './layoutStore';
 import { escapeKey } from './shortcuts';
+import { canUndoAt } from '../store/history';
 import { HoverMenu } from './HoverMenu';
+import { HistoryMenu } from './HistoryMenu';
 import { isThemePref } from '../store/theme';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
@@ -64,7 +66,7 @@ export function Toolbar({
   const helpersOn = HELPERS.filter((h) => helpers[h.key]).length;
   const rotationStep = useUiStore((s) => s.rotationStep);
   const themePref = useUiStore((s) => s.themePref);
-  const canUndo = useProjectStore((s) => s.history.cursor > 0);
+  const canUndo = useProjectStore((s) => canUndoAt(s.history));
   const canRedo = useProjectStore((s) => s.history.cursor < s.history.lastSeq);
   const name = useProjectStore((s) => s.project.name);
   const layoutMode = useLayoutStore((s) => s.mode);
@@ -89,6 +91,7 @@ export function Toolbar({
         >
           Undo
         </button>
+        <HistoryMenu />
         <button
           type="button"
           data-testid="redo"

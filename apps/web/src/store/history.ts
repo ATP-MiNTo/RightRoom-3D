@@ -3,6 +3,22 @@ import type { HistoryEntry, HistoryTargetKind, Id } from '@rp/schema';
 
 export const HISTORY_CAP = 5000;
 
+interface Log {
+  entries: readonly HistoryEntry[];
+}
+
+/** The entry with this seq, or undefined when it was never kept or the cap trimmed it. */
+export function findEntry(h: Log, seq: number): HistoryEntry | undefined {
+  const first = h.entries[0];
+  if (!first) return undefined;
+  const guess = h.entries[seq - first.seq];
+  return guess?.seq === seq ? guess : h.entries.find((e) => e.seq === seq);
+}
+
+/** True when undo can run: the entry that undoes the cursor step is still kept. */
+export const canUndoAt = (h: Log & { cursor: number }): boolean =>
+  h.cursor > 0 && findEntry(h, h.cursor) !== undefined;
+
 const KIND_BY_TABLE: Record<string, HistoryTargetKind> = {
   objects: 'object',
   parts: 'part',

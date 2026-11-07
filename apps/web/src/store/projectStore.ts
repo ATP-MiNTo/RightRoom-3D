@@ -1,9 +1,9 @@
-import { applyPatches, enablePatches, produceWithPatches, type Draft } from 'immer';
+import { applyPatches, enablePatches, produceWithPatches, type Draft, type Patch } from 'immer';
 import { create } from 'zustand';
 import { createEmptyProject, type HistoryEntry, type Project } from '@rp/schema';
 import { allDirty, computeDirty, type DirtySet } from './dirty';
 import { derive, emptyDerived, type Derived } from './derived';
-import { HISTORY_CAP, describeEntry } from './history';
+import { HISTORY_CAP, describeEntry, findEntry } from './history';
 import { freshJournal, mergeJournal, type Journal } from './journal';
 import { reconcile } from './reconcile';
 
@@ -13,7 +13,7 @@ export type { Journal };
 export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
 
 export interface ChangeInfo {
-  /** Increments on every change to the scene (commit, undo, redo, load). */
+  /** Increments on every change to the scene (commit, undo, redo, jump, load). A jump reports undo or redo. */
   version: number;
   dirty: DirtySet;
   /** performance.now() when the change was applied; used for the wall-edit latency check. */
@@ -43,6 +43,8 @@ export interface ProjectState {
   ) => boolean;
   undo: () => boolean;
   redo: () => boolean;
+  /** Moves to the state after entry `seq` in one step; false when out of range or trimmed. */
+  jumpTo: (seq: number) => boolean;
   loadProject: (project: Project, entries?: HistoryEntry[], cursor?: number) => void;
   drainJournal: () => Journal;
   setSaveStatus: (status: SaveStatus, message?: string) => void;
@@ -105,8 +107,9 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
     return true;
   },
 
-  undo: () => step(set, get, -1),
-  redo: () => step(set, get, 1),
+  undo: () => jump(set, get, get().history.cursor - 1),
+  redo: () => jump(set, get, get().history.cursor + 1),
+  jumpTo: (seq) => jump(set, get, seq),
 
   loadProject: (project, entries = [], cursor = 0) => {
     const lastSeq = entries.length ? entries[entries.length - 1]!.seq : 0;
@@ -131,27 +134,46 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
   setSaveStatus: (saveStatus, saveMessage = '') => set({ saveStatus, saveMessage }),
 }));
 
-function step(
+/**
+ * Moves the document to the state after entry `target` (0 is the state before the first entry).
+ * Going back applies the inverses from the cursor down to target + 1 in order; going forward
+ * applies the patches from cursor + 1 up to target. The combined patches get one `computeDirty`,
+ * one `derive` and one `set`, and the change is reported as an undo or a redo.
+ */
+function jump(
   set: (partial: Partial<ProjectState>) => void,
   get: () => ProjectState,
-  dir: -1 | 1,
+  target: number,
 ): boolean {
   const s = get();
   const { entries, cursor, lastSeq } = s.history;
-  const target = dir < 0 ? cursor : cursor + 1;
-  if ((dir < 0 && cursor === 0) || (dir > 0 && cursor >= lastSeq)) return false;
-  const entry = entries.find((e) => e.seq === target);
-  if (!entry) return false;
-  const patches = dir < 0 ? entry.inverse : entry.patches;
+  if (!Number.isInteger(target) || target === cursor || target < 0 || target > lastSeq) {
+    return false;
+  }
+  const back = target < cursor;
+  const patches: Patch[] = [];
+  if (back) {
+    for (let seq = cursor; seq > target; seq--) {
+      const entry = findEntry(s.history, seq);
+      // The cap trimmed the entry that would undo this step.
+      if (!entry) return false;
+      patches.push(...entry.inverse);
+    }
+  } else {
+    for (let seq = cursor + 1; seq <= target; seq++) {
+      const entry = findEntry(s.history, seq);
+      if (!entry) return false;
+      patches.push(...entry.patches);
+    }
+  }
   const at = performance.now();
   const next = applyPatches(s.project, patches);
   const dirty = computeDirty(s.project, next, patches);
-  const newCursor = dir < 0 ? cursor - 1 : cursor + 1;
   set({
     project: next,
     derived: derive(next, s.derived, dirty),
-    history: { entries, cursor: newCursor, lastSeq },
-    change: { version: s.change.version + 1, dirty, at, kind: dir < 0 ? 'undo' : 'redo' },
+    history: { entries, cursor: target, lastSeq },
+    change: { version: s.change.version + 1, dirty, at, kind: back ? 'undo' : 'redo' },
     saveStatus: 'unsaved',
   });
   return true;

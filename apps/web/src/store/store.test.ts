@@ -27,6 +27,7 @@ import {
 } from './actions';
 import { allDirty, computeDirty, emptyDirty } from './dirty';
 import { gapsOf } from './graph';
+import { canUndoAt } from './history';
 import { mergeJournal } from './journal';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
@@ -136,6 +137,109 @@ describe('commit, undo and redo', () => {
     expect(store().redo()).toBe(true);
     expect(store().redo()).toBe(true);
     expect(store().history.cursor).toBe(3);
+  });
+});
+
+describe('jumpTo', () => {
+  const rename = (name: string) => store().commit(name, (d) => void (d.name = name));
+  const five = () => {
+    for (let i = 1; i <= 5; i++) {
+      store().commit(`s${i}`, (d) => void (d.name = `n${i}`));
+    }
+  };
+  const sets = () => {
+    let n = 0;
+    const off = useProjectStore.subscribe(() => n++);
+    return { count: () => n, off };
+  };
+
+  it('going back across 5 steps equals repeated undo, in one set', () => {
+    five();
+    const top = store().project;
+    const states: Project[] = [top];
+    for (let i = 0; i < 5; i++) {
+      store().undo();
+      states.push(store().project);
+    }
+    for (let i = 0; i < 5; i++) store().redo();
+    const spy = sets();
+    expect(store().jumpTo(0)).toBe(true);
+    expect(spy.count()).toBe(1);
+    spy.off();
+    expect(store().project).toEqual(states[5]);
+    expect(store().history.cursor).toBe(0);
+    expect(store().history.lastSeq).toBe(5);
+    expect(store().change.kind).toBe('undo');
+    expect(store().saveStatus).toBe('unsaved');
+  });
+
+  it('going forward across 5 steps equals repeated redo, in one set', () => {
+    five();
+    const top = store().project;
+    for (let i = 0; i < 5; i++) store().undo();
+    const spy = sets();
+    expect(store().jumpTo(5)).toBe(true);
+    expect(spy.count()).toBe(1);
+    spy.off();
+    expect(store().project).toEqual(top);
+    expect(store().history.cursor).toBe(5);
+    expect(store().change.kind).toBe('redo');
+  });
+
+  it('jumps to a middle entry from either side and derives the same scene', () => {
+    drawRect(4100, 3600);
+    const at2 = (() => {
+      store().undo();
+      store().undo();
+      return store().project;
+    })();
+    store().redo();
+    store().redo();
+    store().redo();
+    expect(store().jumpTo(2)).toBe(true);
+    expect(store().project).toEqual(at2);
+    expect(store().jumpTo(4)).toBe(true);
+    expect(Object.keys(store().project.rooms)).toHaveLength(1);
+  });
+
+  it('refuses a seq out of range, the current seq, and a fraction', () => {
+    five();
+    store().jumpTo(3);
+    const v = store().change.version;
+    for (const bad of [-1, 6, 3, 1.5, NaN]) expect(store().jumpTo(bad)).toBe(false);
+    expect(store().change.version).toBe(v);
+    expect(store().history.cursor).toBe(3);
+  });
+
+  it('keeps the redo branch until the next commit', () => {
+    five();
+    store().jumpTo(1);
+    expect(store().history.lastSeq).toBe(5);
+    rename('fresh');
+    expect(store().history.lastSeq).toBe(2);
+  });
+
+  it('stops at the oldest kept entry after the cap trimmed the log', () => {
+    five();
+    const { project, history } = store();
+    // Entries 1 and 2 were trimmed away; 3 to 5 are kept.
+    store().loadProject(project, history.entries.slice(2), 5);
+    expect(store().jumpTo(2)).toBe(true);
+    expect(store().jumpTo(1)).toBe(false);
+    expect(store().jumpTo(0)).toBe(false);
+    expect(store().history.cursor).toBe(2);
+    expect(store().jumpTo(5)).toBe(true);
+  });
+
+  it('undo fails cleanly when its entry was trimmed, and canUndoAt says so', () => {
+    five();
+    const { project, history } = store();
+    store().loadProject(project, history.entries.slice(2), 2);
+    expect(canUndoAt(store().history)).toBe(false);
+    expect(store().undo()).toBe(false);
+    expect(store().redo()).toBe(true);
+    expect(canUndoAt(store().history)).toBe(true);
+    expect(canUndoAt({ entries: [], cursor: 0 })).toBe(false);
   });
 });
 
