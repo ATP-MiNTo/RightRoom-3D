@@ -17,16 +17,24 @@ export const STATUSES = ['Built', 'Partial', 'Not built'];
 
 /** Removes fenced code blocks and inline code, so examples in them are not checked. */
 export function stripCode(text) {
-  return text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '').replace(/`[^`\n]*`/g, '');
+  return text
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, '')
+    .replace(/`[^`\n]*`/g, '');
 }
 
 /** Returns the relative file targets of Markdown links, without anchors. */
 export function relativeLinks(text) {
   const targets = [];
-  for (const m of stripCode(text).matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
-    const raw = m[1];
+  for (const m of stripCode(text).matchAll(/\[[^\]]*\]\((<[^>\n]*>|[^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+    let raw = m[1];
+    if (raw.startsWith('<') && raw.endsWith('>')) raw = raw.slice(1, -1);
     if (/^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(raw)) continue;
-    const file = raw.split('#')[0];
+    let file = raw.split(/[#?]/)[0];
+    try {
+      file = decodeURIComponent(file);
+    } catch {
+      // keep the raw text; the link will be reported as broken if it does not exist
+    }
     if (file) targets.push(file);
   }
   return targets;
@@ -71,13 +79,15 @@ export function checkFeatureDoc(name, text) {
 export function indexRows(architectureText) {
   const body = stripCode(architectureText);
   const rows = [];
+  let statusCol = -1;
   for (const line of body.split('\n')) {
     if (!line.trim().startsWith('|')) continue;
-    const m = line.match(/\]\((features\/[^)#\s]+\.md)(?:#[^)]*)?\)/);
-    if (!m) continue;
     const cells = line.split('|').map((c) => c.trim());
-    const status = STATUSES.find((s) => cells.includes(s)) ?? null;
-    rows.push({ doc: m[1], status });
+    if (cells.includes('Status')) statusCol = cells.indexOf('Status');
+    const m = line.match(/\]\((features\/[^)#?\s]+\.md)(?:[#?][^)]*)?\)/);
+    if (!m) continue;
+    const cell = statusCol >= 0 ? cells[statusCol] : undefined;
+    rows.push({ doc: m[1], status: STATUSES.includes(cell) ? cell : null });
   }
   return rows;
 }
@@ -113,7 +123,17 @@ export function checkDocs({ architecture, features, exists }) {
   for (const name of docNames) {
     if (!indexed.has(name)) problems.push(`architecture.md: index table has no row for ${name}`);
   }
+  for (const doc of indexed) {
+    if (rows.filter((r) => r.doc === doc).length > 1) {
+      problems.push(`architecture.md: more than one index row for ${doc}`);
+    }
+  }
   for (const row of rows) {
+    if (!row.status) {
+      problems.push(
+        `architecture.md: index row for ${row.doc} has no valid status (expected Built, Partial or Not built)`,
+      );
+    }
     if (!exists(row.doc)) problems.push(`architecture.md: index row points to missing ${row.doc}`);
     else if (statuses[row.doc] && row.status && statuses[row.doc] !== row.status) {
       problems.push(
@@ -142,7 +162,8 @@ function main() {
     for (const p of problems) console.error(`  - ${p}`);
     process.exit(1);
   }
-  console.log(`docs-check ok: ${featureFiles.length - 1} feature docs, links and index consistent`);
+  const count = featureFiles.filter((f) => f !== 'README.md').length;
+  console.log(`docs-check ok: ${count} feature docs, links and index consistent`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
