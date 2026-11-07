@@ -1,3 +1,5 @@
+import { readLocal, writeLocal } from '../persistence/localPrefs';
+
 export type ThemePref = 'light' | 'dark' | 'auto';
 export type Theme = 'light' | 'dark';
 
@@ -17,21 +19,11 @@ export function isThemePref(v: unknown): v is ThemePref {
 }
 
 export function loadThemePref(): ThemePref {
-  try {
-    const raw = localStorage.getItem(THEME_KEY);
-    if (isThemePref(raw)) return raw;
-  } catch {
-    // storage blocked: follow the system
-  }
-  return 'auto';
+  return readLocal<ThemePref>(THEME_KEY, (raw) => (isThemePref(raw) ? raw : 'auto'), 'auto');
 }
 
 export function saveThemePref(pref: ThemePref): void {
-  try {
-    localStorage.setItem(THEME_KEY, pref);
-  } catch {
-    // per-device convenience only
-  }
+  writeLocal(THEME_KEY, pref);
 }
 
 export function resolveTheme(pref: ThemePref, systemDark: boolean): Theme {

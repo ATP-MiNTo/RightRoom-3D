@@ -20,7 +20,7 @@ The theme changes the toolbar, panels, dialogs, plan colours and the 3D view's b
 
 Web UI:
 
-- [theme.ts](../../apps/web/src/store/theme.ts) - the pure parts, with no DOM writes: `ThemePref`, `Theme`, `THEME_KEY`, `DARK_QUERY`, `VIEWPORT_BG`, `isThemePref`, `loadThemePref`, `saveThemePref`, `resolveTheme`, `systemPrefersDark`, `selectTheme`.
+- [theme.ts](../../apps/web/src/store/theme.ts) - the pure parts, with no DOM writes: `ThemePref`, `Theme`, `THEME_KEY`, `DARK_QUERY`, `VIEWPORT_BG`, `isThemePref`, `loadThemePref` and `saveThemePref` (both through `readLocal` and `writeLocal` in [localPrefs.ts](../../apps/web/src/persistence/localPrefs.ts)), `resolveTheme`, `systemPrefersDark`, `selectTheme`.
 - [themeSync.ts](../../apps/web/src/app/themeSync.ts) - `applyTheme` and `startThemeSync()`, which returns one cleanup. It is called once from [main.tsx](../../apps/web/src/main.tsx), before `createRoot`. No component or hook is involved, so a theme change re-renders only the components that select it.
 - [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - the Theme select (`theme-select`, in the "Appearance" group).
 - [index.html](../../apps/web/index.html) - an inline script that reads `rp.theme` and the system query (each step in its own try block) and sets `data-theme` and `color-scheme` before the app loads, plus `<meta name="color-scheme">`.
@@ -44,7 +44,7 @@ Web UI:
 - The theme is derived from `themePref` and `systemDark` in one place (`selectTheme`); nothing else stores it.
 - The theme is UI state. It never goes through `commit` and never enters history, the project or its persistence.
 - The theme must not touch lights, tone mapping or surface materials in the 3D scene. Only `VIEWPORT_BG` follows the theme there.
-- Storage access is wrapped in try and catch. The app must work, in Auto, when storage or `matchMedia` is unavailable.
+- Storage access goes through `readLocal` and `writeLocal`, which handle blocked storage; the one direct `localStorage` use is the `storageArea` comparison in the `storage` listener, wrapped in try and catch. The app must work, in Auto, when storage or `matchMedia` is unavailable.
 
 ## Tests
 
