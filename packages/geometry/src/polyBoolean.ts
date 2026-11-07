@@ -30,14 +30,21 @@ function axes(...groups: (readonly Poly[])[]): { xs: number[]; ys: number[] } {
 }
 
 /**
- * Traces the outer boundaries of a set of grid cells. Orthogonal polygons only: coordinate
- * compression makes every cell either fully in or fully out, so testing cell centres is exact.
- * Holes are dropped (they come out with negative area).
+ * Traces every boundary loop of a set of grid cells; outer loops come out with positive area and
+ * holes with negative area. Orthogonal polygons only: coordinate compression makes every cell
+ * either fully in or fully out, so testing cell centres is exact. Rows listed in `cuts` are
+ * treated as separate bands: no loop crosses the grid line above that row.
  */
-function tracePolygons(xs: number[], ys: number[], inside: boolean[]): Poly[] {
+function traceLoops(
+  xs: number[],
+  ys: number[],
+  inside: boolean[],
+  cuts: ReadonlySet<number>,
+): Poly[] {
   const nx = xs.length - 1;
   const ny = ys.length - 1;
   const at = (i: number, j: number) => i >= 0 && j >= 0 && i < nx && j < ny && inside[j * nx + i]!;
+  const open = (i: number, j: number, dj: -1 | 1) => !at(i, j + dj) || cuts.has(dj < 0 ? j : j + 1);
   const key = (i: number, j: number) => j * (nx + 1) + i;
   const out = new Map<number, [number, number][]>();
   const add = (i0: number, j0: number, i1: number, j1: number) => {
@@ -49,9 +56,9 @@ function tracePolygons(xs: number[], ys: number[], inside: boolean[]): Poly[] {
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
       if (!at(i, j)) continue;
-      if (!at(i, j - 1)) add(i, j, i + 1, j);
+      if (open(i, j, -1)) add(i, j, i + 1, j);
       if (!at(i + 1, j)) add(i + 1, j, i + 1, j + 1);
-      if (!at(i, j + 1)) add(i + 1, j + 1, i, j + 1);
+      if (open(i, j, 1)) add(i + 1, j + 1, i, j + 1);
       if (!at(i - 1, j)) add(i, j + 1, i, j);
     }
   }
@@ -89,10 +96,28 @@ function tracePolygons(xs: number[], ys: number[], inside: boolean[]): Poly[] {
         const b = pts[(idx + 1) % pts.length]!;
         return (p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x) !== 0;
       });
-      if (simple.length >= 4 && polyArea(simple) > 0) polys.push(simple);
+      if (simple.length >= 4 && polyArea(simple) !== 0) polys.push(simple);
     }
   }
   return polys;
+}
+
+/**
+ * Hole-free polygons for a set of grid cells. A section with a hole is cut along the horizontal
+ * lines through the top and bottom of each hole, so every band is simple and the pieces never
+ * overlap.
+ */
+function tracePolygons(xs: number[], ys: number[], inside: boolean[]): Poly[] {
+  const loops = traceLoops(xs, ys, inside, new Set());
+  const holes = loops.filter((p) => polyArea(p) < 0);
+  if (holes.length === 0) return loops;
+  const rowOf = new Map(ys.map((y, j) => [y, j]));
+  const cuts = new Set<number>();
+  for (const hole of holes) {
+    cuts.add(rowOf.get(Math.min(...hole.map((v) => v.y)))!);
+    cuts.add(rowOf.get(Math.max(...hole.map((v) => v.y)))!);
+  }
+  return traceLoops(xs, ys, inside, cuts).filter((p) => polyArea(p) > 0);
 }
 
 function combine(

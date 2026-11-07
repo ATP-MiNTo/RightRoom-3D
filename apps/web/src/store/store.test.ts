@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { bulkheads, coverageGaps, overlapArea, totalArea } from '@rp/geometry';
 import { createEmptyProject } from '@rp/schema';
 import {
   addCeilingRect,
@@ -10,10 +11,18 @@ import {
   roomsOfWall,
   setWallInnerLength,
 } from './actions';
+import { mergeJournal } from './journal';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
 
 const store = () => useProjectStore.getState();
+
+const rectPoly = (x0: number, y0: number, x1: number, y1: number) => [
+  { x: x0, y: y0 },
+  { x: x1, y: y0 },
+  { x: x1, y: y1 },
+  { x: x0, y: y1 },
+];
 
 function drawRect(w: number, d: number, x = 0, y = 0, t = 100) {
   drawWall({ x, y }, { x: x + w, y }, t);
@@ -51,6 +60,30 @@ describe('commit, undo and redo', () => {
     drawWall({ x: 0, y: 0 }, { x: 0, y: 2000 }, 100);
     expect(store().redo()).toBe(false);
     expect(store().history.entries.map((e) => e.seq)).toEqual([1, 2]);
+    expect(store().journal.deleteAfter).toBe(1);
+  });
+
+  it('drops abandoned redo entries from the journal that is still waiting to be saved', () => {
+    const rename = (name: string) => store().commit(name, (d) => void (d.name = name));
+    rename('one');
+    rename('two');
+    store().undo();
+    store().undo();
+    rename('three');
+    expect(store().journal.puts.map((p) => [p.seq, p.label])).toEqual([[1, 'three']]);
+    expect(store().journal.deleteAfter).toBe(0);
+  });
+
+  it('keeps journal entries that are still on the current branch', () => {
+    const rename = (name: string) => store().commit(name, (d) => void (d.name = name));
+    rename('one');
+    rename('two');
+    store().undo();
+    rename('three');
+    expect(store().journal.puts.map((p) => [p.seq, p.label])).toEqual([
+      [1, 'one'],
+      [2, 'three'],
+    ]);
     expect(store().journal.deleteAfter).toBe(1);
   });
 
@@ -191,6 +224,86 @@ describe('editing walls', () => {
   });
 });
 
+describe('openings when walls move', () => {
+  /** Where an opening's centre sits in the plan, and whether it lies inside its wall. */
+  function placed(id: string) {
+    const p = store().project;
+    const o = p.openings[id]!;
+    const w = p.walls[o.wallId]!;
+    const a = p.nodes[w.startNodeId]!.pos;
+    const b = p.nodes[w.endNodeId]!.pos;
+    const length = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+    const u = o.offset + o.width / 2;
+    const dir = { x: Math.sign(b.x - a.x), y: Math.sign(b.y - a.y) };
+    return {
+      inside: o.offset >= 0 && o.offset + o.width <= length,
+      centre: { x: a.x + dir.x * u, y: a.y + dir.y * u },
+    };
+  }
+  const topWall = () =>
+    Object.values(store().project.walls).find((w) => {
+      const a = store().project.nodes[w.startNodeId]!.pos;
+      const b = store().project.nodes[w.endNodeId]!.pos;
+      return a.y === 0 && b.y === 0;
+    })!;
+
+  it('removes an opening that no longer fits when the wall is shortened', () => {
+    drawRect(4100, 3600);
+    const wall = topWall();
+    const door = addOpening(wall.id, 3600, 'swingDoor', 'left')!;
+    const centre = placed(door).centre;
+    const room = Object.values(store().project.rooms)[0]!;
+    expect(setWallInnerLength(wall.id, room.id, 2100)).toBe(true);
+    for (const id of Object.keys(store().project.openings)) expect(placed(id).inside).toBe(true);
+    const survivor = store().project.openings[door];
+    if (survivor) expect(placed(door).centre).toEqual(centre);
+  });
+
+  it('keeps openings inside their walls and in place when a start node moves', () => {
+    drawRect(4100, 3600);
+    const wall = topWall();
+    const door = addOpening(wall.id, 3600, 'swingDoor', 'left')!;
+    const window = addOpening(wall.id, 1000, 'fixedWindow', 'left')!;
+    const before = { door: placed(door).centre, window: placed(window).centre };
+    const left = Object.values(store().project.walls).find((w) => {
+      const a = store().project.nodes[w.startNodeId]!.pos;
+      const b = store().project.nodes[w.endNodeId]!.pos;
+      return a.x === 0 && b.x === 0;
+    })!;
+    expect(moveWall(left.id, 300)).toBe(true);
+    for (const id of Object.keys(store().project.openings)) expect(placed(id).inside).toBe(true);
+    expect(store().project.openings[door]).toBeDefined();
+    expect(placed(door).centre).toEqual(before.door);
+    expect(placed(window).centre).toEqual(before.window);
+  });
+
+  it('drops an opening that a moved wall no longer reaches', () => {
+    drawRect(4100, 3600);
+    const wall = topWall();
+    const window = addOpening(wall.id, 400, 'fixedWindow', 'left')!;
+    const left = Object.values(store().project.walls).find((w) => {
+      const a = store().project.nodes[w.startNodeId]!.pos;
+      const b = store().project.nodes[w.endNodeId]!.pos;
+      return a.x === 0 && b.x === 0;
+    })!;
+    expect(moveWall(left.id, 1000)).toBe(true);
+    expect(store().project.openings[window]).toBeUndefined();
+  });
+
+  it('commits the opening changes together with the move', () => {
+    drawRect(4100, 3600);
+    const wall = topWall();
+    const door = addOpening(wall.id, 3600, 'swingDoor', 'left')!;
+    const room = Object.values(store().project.rooms)[0]!;
+    const entries = store().history.lastSeq;
+    setWallInnerLength(wall.id, room.id, 2100);
+    expect(store().history.lastSeq).toBe(entries + 1);
+    store().undo();
+    expect(placed(door).inside).toBe(true);
+    expect(store().project.openings[door]).toBeDefined();
+  });
+});
+
 describe('openings when a wall is split', () => {
   it('moves an opening onto the new wall piece with an adjusted offset', () => {
     drawRect(4100, 3600);
@@ -230,6 +343,24 @@ describe('ceiling sections', () => {
     ]);
   });
 
+  it('cuts a section drawn inside another out of it and steps the ceiling around it', () => {
+    drawRect(4100, 3600);
+    expect(addCeilingRect({ x: 1000, y: 1000 }, { x: 3000, y: 2500 }, 2400)).toBe(true);
+    const sections = Object.values(store().project.ceilings).map((c) => ({
+      id: c.id,
+      polygon: c.polygon,
+      height: c.shape.kind === 'flat' ? c.shape.height : 0,
+    }));
+    const polys = sections.map((c) => c.polygon);
+    expect(totalArea(polys)).toBe(4000 * 3500);
+    expect(overlapArea(polys)).toBe(0);
+    expect(coverageGaps([rectPoly(50, 50, 4050, 3550)], polys)).toEqual([]);
+    const steps = bulkheads(sections, []);
+    expect(steps.reduce((s, b) => s + Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y), 0)).toBe(
+      2 * (2000 + 1500),
+    );
+  });
+
   it('refuses tiny sections', () => {
     expect(addCeilingRect({ x: 0, y: 0 }, { x: 10, y: 10 }, 2400)).toBe(false);
   });
@@ -244,5 +375,27 @@ describe('ceiling sections', () => {
       return s + (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
     }, 0);
     expect(total).toBe(4500 * 3500);
+  });
+});
+
+describe('mergeJournal', () => {
+  const entry = (seq: number) => ({ seq }) as never;
+  it('takes the lowest truncation point and drops older rows beyond it', () => {
+    const merged = mergeJournal(
+      { puts: [entry(5), entry(6), entry(7)], deleteAfter: 6 },
+      { puts: [entry(5)], deleteAfter: 4 },
+    );
+    expect(merged.deleteAfter).toBe(4);
+    expect(merged.puts.map((p) => p.seq)).toEqual([5]);
+  });
+  it('keeps a truncation point that only one side recorded', () => {
+    expect(mergeJournal({ puts: [], deleteAfter: 3 }, { puts: [], deleteAfter: null })).toEqual({
+      puts: [],
+      deleteAfter: 3,
+    });
+    expect(mergeJournal({ puts: [], deleteAfter: null }, { puts: [], deleteAfter: 2 })).toEqual({
+      puts: [],
+      deleteAfter: 2,
+    });
   });
 });

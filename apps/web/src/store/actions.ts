@@ -130,11 +130,48 @@ function applyMove(label: string, result: MoveResult): boolean {
   return state().commit(
     label,
     (draft) => {
+      const before = Object.fromEntries(
+        Object.keys(result.moved).map((id) => [id, { ...draft.nodes[id]!.pos }]),
+      );
       for (const [id, pos] of Object.entries(result.moved))
         draft.nodes[id]!.pos = { x: roundMm(pos.x), y: roundMm(pos.y) };
+      reanchorOpenings(draft, before);
     },
     { structural: true },
   );
+}
+
+/**
+ * Openings are measured from the wall's start node. After nodes move, an opening keeps its place
+ * in the plan by following the shift of the start node along the wall, and is removed when it
+ * no longer fits inside the wall.
+ */
+function reanchorOpenings(draft: Draft<Project>, before: Record<Id, Vec2>): void {
+  const shifts = new Map<Id, { shift: number; length: number }>();
+  for (const w of Object.values(draft.walls)) {
+    const oldA = before[w.startNodeId];
+    const oldB = before[w.endNodeId];
+    if (!oldA && !oldB) continue;
+    const a = draft.nodes[w.startNodeId]!.pos;
+    const b = draft.nodes[w.endNodeId]!.pos;
+    const was = {
+      a: oldA ?? a,
+      b: oldB ?? b,
+    };
+    const dx = Math.sign(was.b.x - was.a.x);
+    const dy = Math.sign(was.b.y - was.a.y);
+    shifts.set(w.id, {
+      shift: (a.x - was.a.x) * dx + (a.y - was.a.y) * dy,
+      length: Math.abs(b.x - a.x) + Math.abs(b.y - a.y),
+    });
+  }
+  for (const o of Object.values(draft.openings)) {
+    const moved = shifts.get(o.wallId);
+    if (!moved) continue;
+    const offset = o.offset - moved.shift;
+    if (offset < 0 || offset + o.width > moved.length) delete draft.openings[o.id];
+    else o.offset = offset;
+  }
 }
 
 /** Rooms that contain `wallId`, in stable order. */

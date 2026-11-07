@@ -52,10 +52,27 @@ describe('polyBoolean', () => {
     expect(r).toHaveLength(2);
   });
 
-  it('drops holes rather than returning negative polygons', () => {
+  it('cuts a ring into hole-free pieces that add up to the remaining area', () => {
     const r = orthoSubtract(rect(0, 0, 30, 30), rect(10, 10, 20, 20));
-    expect(r).toHaveLength(1);
-    expect(polyArea(r[0]!)).toBeGreaterThan(0);
+    expect(r.length).toBeGreaterThan(1);
+    for (const piece of r) expect(polyArea(piece)).toBeGreaterThan(0);
+    expect(totalArea(r)).toBe(800);
+    expect(overlapArea(r)).toBe(0);
+    expect(orthoIntersectionArea(rect(10, 10, 20, 20), r[0]!)).toBe(0);
+    expect(totalArea(orthoIntersectAll(r, [rect(10, 10, 20, 20)]))).toBe(0);
+  });
+
+  it('keeps an island inside a hole and cuts every nested ring', () => {
+    const r = orthoSubtractAll([rect(0, 0, 90, 90)], [rect(10, 10, 80, 80)]);
+    const withIsland = [...r, rect(30, 30, 60, 60)];
+    expect(totalArea(withIsland)).toBe(8100 - 4900 + 900);
+    expect(overlapArea(withIsland)).toBe(0);
+  });
+
+  it('cuts two holes in one section', () => {
+    const r = orthoSubtractAll([rect(0, 0, 100, 40)], [rect(10, 10, 30, 30), rect(60, 5, 80, 35)]);
+    expect(totalArea(r)).toBe(4000 - 400 - 600);
+    expect(overlapArea(r)).toBe(0);
   });
 
   it('detects overlap and measures its area', () => {
@@ -72,6 +89,28 @@ describe('polyBoolean', () => {
   it('does point-in-polygon on an L', () => {
     expect(pointInPoly(L, 1000, 3000)).toBe(true);
     expect(pointInPoly(L, 3000, 3000)).toBe(false);
+  });
+});
+
+describe('coverage gaps around a covered patch', () => {
+  it('reports the ring of room left uncovered around a section in the middle', () => {
+    const room = rect(0, 0, 4000, 4000);
+    const gaps = coverageGaps([room], [rect(1000, 1000, 3000, 3000)]);
+    expect(totalArea(gaps)).toBe(12_000_000);
+    expect(overlapArea(gaps)).toBe(0);
+  });
+});
+
+describe('applyNewSection with a section drawn inside another', () => {
+  it('cuts the inner area out of the outer section', () => {
+    const outer = rect(0, 0, 4000, 4000);
+    const drawn = rect(1000, 1000, 3000, 3000);
+    const { updated, removed } = applyNewSection([{ id: 'o', polygon: outer }], drawn);
+    expect(removed).toEqual([]);
+    const pieces = updated.get('o')!;
+    expect(totalArea(pieces)).toBe(12_000_000);
+    expect(overlapArea([...pieces, drawn])).toBe(0);
+    expect(totalArea([...pieces, drawn])).toBe(16_000_000);
   });
 });
 
