@@ -4,13 +4,13 @@ Status: Partial. PRD: [Lighting](../PRD.md#lighting), [Room builder](../PRD.md#r
 
 ## Purpose
 
-The 3D pane is lazy-loaded by the shell. It renders the level as one mesh per surface type (walls, trim, glass, floors, ceilings, bulkheads) plus every visible object's parts, with orbit controls and on-demand rendering (`frameloop="demand"`). The camera frames the plan when a project loads. Object drags show a transient preview position. Lights and tone mapping are described in [environment-lighting.md](environment-lighting.md).
+The 3D pane is lazy-loaded by the shell. It renders the level as one mesh per surface type (walls, trim, glass, floors, ceilings, bulkheads, door swings) plus every visible object's parts, with orbit controls and on-demand rendering (`frameloop="demand"`). The camera frames the plan when a project loads. Object drags show a transient preview position. Lights and tone mapping are described in [environment-lighting.md](environment-lighting.md).
 
 Not built (PRD): textures and the material library, walk and top-down cameras, render quality levels, compare overlay, ceiling height gauge. Surfaces use fixed colours. The canvas background follows the app theme (see [app-theme.md](app-theme.md)).
 
 ## Data model
 
-- No persisted 3D settings. Camera and view state are not saved.
+- No persisted 3D settings except one per-device preference: `doorSwings` in [uiStore.ts](../../apps/web/src/store/uiStore.ts) (`rp.doorSwings` in `localStorage`, on by default), whether the door swing areas show. Camera and view state are not saved.
 - The canvas background colour comes from `VIEWPORT_BG[selectTheme(s)]` in [theme.ts](../../apps/web/src/store/theme.ts), read from `themePref` and `systemDark` in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Surfaces and lights do not depend on the theme.
 - Surface colours and material options are constants in `SURFACES` in [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx).
 - `Part.materialId` only picks one of two hard-coded colours in [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx). There is no `Material` type.
@@ -21,7 +21,8 @@ Not built (PRD): textures and the material library, walk and top-down cameras, r
 Web viewport:
 
 - [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props; takes a `redrawKey` string prop), `Scene`, `CameraFit`, `Background` (theme-dependent clear colour; it calls `invalidate` when the colour changes because rendering is on demand), `LayoutRedraw` (takes the `redrawKey` prop and invalidates the on-demand canvas whenever it changes; the viewport does not import the layout store, see [layout.md](layout.md)).
-- [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - `createSurfaces`, `setGeometry`, the swap effect, disposal.
+- [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - `createSurfaces`, `setGeometry`, the swap effect, `useSwingVisibility`, disposal.
+- `ViewportModule` in [Shell.tsx](../../apps/web/src/app/Shell.tsx) - the "Door swings" toggle button over the pane; see [openings.md](openings.md).
 - [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) - `ObjectMesh`, `PartMesh`: position, yaw, mirror scale, part rotation and colour.
 - [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) - `partGeometry` for box, cylinder, L-shape (outline from `shapeFootprint`) and wedge.
 - [GlbPart.tsx](../../apps/web/src/viewport3d/GlbPart.tsx), [glbParse.ts](../../apps/web/src/viewport3d/glbParse.ts), [glbFit.ts](../../apps/web/src/viewport3d/glbFit.ts) - imported models.
@@ -51,11 +52,12 @@ Geometry:
 - `frameloop="demand"`: every visual change must call `invalidate` (the level swap, `ObjectMesh`, `GlbPart`).
 - One mesh per surface material for the whole level. Dispose old geometry when swapping.
 - Floors and bulkheads are double-sided so they read as solid from below.
+- The door swing surface is translucent (opacity 0.25) with `depthWrite` off and sits 2 mm above the floor. The toggle only changes its `visible` flag and requests a frame; it never rebuilds geometry.
 
 ## Tests
 
 - [Viewport.test.tsx](../../apps/web/src/viewport3d/Viewport.test.tsx) - with react-three-fiber mocked: demand frameloop, and one `invalidate` per `redrawKey` change.
-- [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - level surface materials.
+- [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - level surface materials, the door swing surface, and its visibility following the toggle.
 - [glbFit.test.ts](../../apps/web/src/viewport3d/glbFit.test.ts), [objectTransform.test.ts](../../apps/web/src/viewport3d/objectTransform.test.ts), [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts).
 - [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - 3D render and geometry report. [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts) - `objectBox`. [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts) - `lastMeshUpdateMs`.
 

@@ -5,6 +5,7 @@ import { PropertiesPanel } from './PropertiesPanel';
 import { ProjectsDialog } from './ProjectsDialog';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
+import { useUiStore } from '../store/uiStore';
 import { useLayoutStore } from './layoutStore';
 import { ModuleFrame } from './ModuleFrame';
 import { PaneGrid } from './PaneGrid';
@@ -21,10 +22,24 @@ function ViewportModule() {
     const { left, topRight, bottomRight } = s.slots;
     return `${s.mode}|${s.primary}|${left},${topRight},${bottomRight}`;
   });
+  const doorSwings = useUiStore((s) => s.doorSwings);
+  const setDoorSwings = useUiStore((s) => s.setDoorSwings);
   return (
-    <Suspense fallback={<p className="hint">Loading 3D view…</p>}>
-      <Viewport redrawKey={redrawKey} />
-    </Suspense>
+    <>
+      <Suspense fallback={<p className="hint">Loading 3D view…</p>}>
+        <Viewport redrawKey={redrawKey} />
+      </Suspense>
+      <button
+        type="button"
+        className="viewport-toggle"
+        data-testid="door-swings-toggle"
+        aria-pressed={doorSwings}
+        title="Show where doors swing open on the floor"
+        onClick={() => setDoorSwings(!doorSwings)}
+      >
+        Door swings
+      </button>
+    </>
   );
 }
 

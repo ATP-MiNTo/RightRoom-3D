@@ -518,6 +518,25 @@ describe('wall thickness and grow side', () => {
     expect(dirty.level).toBe(false);
   });
 
+  it('rebuilds the level for a door change, so its floor swing follows, but not a window', () => {
+    drawRect(4000, 3000);
+    const wall = topWall().id;
+    let before = store().project;
+    const door = addOpening(wall, 1500, 'swingDoor', 'left')!;
+    let dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.walls.has(wall)).toBe(true);
+    expect(dirty.level).toBe(true);
+    before = store().project;
+    updateOpening(door, { hinge: 'right' });
+    dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.level).toBe(true);
+    before = store().project;
+    addOpening(wall, 3000, 'casementWindow', 'left');
+    dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.walls.has(wall)).toBe(true);
+    expect(dirty.level).toBe(false);
+  });
+
   it('does not dirty geometry when the grow side is removed, but does for a faces change', () => {
     drawRect(4000, 3000);
     const id = topWall().id;

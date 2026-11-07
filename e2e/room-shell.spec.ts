@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clickAt, dragMm, drawStandardRoom, openApp, project, tool } from './helpers';
+import { clickAt, dragMm, drawStandardRoom, openApp, project, reloadApp, tool } from './helpers';
 
 test('a room drawn by typed lengths measures 400 x 350 cm on its inner faces', async ({ page }) => {
   await openApp(page);
@@ -148,4 +148,36 @@ test('a door shows its gaps to a T wall and a typed gap moves it', async ({ page
   await expect(page.getByTestId('opening-gap-end')).toHaveValue('90');
   await expect(page.getByTestId('opening-gap-label-start')).toHaveText('10 cm');
   await expect(page.getByTestId('opening-gap-label-end')).toHaveText('90 cm');
+});
+
+test('the Door swings toggle flips the per-device preference and survives a reload', async ({
+  page,
+}) => {
+  await openApp(page);
+  const toggle = page.getByTestId('door-swings-toggle');
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveText('Door swings');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(
+    await page.evaluate(
+      () => (window.__RP_TEST__.getUi() as unknown as { doorSwings: boolean }).doorSwings,
+    ),
+  ).toBe(true);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(
+    await page.evaluate(
+      () => (window.__RP_TEST__.getUi() as unknown as { doorSwings: boolean }).doorSwings,
+    ),
+  ).toBe(false);
+
+  await reloadApp(page);
+  await expect(page.getByTestId('door-swings-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('door-swings-toggle').click();
+  expect(
+    await page.evaluate(
+      () => (window.__RP_TEST__.getUi() as unknown as { doorSwings: boolean }).doorSwings,
+    ),
+  ).toBe(true);
 });

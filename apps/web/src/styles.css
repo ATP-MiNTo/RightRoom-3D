@@ -166,6 +166,14 @@ main[data-layout-mode='split'] {
   min-width: 0;
   min-height: 0;
 }
+.viewport-toggle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  font-size: 12px;
+  padding: 2px 8px;
+}
 .module-header {
   display: flex;
   align-items: center;

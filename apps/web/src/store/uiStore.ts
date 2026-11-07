@@ -29,10 +29,19 @@ function saveHelpers(h: HelperSettings): void {
   writeLocal(HELPERS_KEY, JSON.stringify(h));
 }
 
+const DOOR_SWINGS_KEY = 'rp.doorSwings';
+
+/** The 3D door swing areas are on unless the device turned them off. */
+function loadDoorSwings(): boolean {
+  return readLocal(DOOR_SWINGS_KEY, (raw) => raw !== 'false', true);
+}
+
 export interface UiState {
   tool: Tool;
   selection: Selection;
   helpers: HelperSettings;
+  /** Show the translucent door swing areas on the 3D floor (per device). */
+  doorSwings: boolean;
   /** Drawing grid in mm: 10, 50, 100, or 0 for off. */
   planGrid: 0 | 10 | 50 | 100;
   rotationStep: RotationStep;
@@ -49,6 +58,7 @@ export interface UiState {
   clearSelection: () => void;
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
   setAllHelpers: (on: boolean) => void;
+  setDoorSwings: (on: boolean) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
   setRotationStep: (r: RotationStep) => void;
   setOpeningKind: (k: OpeningKind) => void;
@@ -64,6 +74,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   tool: 'select',
   selection: none,
   helpers: loadHelpers(),
+  doorSwings: loadDoorSwings(),
   planGrid: 10,
   rotationStep: 15,
   openingKind: 'swingDoor',
@@ -100,6 +111,10 @@ export const useUiStore = create<UiState>()((set, get) => ({
     };
     saveHelpers(helpers);
     set({ helpers });
+  },
+  setDoorSwings: (doorSwings) => {
+    writeLocal(DOOR_SWINGS_KEY, String(doorSwings));
+    set({ doorSwings });
   },
   setPlanGrid: (planGrid) => set({ planGrid }),
   setRotationStep: (rotationStep) => set({ rotationStep }),

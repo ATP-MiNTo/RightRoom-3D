@@ -1,4 +1,5 @@
 import type { Patch } from 'immer';
+import { hasFloorSwing } from '@rp/geometry';
 import type { Id, Project, Vec2 } from '@rp/schema';
 
 export interface DirtySet {
@@ -102,7 +103,12 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
         break;
       }
       case 'openings': {
-        for (const o of [before.openings[id], after.openings[id]]) if (o) d.walls.add(o.wallId);
+        for (const o of [before.openings[id], after.openings[id]]) {
+          if (!o) continue;
+          d.walls.add(o.wallId);
+          // the floor swing sectors are part of the level meshes
+          if (hasFloorSwing(o.kind)) d.level = true;
+        }
         break;
       }
       case 'rooms': {

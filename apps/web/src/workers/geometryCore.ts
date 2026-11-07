@@ -9,6 +9,8 @@ import {
   overlapArea,
   polygonMesh,
   roomSidesByWall,
+  SWING_FLOOR_Y,
+  swingSectors,
   topologyOf,
   totalArea,
   wallFootprint,
@@ -46,6 +48,9 @@ function buildLevel(g: GraphIn, req: BuildRequest): LevelMeshes {
     floors: mergeMesh(roomPolys.map((p) => polygonMesh(p, 0, 'up'))),
     ceilings: mergeMesh(sections.map((s) => polygonMesh(s.polygon, s.height, 'down'))),
     bulkheads: mergeMesh(bs.map(bulkheadMesh)),
+    swings: mergeMesh(
+      swingSectors(g, req.scene.swings).map((p) => polygonMesh(p, SWING_FLOOR_Y, 'up')),
+    ),
     report,
   };
 }
@@ -86,7 +91,8 @@ export function buildScene(req: BuildRequest): BuildResponse {
 export const transferablesOf = (res: BuildResponse): ArrayBuffer[] => {
   const meshes: MeshData[] = [];
   for (const c of res.walls) meshes.push(c.wall, c.trim, c.glass);
-  if (res.level) meshes.push(res.level.floors, res.level.ceilings, res.level.bulkheads);
+  if (res.level)
+    meshes.push(res.level.floors, res.level.ceilings, res.level.bulkheads, res.level.swings);
   return meshes.flatMap(
     (m) => [m.positions.buffer, m.normals.buffer, m.uvs.buffer, m.indices.buffer] as ArrayBuffer[],
   );

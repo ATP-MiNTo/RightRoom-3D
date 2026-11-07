@@ -1,3 +1,4 @@
+import { hasFloorSwing } from '@rp/geometry';
 import type { Id, Project } from '@rp/schema';
 import { create } from 'zustand';
 import type { DirtySet } from '../store/dirty';
@@ -30,7 +31,10 @@ function sliceOf(p: Project, wallIds: readonly Id[]): SceneSlice {
   const sections = Object.values(p.ceilings).flatMap((c) =>
     c.shape.kind === 'flat' ? [{ id: c.id, polygon: c.polygon, height: c.shape.height }] : [],
   );
-  return { nodes, walls, faces, openings, sections };
+  const swings: SceneSlice['swings'] = Object.values(p.openings).filter((o) =>
+    hasFloorSwing(o.kind),
+  );
+  return { nodes, walls, faces, openings, sections, swings };
 }
 
 const merge = (a: DirtySet | null, b: DirtySet): DirtySet =>
