@@ -78,7 +78,18 @@ export function ImportGlb() {
       setError('Enter all three sizes as lengths, for example 200, 90 and 85.');
       return;
     }
-    const size = scaleFromTarget(pending.info.bounds, { w, d, h }, false);
+    let size;
+    try {
+      size = scaleFromTarget(pending.info.bounds, { w, d, h }, false);
+    } catch (e) {
+      setError(
+        e instanceof RangeError
+          ? `${e.message}, so it cannot be scaled to a real size. Use a model with volume.`
+          : 'This model cannot be scaled to that size.',
+      );
+      return;
+    }
+    setError('');
     const hash = await guarded('Could not store the model', () =>
       putAsset(getDb(), pending.data, 'model/gltf-binary'),
     );
