@@ -89,8 +89,8 @@ export const partSchema = z.object({
 export const objectSchema = z.object({
   id,
   name: z.string(),
-  roomId: id,
-  variantId: id,
+  roomId: id.optional(),
+  variantId: id.optional(),
   kind: z.enum(['furniture', 'column', 'beam', 'platform']),
   position: vec3,
   rotation: rot3,

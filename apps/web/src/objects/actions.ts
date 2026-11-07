@@ -30,13 +30,12 @@ export const partsOf = (p: Project, objectId: Id): Part[] =>
 
 export const sizeOfObject = (p: Project, objectId: Id): Size => objectSize(partsOf(p, objectId));
 
-/** The room whose inner polygon holds the plan point, or the first room as a fallback. */
+/** The room whose inner polygon holds the plan point, or null when the point is outside every room. */
 export function roomAt(
   p: Project,
   derived: ReturnType<typeof state>['derived'],
   x: number,
   z: number,
-  fallback = true,
 ): { roomId: Id; variantId: Id } | null {
   const inside = (poly: { x: number; y: number }[]) => {
     let hit = false;
@@ -47,12 +46,14 @@ export function roomAt(
     }
     return hit;
   };
-  const rooms = Object.values(p.rooms);
-  const found =
-    rooms.find((r) => derived.rooms[r.id] && inside(derived.rooms[r.id]!.inner)) ??
-    (fallback ? rooms[0] : undefined);
+  const found = Object.values(p.rooms).find(
+    (r) => derived.rooms[r.id] && inside(derived.rooms[r.id]!.inner),
+  );
   return found ? { roomId: found.id, variantId: found.activeVariantId } : null;
 }
+
+/** Placing needs at least one room; a point outside every room is fine and leaves the object roomless. */
+export const hasRooms = (p: Project): boolean => Object.keys(p.rooms).length > 0;
 
 function insertObject(draft: Draft<Project>, object: SceneObject, parts: Part[]): void {
   draft.objects[object.id] = object;
@@ -61,11 +62,11 @@ function insertObject(draft: Draft<Project>, object: SceneObject, parts: Part[])
 
 export function addPreset(preset: PresetId, x: number, z: number, y = 0): Id | null {
   const s = state();
-  const room = roomAt(s.project, s.derived, x, z);
-  if (!room) {
+  if (!hasRooms(s.project)) {
     say('Draw a room first, then add objects to it');
     return null;
   }
+  const room = roomAt(s.project, s.derived, x, z);
   const at: Placement = { ...room, position: { x: roundMm(x), y, z: roundMm(z) } };
   const { object, parts } = instantiatePreset(preset, at);
   if (preset === 'beam') object.position.y = Math.max(0, 2700 - 200);
@@ -198,7 +199,7 @@ function dissolve(draft: Draft<Project>, groupId: Id): void {
 /**
  * After objects moved: each moved leaf joins the room it now stands in, and every group that
  * lost or gained a member re-centres on its members and takes the room under that centre.
- * An object standing outside every room keeps its room.
+ * An object standing outside every room drops its room and variant.
  */
 function reassignRooms(draft: Draft<Project>, moved: Iterable<Id>): void {
   const s = state();
@@ -209,11 +210,7 @@ function reassignRooms(draft: Draft<Project>, moved: Iterable<Id>): void {
     if (o.childObjectIds) groups.add(id);
     else {
       if (o.groupId) groups.add(o.groupId);
-      const room = roomAt(s.project, s.derived, o.position.x, o.position.z, false);
-      if (room) {
-        o.roomId = room.roomId;
-        o.variantId = room.variantId;
-      }
+      setRoom(o, roomAt(s.project, s.derived, o.position.x, o.position.z));
     }
   }
   for (const gid of groups) {
@@ -226,11 +223,18 @@ function reassignRooms(draft: Draft<Project>, moved: Iterable<Id>): void {
     const zs = members.map((m) => m.position.z);
     g.position.x = roundMm((Math.min(...xs) + Math.max(...xs)) / 2);
     g.position.z = roundMm((Math.min(...zs) + Math.max(...zs)) / 2);
-    const room = roomAt(s.project, s.derived, g.position.x, g.position.z, false);
-    if (room) {
-      g.roomId = room.roomId;
-      g.variantId = room.variantId;
-    }
+    setRoom(g, roomAt(s.project, s.derived, g.position.x, g.position.z));
+  }
+}
+
+/** Sets or deletes the room fields; an optional field is never left as undefined. */
+function setRoom(o: Draft<SceneObject>, room: { roomId: Id; variantId: Id } | null): void {
+  if (room) {
+    o.roomId = room.roomId;
+    o.variantId = room.variantId;
+  } else {
+    delete o.roomId;
+    delete o.variantId;
   }
 }
 
@@ -404,8 +408,8 @@ export function groupObjects(ids: readonly Id[]): Id | null {
     d.objects[gid] = {
       id: gid,
       name: 'Group',
-      roomId: members[0]!.roomId,
-      variantId: members[0]!.variantId,
+      ...(members[0]!.roomId !== undefined ? { roomId: members[0]!.roomId } : {}),
+      ...(members[0]!.variantId !== undefined ? { variantId: members[0]!.variantId } : {}),
       kind: 'furniture',
       position: {
         x: roundMm((Math.min(...xs) + Math.max(...xs)) / 2),
@@ -484,11 +488,11 @@ export function placeLibraryItem(
   mode: 'linked' | 'detached',
 ): Id | null {
   const s = state();
-  const room = roomAt(s.project, s.derived, x, z);
-  if (!room) {
+  if (!hasRooms(s.project)) {
     say('Draw a room first, then add objects to it');
     return null;
   }
+  const room = roomAt(s.project, s.derived, x, z);
   const { object, parts } = newObjectFrom(item.name, 'furniture', item.parts, {
     ...room,
     position: { x: roundMm(x), y: 0, z: roundMm(z) },

@@ -41,7 +41,7 @@ Web UI:
 
 1. Save: "Save as library item" -> `makeLibraryItem` -> `putLibraryItem` -> `useLibrary.upsert` -> `commit("Link to library item")` sets `libraryItemId` and `linkMode: linked`.
 2. Update: "Update library item from this object" -> `makeLibraryItem` with the existing id -> save -> `propagateLibraryItem`: targets linked copies whose part signature differs (the signature drops ids); one commit "Update <name>" rewrites their parts, reusing part ids by index.
-3. Place: "Place linked" or "Place detached" -> `placeLibraryItem` (`roomAt`, which falls back to the first room) -> `newObjectFrom` -> `commit("Place <name>")`.
+3. Place: "Place linked" or "Place detached" -> `placeLibraryItem` (needs at least one room; `roomAt` gives the room under the point, and outside every room the copy gets no `roomId` or `variantId`) -> `newObjectFrom` -> `commit("Place <name>")`.
 4. Open a project: `syncLinkedItems` finds every stale linked copy across all items and rewrites them in one commit, "Sync library items", with `record: false`: it updates the project, derived state and `change` and marks the project unsaved, but writes no history entry or journal row and leaves the cursor and redo branch alone. Autosave then saves the document and the cursor only. `propagateLibraryItem` (a user edit of an item) stays a normal recorded commit.
 
 ## Rules and invariants
@@ -54,7 +54,7 @@ Web UI:
 
 ## Tests
 
-- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - "library items": linked copy follows the item; a mirrored linked copy stays mirrored after reopen and update. "syncing on open": cursor and redo kept, two stale items in one commit.
+- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - "library items": linked copy follows the item; a mirrored linked copy stays mirrored after reopen and update. "syncing on open": cursor and redo kept, two stale items in one commit; "objects outside every room": a library item placed outside has no room.
 - [linked-library.spec.ts](../../e2e/linked-library.spec.ts) - a linked copy updates in two projects; mirror survives reload and update.
 - [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - library rows.
 - No tests for `LibraryPanel` or `libraryStore`.

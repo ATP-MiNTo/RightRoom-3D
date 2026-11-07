@@ -58,6 +58,26 @@ describe('parseProject', () => {
     expect(back.parts.p1).toEqual(part);
   });
 
+  it('parses objects with and without a room', () => {
+    const base = {
+      name: 'x',
+      kind: 'furniture' as const,
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      partIds: [],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    const p = sample();
+    p.objects.old = { ...base, id: 'old', roomId: 'r1', variantId: 'v1' };
+    p.objects.outside = { ...base, id: 'outside' };
+    const back = parseProject(JSON.parse(JSON.stringify(p)));
+    expect(back.objects.old).toEqual(p.objects.old);
+    expect(back.objects.outside).toEqual(p.objects.outside);
+    expect('roomId' in back.objects.outside!).toBe(false);
+  });
+
   it('rejects fractional millimetres and names the field path', () => {
     const p = sample();
     p.nodes.n1!.pos.x = 10.5;
@@ -179,6 +199,24 @@ describe('checkIntegrity', () => {
     expect(text).toMatch(/ceiling c1: unknown level/);
     expect(text).toMatch(/part p1: belongs to other/);
     expect(text).toMatch(/part p1: unknown object other/);
+  });
+
+  it('accepts an object with no room and still rejects an unknown room', () => {
+    const p = sample();
+    p.objects.o1 = {
+      id: 'o1',
+      name: 'x',
+      kind: 'furniture',
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      partIds: [],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    expect(checkIntegrity(p)).toEqual([]);
+    p.objects.o1.roomId = 'nope';
+    expect(checkIntegrity(p).join('\n')).toMatch(/object o1: unknown room nope/);
   });
 
   it('reports dangling object, part and room references', () => {

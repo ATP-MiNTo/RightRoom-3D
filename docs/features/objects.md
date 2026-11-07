@@ -12,7 +12,7 @@ Differences from the PRD: no part add, delete or reorder; no box selection; clea
 
 ## Data model
 
-- `SceneObject {id, name, roomId, variantId, kind, position, rotation, partIds, groupId?, childObjectIds?, mirrorX?, libraryItemId?, linkMode?, clearance?, includeInPlanExport, locked, hidden}` in [types.ts](../../packages/schema/src/types.ts). `kind` is furniture, column, beam or platform (platform is never created). `position` is the bottom centre; y is the base height. `clearance` is `{front, back, left, right}`.
+- `SceneObject {id, name, roomId?, variantId?, kind, position, rotation, partIds, groupId?, childObjectIds?, mirrorX?, libraryItemId?, linkMode?, clearance?, includeInPlanExport, locked, hidden}` in [types.ts](../../packages/schema/src/types.ts). `kind` is furniture, column, beam or platform (platform is never created). `position` is the bottom centre; y is the base height. `clearance` is `{front, back, left, right}`.
 - `PartShape` (box, cylinder, lshape, wedge, mesh), `AxisRule {mode: stretch|fixed, anchor: min|center|max}`, `Part {id, objectId, name, shape, position, rotation, materialId?, resize {x, y, z}, splitGroup?}`, `PartTemplate` in [types.ts](../../packages/schema/src/types.ts). `objectSchema` and `partSchema` in [zod.ts](../../packages/schema/src/zod.ts).
 - Store: `project.objects`, `project.parts`; selection and `rotationStep` (default 15) in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
 - `Box1`, `Box3`, `PartIn`, `ResizeResult` in [resize.ts](../../packages/geometry/src/resize.ts).
@@ -21,7 +21,7 @@ Differences from the PRD: no part add, delete or reorder; no box selection; clea
 
 Schema:
 
-- [types.ts](../../packages/schema/src/types.ts), [zod.ts](../../packages/schema/src/zod.ts), [integrity.ts](../../packages/schema/src/integrity.ts) - object to room, part to object, child ids.
+- [types.ts](../../packages/schema/src/types.ts), [zod.ts](../../packages/schema/src/zod.ts), [integrity.ts](../../packages/schema/src/integrity.ts) - object to room (an absent `roomId` is valid, an unknown one is an error), part to object, child ids.
 
 Geometry:
 
@@ -30,7 +30,7 @@ Geometry:
 Web objects:
 
 - [presets.ts](../../apps/web/src/objects/presets.ts) - blueprints, `PRESET_LABELS`, `newObjectFrom`, `instantiatePreset`.
-- [actions.ts](../../apps/web/src/objects/actions.ts) - `addPreset`, `resizeObject`, `writeBoxes`, `updateObject`, `updatePart`, `deleteObjects`, `moveObjects`, `placeObjects`, `rotateObjects`, `alignObjects`, `mirrorObject`, `duplicateObjects`, `groupObjects`, `ungroupObjects`, `roomAt`, `reassignRooms`.
+- [actions.ts](../../apps/web/src/objects/actions.ts) - `addPreset`, `resizeObject`, `writeBoxes`, `updateObject`, `updatePart`, `deleteObjects`, `moveObjects`, `placeObjects`, `rotateObjects`, `alignObjects`, `mirrorObject`, `duplicateObjects`, `groupObjects`, `ungroupObjects`, `roomAt`, `hasRooms`, `reassignRooms`.
 - [partBox.ts](../../apps/web/src/objects/partBox.ts) - `partBox`, `unionBox`, `objectSize`, `fitShape`.
 - [selection.ts](../../apps/web/src/objects/selection.ts) - `expandToLeaves`, `clickTarget`, `canGroup`.
 - [transform.ts](../../apps/web/src/objects/transform.ts) - yaw and rotation helpers, `alignAxis`.
@@ -46,11 +46,11 @@ Web UI:
 
 ## Key flows
 
-1. Add preset: Toolbar `add-<preset>` -> `defaultPlacement` -> `addPreset` (`roomAt`; a beam is forced to y = 2500) -> `instantiatePreset` -> `commit("Add <name>")` -> select.
+1. Add preset: Toolbar `add-<preset>` -> `defaultPlacement` -> `addPreset` (needs at least one room, else the "Draw a room first" message; `roomAt` gives the room under the point, or none; a beam is forced to y = 2500) -> `instantiatePreset` -> `commit("Add <name>")` -> select.
 2. Resize: `ObjectInspector` W/D/H -> `resizeObject` -> `resolveResize(part boxes, old size, new size)` -> warnings go to the message banner -> `commit("Resize object")` -> `writeBoxes` (`fitShape` per part, recentre part positions).
 3. Part edit: `PartInspector` -> `updatePart` (locked check) for size (via `fitShape`), name, position and the rule editor.
 4. Move and rotate: `moveObjects` and `rotateObjects` expand groups to leaves (`expandToLeaves`) and skip locked ones. Multi-object rotation pivots about the leaves' centroid.
-5. Group: `groupObjects` -> `canGroup` (at least 2 members, no groups, none already grouped, same room) -> a group object (no parts, `childObjectIds`); members get `groupId`.
+5. Group: `groupObjects` -> `canGroup` (at least 2 members, no groups, none already grouped, same room; objects with no room count as one "room", so they group with each other but not with roomed objects) -> a group object (no parts, `childObjectIds`); members get `groupId`.
 6. Duplicate: fresh part and object ids; copies keep `libraryItemId` and `linkMode`; `locked` is reset; groups duplicate their members.
 7. Mirror: `mirrorObject` toggles `mirrorX` on the object only. 3D (`ObjectMesh`), plan clearance (`planClearance`) and part drill-in (`partAtPoint`) read it.
 8. Lock: `updateObject` refuses position and rotation changes on locked objects; moves, rotates, resizes, part edits and deletes skip or refuse locked objects.
@@ -62,14 +62,16 @@ Web UI:
 - Origin is the bottom centre of the footprint. Part positions are part centres in object-local space. Object size is the union of part boxes, rounded to whole mm.
 - Minimum object size is 10 mm; part extents are at least 1 mm.
 - Resize: stretch parts scale about the box; fixed parts keep their size and anchor, clamped if wider than the new extent; split-group members share the stretched span equally and keep their gaps; a split group with a fixed member falls back to a plain resize with a warning.
-- Groups: one level only, plain members only, same room, at most one group per member. Groups have no parts and no rectangle of their own.
+- An object whose point is outside every room has no `roomId` or `variantId` key (both deleted, never undefined). `roomAt` returns null there; there is no first-room fallback. `reassignRooms` sets the room when a moved object or group centre lands in a room and deletes it when it lands outside every room.
+- Groups: one level only, plain members only, same room (or all without a room), at most one group per member. Groups have no parts and no rectangle of their own.
 - Mirror is object-level and never edits part data.
 - All edits go through `commit`. A drag commits once, on release.
 
 ## Tests
 
-- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, deleting groups with locked members, rooms of moved objects, library items.
-- [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - presets, part boxes, transform helpers.
+- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, deleting groups with locked members, objects outside every room, rooms of moved objects, library items.
+- [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - presets, part boxes, transform helpers, `canGroup` with and without rooms.
+- [schema.test.ts](../../packages/schema/src/schema.test.ts) - objects with and without `roomId` parse; integrity accepts a missing room and rejects an unknown one.
 - [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - `PartsTree` and toolbar placement helpers.
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - `resolveResize` (cabinet 80 to 120 cm and edge cases).
 - [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts), [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts).
@@ -81,7 +83,7 @@ Web UI:
 - Left and right clearance have no UI: the inspector sets only the front value (and writes back, left and right as 0). All four sides are stored and drawn.
 - `includeInPlanExport` is stored and tickable but unused, because no plan export exists.
 - Part rotation is stored and applied in 3D, but `partBox` ignores it, so sizes, resize, drill-in and clearance ignore it.
-- Possible bug: `roomAt` falls back to the first room, so an object placed outside every room lands in room 1 (see [rooms.md](rooms.md)).
+- Default placement is the bounding-box centre of the first room; for a room whose centre lies outside its polygon (an L shape) a toolbar-added object therefore has no room.
 - Kind "platform" is never created. Column and beam sizes and the beam height (2500) are fixed numbers, not the ceiling height.
 - `Part.materialId` only switches between two hard-coded colours. No material library.
 - No part add, delete or reorder; the parts tree is read-only.
