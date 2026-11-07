@@ -244,6 +244,19 @@ footer {
 .snap-dot {
   fill: var(--accent);
 }
+.snap-marker {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: calc(var(--px) * 2px);
+}
+.snap-marker-mid,
+.snap-marker-wall,
+.snap-marker-guide {
+  fill: var(--accent);
+}
+.snap-marker-cross {
+  stroke: #d81b60;
+}
 .opening-gap {
   fill: var(--panel);
   stroke: none;
@@ -347,7 +360,9 @@ footer {
   font-weight: 600;
 }
 .wall-input {
-  position: absolute;
+  width: max-content;
+  transform: scale(var(--px));
+  transform-origin: 0 0;
   display: flex;
   gap: 6px;
   align-items: center;
