@@ -437,14 +437,29 @@ footer {
 }
 .opening .door-leaf,
 .opening .door-arc,
-.opening .window-line {
+.opening .window-line,
+.opening .window-leaf,
+.opening .window-arc,
+.opening .panel-line,
+.opening .slide-arrow {
   stroke: var(--ink);
   stroke-width: calc(var(--px) * 1.4px);
   fill: none;
 }
+.opening .window-arc,
+.opening .slide-arrow {
+  stroke-width: calc(var(--px) * 1px);
+}
+.opening .panel-fixed {
+  stroke-width: calc(var(--px) * 2.2px);
+}
 .opening-selected .door-leaf,
 .opening-selected .door-arc,
-.opening-selected .window-line {
+.opening-selected .window-line,
+.opening-selected .window-leaf,
+.opening-selected .window-arc,
+.opening-selected .panel-line,
+.opening-selected .slide-arrow {
   stroke: var(--accent);
 }
 .plan-svg.tool-select .opening {

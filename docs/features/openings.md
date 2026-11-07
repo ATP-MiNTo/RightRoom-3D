@@ -4,9 +4,9 @@ Status: Partial. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md
 
 ## Purpose
 
-Doors and windows are cut into a wall. With the Door/window tool (D) the kind chosen in the toolbar is placed where the user clicks, on the face the pointer is nearest. The properties panel edits type, width, height, sill, offset, frame width and depth, and the settings of the kind: Opens and Hinge for a swing door and a casement window; Opens, Active leaf and Leaf split for a double door; Panels and Fixed panel for sliding doors and windows; none for a fixed window. The plan draws a swing arc for swing and double doors and plain lines otherwise. 3D builds door leaves, frames, and window glass with sill rails. Doors interrupt the skirting.
+Doors and windows are cut into a wall. With the Door/window tool (D) the kind chosen in the toolbar is placed where the user clicks, on the face the pointer is nearest. The properties panel edits type, width, height, sill, offset, frame width and depth, and the settings of the kind: Opens and Hinge for a swing door and a casement window; Opens, Active leaf and Leaf split for a double door; Panels and Fixed panel for sliding doors and windows; none for a fixed window. The plan draws each kind differently: a leaf and arc for a swing door, two leaves and two arcs for a double door, window lines plus a leaf and arc for a casement window, one line per panel with slide arrows for sliding doors and windows, and three lines for a fixed window. 3D builds frames and closed leaves, panels, panes or a sash for each kind. Doors interrupt the skirting.
 
-Differences from the PRD: the plan and 3D do not yet draw the per-kind settings (a double door draws one leaf and one arc, sliding kinds are plain lines), and there are no overlap checks between openings.
+Differences from the PRD: there are no overlap checks between openings, and 3D draws every kind closed.
 
 ## Data model
 
@@ -17,7 +17,7 @@ Differences from the PRD: the plan and 3D do not yet draw the per-kind settings 
 - Leaf split is the active leaf's integer percent of the width, 50 to 80. The active leaf is the wider one, or equal at 50.
 - Fixed panel is Left, Right or None; the other panels slide over it.
 - `openingKind` (default swingDoor) in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
-- `OpeningIn` (carries the same optional fields) in [wallMesh.ts](../../packages/geometry/src/wallMesh.ts) and `SceneSlice.openings` (grouped by wall) in [geometryProtocol.ts](../../apps/web/src/workers/geometryProtocol.ts).
+- `OpeningIn` (carries the same optional fields) in [wallMesh.ts](../../packages/geometry/src/wallMesh.ts), which uses the schema's `isDoorKind` rather than its own copy and `SceneSlice.openings` (grouped by wall) in [geometryProtocol.ts](../../apps/web/src/workers/geometryProtocol.ts).
 
 ## Code map
 
@@ -29,7 +29,8 @@ Geometry:
 
 - [wallMesh.ts](../../packages/geometry/src/wallMesh.ts) - `holeOf`, frames, door leaf, window glass, skirting cut.
 - [holes.ts](../../packages/geometry/src/holes.ts) - `subtractHoles`.
-- [collision.ts](../../packages/geometry/src/collision.ts) - `swingZone`, `DOOR_HEIGHT`, door-swing collision.
+- [collision.ts](../../packages/geometry/src/collision.ts) - `swingZone` (a square of the opening's width, or with a `leaf` option the leaf's own width on its hinge jamb), `DOOR_HEIGHT`, door-swing collision.
+- [openingLayout.ts](../../packages/geometry/src/openingLayout.ts) - `doubleDoorLeaves` (the two leaf spans, start side first; the active leaf is the wider) and `slidingPanels` (each panel's span, lane, fixed flag and slide direction). The plan symbol and 3D share them.
 - [openingDrag.ts](../../packages/geometry/src/openingDrag.ts) - `wallAxisU` (cursor projected onto the wall axis) and `dragOpeningOffset` (grid snap, then clamp to [0, length - width]).
 
 Web store:
@@ -41,7 +42,7 @@ Web UI:
 
 - [placement.tsx](../../apps/web/src/plan2d/tools/placement.tsx) - `openingTool`; the side comes from the pointer.
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `OpeningSymbol`.
-- [objectDrag.ts](../../apps/web/src/plan2d/objectDrag.ts) - `swingZones` (swing and double doors only).
+- [objectDrag.ts](../../apps/web/src/plan2d/objectDrag.ts) - `swingZones`: one zone per swing door and casement window, and one per leaf of a double door.
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - openings are click targets and, in Select mode, drag handles.
 - [openingDrag.ts](../../apps/web/src/plan2d/openingDrag.ts) - `beginOpeningDrag`; the preview lives in `openingOffsets` in [dragStore.ts](../../apps/web/src/store/dragStore.ts).
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `OpeningPanel`, `KINDS`.
@@ -57,7 +58,8 @@ Workers:
 2. Edit: `OpeningPanel` field ("Opens" offers "Towards <face>" for the two faces, named by `faceLabels` as in [walls.md](walls.md)) -> `updateOpening`: the opening must fit inside the wall and width and height must be at least 100 mm -> `commit("Edit opening")`. Changing the kind deletes every optional field the new kind does not use and fills in the defaults of the ones it lacks, through `KIND_FIELDS`; fields the kinds share (swing, hinge, panels) keep their value. Leaf split must be a whole number from 50 to 80 and panels 2, 3 or 4, otherwise the edit is refused with a plain message.
 3. Drag: in Select mode, pressing on an opening selects it; moving more than 4 px starts `beginOpeningDrag`. The cursor is projected onto the host wall axis and the offset becomes `clamp(startOffset + (u - startU), 0, length - width)`, snapped to the plan grid when it is on. The preview is `openingOffsets[id]` in the drag store, read only by that opening's symbol. Release calls `updateOpening(id, { offset })` once, and only when the offset changed; Escape drops the preview with no commit. Ctrl-click only toggles the selection. The drag clamps to the wall ends only; there is no overlap rule.
 4. Delete: Delete key or the panel button. No confirmation.
-5. Geometry: wall pieces minus holes; frame jambs and head; sill rail for windows; a 40 mm door leaf; 6 mm window glass; skirting cut at door holes.
+5. Geometry: wall pieces minus holes; frame jambs and head; sill rail for windows; skirting cut at door holes. Inside the frame, all drawn closed: a swing door has one 40 mm leaf; a double door two 40 mm leaves split by `leafSplit`; a sliding door one 40 mm box per panel; a fixed window one 6 mm pane; a sliding window one 6 mm pane per panel; a casement window a sash (four 45 mm bars, 40 mm deep) with a pane inside. Alternate sliding panels sit 30 mm either side of the centre line (less if the frame is shallow, so they stay inside it).
+6. Plan symbol (local frame: u along the wall, y across it): a swing door is a leaf from the hinge with its arc; a double door has a leaf and arc per jamb, sized by the split; a casement window is the three window lines plus a leaf and arc (`window-leaf`, `window-arc`) on the hinge side towards the Opens face; sliding kinds draw one `panel-line` per panel in alternate lanes a quarter of the thickness either side of the centre, with `door-panel` or `window-panel`, `panel-fixed` on the fixed one, and a short `slide-arrow` on every sliding panel pointing the way it moves. Sliding panels move towards the fixed panel; with no fixed panel the first half moves towards the wall start and the rest towards its end. Every symbol group carries `data-opening-kind`.
 
 ## Rules and invariants
 
@@ -70,17 +72,21 @@ Workers:
 ## Tests
 
 - [store.test.ts](../../apps/web/src/store/store.test.ts) - "openings when walls move", "openings when a wall is split", "opening kind changes" (keys added and removed on every kind change, validation).
-- [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts) - "swingZones".
+- [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts) - "swingZones" (casement windows, one zone per double-door leaf).
 - [openingDrag.test.ts](../../packages/geometry/src/openingDrag.test.ts) - the clamp and axis projection.
 - [selectOpening.test.ts](../../apps/web/src/plan2d/tools/selectOpening.test.ts) - one commit per drag, undo, cancel, grid snap.
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - "opening helpers", "opening kind fields" (table, defaults, zod round trip, integrity).
 - [PropertiesPanel.test.tsx](../../apps/web/src/app/PropertiesPanel.test.tsx) - "opening panel fields": the fields shown per kind.
-- [objects.test.ts](../../packages/geometry/src/objects.test.ts) - "collision" covers `swingZone` and `collisionFlags`.
-- [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - doors and windows are placed on a wall and edited, and a door is dragged along its wall.
+- [objects.test.ts](../../packages/geometry/src/objects.test.ts) - "collision" covers `swingZone` (including the leaf option) and `collisionFlags`.
+- [openingLayout.test.ts](../../packages/geometry/src/openingLayout.test.ts) - leaf and panel layouts.
+- [walls.test.ts](../../packages/geometry/src/walls.test.ts) - "opening kinds in 3D": parts, widths and offsets per kind.
+- [OpeningSymbol.test.tsx](../../apps/web/src/plan2d/OpeningSymbol.test.tsx) - the plan symbol elements per kind.
+- [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - doors and windows are placed on a wall and edited, a door is dragged along its wall, and each kind draws a different plan symbol.
 
 ## Known gaps and decisions
 
 - No overlap check between openings on one wall.
-- A double door draws one leaf and one arc. 3D uses the same 40 mm leaf for every door kind.
-- The swing zone is a square of the door width and applies to any object whose base is below `DOOR_HEIGHT` (2100 mm), not the opening's height.
+- 3D draws every kind closed; there is no open state.
+- Panels do not overlap in plan or 3D; they only differ by lane.
+- A swing zone is a square of the leaf width and applies to any object whose base is below `DOOR_HEIGHT` (2100 mm), not the opening's height.
 - Frame width and depth affect 3D only; the plan draws no frame.

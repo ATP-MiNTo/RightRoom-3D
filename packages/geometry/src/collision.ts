@@ -94,8 +94,10 @@ export function obbOverlap(a: OBB2, b: OBB2): boolean {
 }
 
 /**
- * Swing zone of a door: a square with the door's width as its side, on one side of the wall.
- * `a` is the wall start, `d` its unit direction, `side` is +1 for the +n side.
+ * Swing zone of a door or casement leaf: a square on one side of the wall. `a` is the wall
+ * start, `d` its unit direction, `side` is +1 for the +n side. Without `leaf` the square's side
+ * is the opening's width. With `leaf` it is that leaf's own width, sitting on the jamb the leaf is
+ * hinged on ('start' is the wall start side), which is how each leaf of a double door is zoned.
  */
 export function swingZone(
   a: { x: number; y: number },
@@ -103,15 +105,18 @@ export function swingZone(
   offset: number,
   width: number,
   side: 1 | -1,
+  leaf?: { width: number; hinge: 'start' | 'end' },
 ): OBB2 {
   const n = { x: -d.y * side, y: d.x * side };
-  const along = offset + width / 2;
-  const out = width / 2;
+  const size = leaf ? leaf.width : width;
+  const from = leaf?.hinge === 'end' ? offset + width - size : offset;
+  const along = from + size / 2;
+  const out = size / 2;
   return {
     cx: a.x + d.x * along + n.x * out,
     cy: a.y + d.y * along + n.y * out,
-    hx: width / 2,
-    hy: width / 2,
+    hx: size / 2,
+    hy: size / 2,
     ux: d.x,
     uy: d.y,
     vx: n.x,

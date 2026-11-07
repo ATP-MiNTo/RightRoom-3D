@@ -30,6 +30,7 @@ Web UI:
 - [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - plan snap helpers: `snapToGrid`, `nearestNode`, `nearestOnWall`, `snapPlanPoint` (used by the opening, column, beam and ceiling tools and the measure tool's grid fallback), `axisDirection`. `axisLock` is unused. The wall tool uses `snapWallPoint` instead; see [wall-snapping.md](wall-snapping.md).
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - `selectTool`, `selectTarget`, drag threshold, guides overlay.
 - [openingDrag.ts](../../apps/web/src/plan2d/openingDrag.ts) - dragging a door or window along its wall; see [openings.md](openings.md).
+- `OpeningSymbol` in [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - one symbol per opening kind (leaves, arcs, panel lines, slide arrows); see [openings.md](openings.md).
 - [wall.tsx](../../apps/web/src/plan2d/tools/wall.tsx), [placement.tsx](../../apps/web/src/plan2d/tools/placement.tsx) - wall, opening, column, beam and ceiling tools.
 - [measure.tsx](../../apps/web/src/plan2d/tools/measure.tsx) - `measureTool`, `snapMeasure`, `MeasureReadout`.
 - [objectDrag.ts](../../apps/web/src/plan2d/objectDrag.ts) - object drags; see [object-snapping.md](object-snapping.md).
@@ -61,7 +62,7 @@ Web UI:
 - [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts), [snapping.test.ts](../../apps/web/src/plan2d/snapping.test.ts), [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts).
 - [plan-cursor.spec.ts](../../e2e/plan-cursor.spec.ts) - computed cursor over objects and walls in each tool.
 - [plan-footprints.spec.ts](../../e2e/plan-footprints.spec.ts) - circle and L polygon on the plan, and hit testing inside a circle.
-- [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - plan coordinates, the measure readout (400 x 350 cm) and dragging a door along its wall.
+- [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - plan coordinates, the measure readout (400 x 350 cm) and dragging a door along its wall, and the six opening kinds drawing different symbols.
 - [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - plan tools in use.
 
 ## Known gaps and decisions

@@ -3,7 +3,7 @@ import { createEmptyProject } from '@rp/schema';
 import { obbBounds } from '@rp/geometry';
 import { planClearance } from '../objects/clearance';
 import { addPreset, updateObject } from '../objects/actions';
-import { addOpening, drawWall } from '../store/actions';
+import { addOpening, drawWall, updateOpening } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { infoOf, itemOf, swingZones } from './objectDrag';
 
@@ -56,5 +56,36 @@ describe('swingZones', () => {
     const zones = swingZones(store().project);
     expect(zones).toHaveLength(1);
     expect(obbBounds(zones[0]!).maxY).toBeLessThanOrEqual(0);
+  });
+
+  const topWall = () =>
+    Object.values(store().project.walls).find((w) => {
+      const a = store().project.nodes[w.startNodeId]!.pos;
+      const b = store().project.nodes[w.endNodeId]!.pos;
+      return a.y === 0 && b.y === 0;
+    })!.id;
+
+  it('gives a casement window a zone and a fixed or sliding window none', () => {
+    const wall = topWall();
+    addOpening(wall, 1000, 'casementWindow', 'left');
+    addOpening(wall, 2500, 'fixedWindow', 'left');
+    addOpening(wall, 3000, 'slidingWindow', 'left');
+    addOpening(wall, 3500, 'slidingDoor', 'left');
+    expect(swingZones(store().project)).toHaveLength(1);
+  });
+
+  it('gives a double door one zone per leaf, each as wide as its leaf', () => {
+    const wall = topWall();
+    const id = addOpening(wall, 2000, 'doubleDoor', 'left')!;
+    updateOpening(id, { leafSplit: 75, activeLeaf: 'left' });
+    const o = store().project.openings[id]!;
+    const zones = swingZones(store().project);
+    expect(zones).toHaveLength(2);
+    expect(zones.map((z) => z.hx * 2)).toEqual([1200, 400]);
+    const bounds = zones.map(obbBounds);
+    expect(bounds[0]!.minX).toBe(o.offset);
+    expect(bounds[0]!.maxX).toBe(o.offset + 1200);
+    expect(bounds[1]!.minX).toBe(o.offset + 1200);
+    expect(bounds[1]!.maxX).toBe(o.offset + o.width);
   });
 });

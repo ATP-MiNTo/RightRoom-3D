@@ -79,3 +79,33 @@ test('a door is dragged along its wall and stops at the wall end', async ({ page
   await dragMm(page, [moved.offset + 1000 + moved.width / 2, 1000], [5400, 1000]);
   await expect.poll(async () => (await openings())[0]!.offset).toBe(4100 - moved.width);
 });
+
+test('each door and window kind draws a different plan symbol', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  const kinds = [
+    'swingDoor',
+    'doubleDoor',
+    'slidingDoor',
+    'fixedWindow',
+    'casementWindow',
+    'slidingWindow',
+  ];
+  const signatures: string[] = [];
+  for (const kind of kinds) {
+    await tool(page, 'opening');
+    await page.getByTestId('opening-type').selectOption(kind);
+    await clickAt(page, 3000, 1000);
+    const symbol = page.locator(`g.opening[data-opening-kind="${kind}"]`);
+    await expect(symbol).toHaveCount(1);
+    signatures.push(
+      await symbol.evaluate((g) =>
+        [...g.querySelectorAll('*')].map((e) => e.getAttribute('class') ?? e.tagName).join(' '),
+      ),
+    );
+    await tool(page, 'select');
+    await page.keyboard.press('Delete');
+    await expect(symbol).toHaveCount(0);
+  }
+  expect(new Set(signatures).size).toBe(kinds.length);
+});

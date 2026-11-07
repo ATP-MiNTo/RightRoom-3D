@@ -2,6 +2,7 @@ import {
   AabbGridIndex,
   aabbToOBB,
   collisionFlags,
+  doubleDoorLeaves,
   footprintOBB,
   obbBounds,
   snapPosition,
@@ -13,7 +14,7 @@ import {
   type SnapNeighbour,
   type WallFaceLine,
 } from '@rp/geometry';
-import { openingSwing, type Id, type Project, type Vec3 } from '@rp/schema';
+import { hasLeaves, hasSwing, openingSwing, type Id, type Project, type Vec3 } from '@rp/schema';
 import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
 import { expandToLeaves } from '../objects/selection';
@@ -82,25 +83,32 @@ export function wallFaceLines(derived: Derived): WallFaceLine[] {
   return lines;
 }
 
-/** Door swing zones as plan rectangles. */
+/**
+ * Swing zones as plan rectangles: one per swing door and casement window, and one per leaf of a
+ * double door, each as wide as its own leaf and on the jamb it is hinged on.
+ */
 export function swingZones(p: Project): OBB2[] {
   const zones: OBB2[] = [];
   for (const o of Object.values(p.openings)) {
-    if (o.kind !== 'swingDoor' && o.kind !== 'doubleDoor') continue;
+    if (!hasSwing(o.kind)) continue;
     const w = p.walls[o.wallId];
     if (!w) continue;
     const a = p.nodes[w.startNodeId]!.pos;
     const b = p.nodes[w.endNodeId]!.pos;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
-    zones.push(
-      swingZone(
-        a,
-        { x: (b.x - a.x) / len, y: (b.y - a.y) / len },
-        o.offset,
-        o.width,
-        openingSwing(o) === 'in' ? -1 : 1,
-      ),
-    );
+    const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const side = openingSwing(o) === 'in' ? -1 : 1;
+    if (hasLeaves(o.kind)) {
+      for (const leaf of doubleDoorLeaves(o))
+        zones.push(
+          swingZone(a, d, o.offset, o.width, side, {
+            width: leaf.u1 - leaf.u0,
+            hinge: leaf.hinge,
+          }),
+        );
+    } else {
+      zones.push(swingZone(a, d, o.offset, o.width, side));
+    }
   }
   return zones;
 }

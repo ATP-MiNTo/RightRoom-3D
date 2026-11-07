@@ -253,6 +253,22 @@ describe('collision', () => {
     expect(right.cx).toBe(550);
   });
 
+  it('sizes a leaf zone by the leaf and puts it on its hinge jamb', () => {
+    const start = swingZone({ x: 0, y: 0 }, { x: 1, y: 0 }, 100, 1600, 1, {
+      width: 900,
+      hinge: 'start',
+    });
+    const end = swingZone({ x: 0, y: 0 }, { x: 1, y: 0 }, 100, 1600, 1, {
+      width: 700,
+      hinge: 'end',
+    });
+    expect([start.cx, start.cy, start.hx, start.hy]).toEqual([550, 450, 450, 450]);
+    // spans 1000 to 1700, the last 700 mm of an opening from 100 to 1700
+    expect([end.cx, end.cy, end.hx, end.hy]).toEqual([1350, 350, 350, 350]);
+    // without a leaf the zone is unchanged
+    expect(swingZone({ x: 0, y: 0 }, { x: 1, y: 0 }, 100, 900, 1).cx).toBe(550);
+  });
+
   it('flags clearance overlap from either side', () => {
     const wardrobe: PlacedItem = {
       ...item('w', 0, 0),

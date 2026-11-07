@@ -11,7 +11,7 @@ While an object is dragged in the plan, up to six placement helpers adjust its p
 - Alignment guides: centres or edges within 5 mm, drawn as guide lines.
 - Grid snap: 1, 5 or 10 cm.
 - Clearance zones: hatched front or side areas, flagged when they overlap another object.
-- Collision: red outline on overlap with objects, walls or door swings (below 2100 mm).
+- Collision: red outline on overlap with objects, walls, or door and casement-window swings (below 2100 mm); a double door zones each leaf.
 
 This matches the PRD. Wall drawing uses a separate snap, described in [plan-view.md](plan-view.md).
 
@@ -71,7 +71,7 @@ Web UI:
 - Clearance overlap is checked only against other objects, not walls or door swings.
 - Surface snap does not snap to the ceiling, or to wall faces on the vertical axis.
 - Arrow-key nudges bypass snapping and collision entirely.
-- Door-swing collision uses a fixed 2100 mm height and ignores sliding doors.
+- Swing collision uses a fixed 2100 mm height and ignores sliding doors and windows.
 - Wall collision uses axis-aligned boxes of wall footprints, which is fine for orthogonal walls.
 - For groups, members are flagged but the group id is not.
 - Rotation has no snapping beyond the rotation step.
