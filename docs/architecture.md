@@ -122,7 +122,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Feature                   | Doc                                                                   | Status  | One line                                                                                 |
 | ------------------------- | --------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
 | Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog. No export or import.                      |
-| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads, with a jump menu. No history panel.|
+| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads, with a jump menu of timed rows. No panel. |
 | Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                                    |
 | Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, grow side, trim, delete.                   |
 | Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids, selectable and renamable. No variant UI. |

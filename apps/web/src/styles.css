@@ -170,6 +170,24 @@ button[aria-pressed='true'] {
   width: 100%;
   text-align: left;
 }
+.history-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.history-time {
+  flex: none;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.history-day {
+  margin-top: 4px;
+  padding: 2px 4px;
+  font-size: 0.75em;
+  font-weight: 600;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
 .history-list button[data-redo='true'] {
   opacity: 0.55;
 }

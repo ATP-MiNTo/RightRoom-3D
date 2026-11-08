@@ -1,5 +1,11 @@
 import type { Patch } from 'immer';
-import type { HistoryEntry, HistoryTargetKind, Id } from '@rp/schema';
+import { orthoIntersectionArea } from '@rp/geometry';
+import type { HistoryEntry, HistoryTargetKind, Id, Opening, Part, Project, Wall } from '@rp/schema';
+import { objectSize } from '../objects/partBox';
+import type { Derived } from './derived';
+import { graphOf, topologyFor } from './graph';
+import { OPENING_KIND_LABEL } from './openingKinds';
+import { roomNamesOnFaces } from './wallRooms';
 
 export const HISTORY_CAP = 5000;
 
@@ -51,9 +57,312 @@ const valueAtPath = (patches: readonly Patch[], path: (string | number)[]): unkn
   return hit?.value ?? null;
 };
 
+/** The project on both sides of a commit, with the derived state that names walls and ceilings. */
+export interface DescribeContext {
+  before: Project;
+  after: Project;
+  derivedBefore?: Derived;
+  derivedAfter?: Derived;
+}
+
+interface Target {
+  targetKind: HistoryTargetKind;
+  targetId: Id;
+  targetName: string;
+  field: string | null;
+  before: unknown;
+  after: unknown;
+}
+
+/** The name a wall goes by: "Wall", plus the rooms on its faces when known. */
+export function wallName(p: Project, derived: Derived | undefined, wallId: Id): string {
+  if (!derived) return 'Wall';
+  const names = [...new Set(roomNamesOnFaces(p, derived, wallId))]
+    .filter((n): n is string => n !== null)
+    .map((n) => n || 'Unnamed room');
+  return names.length ? `Wall (${names.join(' | ')})` : 'Wall';
+}
+
+function ceilingName(p: Project, derived: Derived | undefined, id: Id): string {
+  const polygon = p.ceilings[id]?.polygon;
+  if (!polygon || !derived) return 'Ceiling';
+  const covering = Object.values(p.rooms).filter((r) => {
+    const inner = derived.rooms[r.id]?.inner;
+    return inner !== undefined && orthoIntersectionArea(polygon, inner) > 0;
+  });
+  return covering.length === 1 ? `Ceiling (${covering[0]!.name || 'Unnamed room'})` : 'Ceiling';
+}
+
+const eq = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const idsAt = (patches: readonly Patch[], table: string): Id[] => [
+  ...new Set(
+    patches.filter((p) => p.path[0] === table && p.path.length >= 2).map((p) => String(p.path[1])),
+  ),
+];
+
+/** True when the patch list adds or removes the whole entity. */
+function wholeChange(patches: readonly Patch[], table: string, id: Id): 'add' | 'remove' | null {
+  const hit = patches.find((p) => p.path.length === 2 && p.path[0] === table && p.path[1] === id);
+  return hit && hit.op !== 'replace' ? hit.op : null;
+}
+
+const WALL_KEYS: [string, (w: Wall) => unknown][] = [
+  ['thickness', (w) => w.thickness],
+  ['grow', (w) => w.grow],
+  ...(['left', 'right'] as const).flatMap((side) =>
+    (['skirting', 'crown'] as const).flatMap((kind) =>
+      (['height', 'depth'] as const).map((dim): [string, (w: Wall) => unknown] => [
+        `faces.${side}.${kind}.${dim}`,
+        (w) => w.faces[side][kind]?.[dim],
+      ]),
+    ),
+  ),
+];
+
+const OPENING_KEYS: [string, (o: Opening) => unknown][] = [
+  ['kind', (o) => o.kind],
+  ['width', (o) => o.width],
+  ['height', (o) => o.height],
+  ['sill', (o) => o.sill],
+  ['offset', (o) => o.offset],
+  ['frameWidth', (o) => o.frame.width],
+  ['frameDepth', (o) => o.frame.depth],
+  ['swing', (o) => o.swing],
+  ['hinge', (o) => o.hinge],
+  ['activeLeaf', (o) => o.activeLeaf],
+  ['leafSplit', (o) => o.leafSplit],
+  ['panels', (o) => o.panels],
+  ['fixedPanel', (o) => o.fixedPanel],
+];
+
+/** Compares two entities through a fixed list of fields; the first that differs wins. */
+function firstDiff<T>(
+  a: T,
+  b: T,
+  keys: readonly [string, (x: T) => unknown][],
+): { field: string; before: unknown; after: unknown } | null {
+  for (const [field, get] of keys) {
+    const x = get(a) ?? null;
+    const y = get(b) ?? null;
+    if (!eq(x, y)) return { field, before: x, after: y };
+  }
+  return null;
+}
+
+/** Add or delete of a whole entity: the value is kept on the side that has it. */
+function wholeTarget(
+  kind: HistoryTargetKind,
+  id: Id,
+  name: string,
+  op: 'add' | 'remove',
+  patches: readonly Patch[],
+  inverse: readonly Patch[],
+): Target {
+  const path = [kind === 'object' ? 'objects' : kind === 'ceiling' ? 'ceilings' : `${kind}s`, id];
+  return {
+    targetKind: kind,
+    targetId: id,
+    targetName: name,
+    field: null,
+    before: op === 'add' ? null : valueAtPath(inverse, path),
+    after: op === 'add' ? valueAtPath(patches, path) : null,
+  };
+}
+
+function wallTarget(patches: Patch[], inverse: Patch[], c: DescribeContext): Target | null {
+  for (const id of idsAt(patches, 'walls')) {
+    const op = wholeChange(patches, 'walls', id);
+    if (op) {
+      const [p, d] = op === 'add' ? [c.after, c.derivedAfter] : [c.before, c.derivedBefore];
+      return wholeTarget('wall', id, wallName(p, d, id), op, patches, inverse);
+    }
+    const a = c.before.walls[id];
+    const b = c.after.walls[id];
+    const diff = a && b && firstDiff(a, b, WALL_KEYS);
+    if (diff) {
+      const name = wallName(c.after, c.derivedAfter, id);
+      return { targetKind: 'wall', targetId: id, targetName: name, ...diff };
+    }
+  }
+  return null;
+}
+
+const centre = (p: Project, w: Wall) => {
+  const a = p.nodes[w.startNodeId]!.pos;
+  const b = p.nodes[w.endNodeId]!.pos;
+  return { len: Math.hypot(b.x - a.x, b.y - a.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+};
+
+/** Walls whose end nodes moved: the one whose length changed most, or a plain move. */
+function movedWallTarget(patches: Patch[], c: DescribeContext): Target | null {
+  const moved = new Set(
+    idsAt(patches, 'nodes').filter((id) => c.before.nodes[id] && c.after.nodes[id]),
+  );
+  if (moved.size === 0) return null;
+  // Walls on the moved nodes, from the memoised topology rather than a scan of every wall.
+  const topo = topologyFor(graphOf(c.after));
+  const wallIds = new Set([...moved].flatMap((n) => topo.get(n) ?? []));
+  const walls = [...wallIds].filter((id) => c.before.walls[id]).map((id) => c.after.walls[id]!);
+  if (walls.length === 0) return null;
+  // The panel shows and takes the inner-face length of the wall in a room. Derived already holds
+  // each room's inner edges, so read them from there instead of detecting rooms again.
+  const lengths = (w: Wall): [number, number] => {
+    const faces = c.derivedBefore?.faceRooms.get(w.id);
+    const roomId = [faces?.left, faces?.right].filter((r): r is Id => !!r).sort()[0];
+    const was = roomId ? innerEdgeLength(c.derivedBefore, roomId, w.id) : null;
+    const now = roomId ? innerEdgeLength(c.derivedAfter, roomId, w.id) : null;
+    if (was !== null && now !== null) return [was, now];
+    return [
+      Math.round(centre(c.before, c.before.walls[w.id]!).len),
+      Math.round(centre(c.after, w).len),
+    ];
+  };
+  let best: { w: Wall; was: number; now: number } | null = null;
+  for (const w of walls) {
+    const [was, now] = lengths(w);
+    if (!best || Math.abs(now - was) > Math.abs(best.now - best.was)) best = { w, was, now };
+  }
+  const name = wallName(c.after, c.derivedAfter, best!.w.id);
+  const base = { targetKind: 'wall' as const, targetId: best!.w.id, targetName: name };
+  if (best!.was !== best!.now) {
+    return { ...base, field: 'length', before: best!.was, after: best!.now };
+  }
+  const first = walls[0]!;
+  return {
+    targetKind: 'wall',
+    targetId: first.id,
+    targetName: wallName(c.after, c.derivedAfter, first.id),
+    field: 'position',
+    before: roundPoint(centre(c.before, c.before.walls[first.id]!).mid),
+    after: roundPoint(centre(c.after, first).mid),
+  };
+}
+
+function innerEdgeLength(d: Derived | undefined, roomId: Id, wallId: Id): number | null {
+  const edge = d?.rooms[roomId]?.edges.find((e) => e.wallId === wallId);
+  return edge ? Math.round(Math.hypot(edge.to.x - edge.from.x, edge.to.y - edge.from.y)) : null;
+}
+
+const roundPoint = (v: { x: number; y: number }) => ({ x: Math.round(v.x), y: Math.round(v.y) });
+
+function openingTarget(patches: Patch[], inverse: Patch[], c: DescribeContext): Target | null {
+  for (const id of idsAt(patches, 'openings')) {
+    const op = wholeChange(patches, 'openings', id);
+    const o = c.after.openings[id] ?? c.before.openings[id];
+    if (!o) continue;
+    const name = OPENING_KIND_LABEL[o.kind];
+    if (op) return wholeTarget('opening', id, name, op, patches, inverse);
+    const diff = firstDiff(c.before.openings[id]!, c.after.openings[id]!, OPENING_KEYS);
+    if (diff) return { targetKind: 'opening', targetId: id, targetName: name, ...diff };
+  }
+  return null;
+}
+
+const partsOfObject = (p: Project, id: Id): Part[] =>
+  (p.objects[id]?.partIds ?? []).map((pid) => p.parts[pid]).filter((x): x is Part => !!x);
+
+function objectDiff(c: DescribeContext, id: Id) {
+  const a = c.before.objects[id];
+  const b = c.after.objects[id];
+  if (!a || !b) return null;
+  // Rotation is checked before position, so rotating several objects about their centre reads as
+  // a rotation of the first, not as a move.
+  for (const axis of ['y', 'x', 'z'] as const) {
+    if (a.rotation[axis] !== b.rotation[axis]) {
+      return { field: `rotation.${axis}`, before: a.rotation[axis], after: b.rotation[axis] };
+    }
+  }
+  if (a.position.x !== b.position.x || a.position.z !== b.position.z) {
+    return { field: 'position', before: { ...a.position }, after: { ...b.position } };
+  }
+  if (a.position.y !== b.position.y) {
+    return { field: 'position.y', before: a.position.y, after: b.position.y };
+  }
+  if (a.name !== b.name) return { field: 'name', before: a.name, after: b.name };
+  const sa = objectSize(partsOfObject(c.before, id));
+  const sb = objectSize(partsOfObject(c.after, id));
+  for (const [field, key] of [
+    ['width', 'w'],
+    ['depth', 'd'],
+    ['height', 'h'],
+  ] as const) {
+    if (sa[key] !== sb[key]) return { field, before: sa[key], after: sb[key] };
+  }
+  if (a.locked !== b.locked) return { field: 'locked', before: a.locked, after: b.locked };
+  if (a.hidden !== b.hidden) return { field: 'hidden', before: a.hidden, after: b.hidden };
+  return null;
+}
+
+function objectTarget(patches: Patch[], inverse: Patch[], c: DescribeContext): Target | null {
+  const ids = [
+    ...idsAt(patches, 'objects'),
+    ...idsAt(patches, 'parts').flatMap((pid) => {
+      const owner = c.after.parts[pid]?.objectId ?? c.before.parts[pid]?.objectId;
+      return owner ? [owner] : [];
+    }),
+  ];
+  for (const id of new Set(ids)) {
+    const op = wholeChange(patches, 'objects', id);
+    const o = c.after.objects[id] ?? c.before.objects[id];
+    if (!o) continue;
+    if (op) return wholeTarget('object', id, o.name, op, patches, inverse);
+    const diff = objectDiff(c, id);
+    if (diff) return { targetKind: 'object', targetId: id, targetName: o.name, ...diff };
+  }
+  return null;
+}
+
+const flatHeight = (p: Project, id: Id): number | null => {
+  const shape = p.ceilings[id]?.shape;
+  return shape?.kind === 'flat' ? shape.height : null;
+};
+
+function ceilingTarget(patches: Patch[], inverse: Patch[], c: DescribeContext): Target | null {
+  const ids = idsAt(patches, 'ceilings');
+  for (const id of ids) {
+    const a = c.before.ceilings[id];
+    const b = c.after.ceilings[id];
+    if (a && b && !eq(a.shape, b.shape)) {
+      return {
+        targetKind: 'ceiling',
+        targetId: id,
+        targetName: ceilingName(c.after, c.derivedAfter, id),
+        field: 'height',
+        before: flatHeight(c.before, id),
+        after: flatHeight(c.after, id),
+      };
+    }
+  }
+  for (const id of ids) {
+    const op = wholeChange(patches, 'ceilings', id);
+    if (!op) continue;
+    const [p, d] = op === 'add' ? [c.after, c.derivedAfter] : [c.before, c.derivedBefore];
+    return wholeTarget('ceiling', id, ceilingName(p, d, id), op, patches, inverse);
+  }
+  return null;
+}
+
+function roomTarget(patches: Patch[], c: DescribeContext): Target | null {
+  for (const id of idsAt(patches, 'rooms')) {
+    const a = c.before.rooms[id];
+    const b = c.after.rooms[id];
+    if (a && b && a.name !== b.name) {
+      return {
+        targetKind: 'room',
+        targetId: id,
+        targetName: b.name,
+        field: 'name',
+        before: a.name,
+        after: b.name,
+      };
+    }
+  }
+  return null;
+}
+
 /**
- * Describes a commit from its first patch: which entity changed, which field, and the values
- * before and after. Only JSON-safe values are kept (undefined becomes null).
+ * Describes a commit by the thing the user changed: the entity, the field, the values before and
+ * after, and the entity's name at that moment. Falls back to the first patch.
  */
 export function describeEntry(
   projectId: Id,
@@ -61,7 +370,26 @@ export function describeEntry(
   label: string,
   patches: Patch[],
   inverse: Patch[],
+  ctx: DescribeContext,
 ): HistoryEntry {
+  const smart =
+    wallTarget(patches, inverse, ctx) ??
+    movedWallTarget(patches, ctx) ??
+    openingTarget(patches, inverse, ctx) ??
+    objectTarget(patches, inverse, ctx) ??
+    ceilingTarget(patches, inverse, ctx) ??
+    roomTarget(patches, ctx);
+  if (smart) {
+    return {
+      projectId,
+      seq,
+      at: new Date().toISOString(),
+      label,
+      ...smart,
+      patches,
+      inverse,
+    };
+  }
   const first = primaryPatch(patches);
   const table = first?.path[0] as string | undefined;
   const targetKind = (table && KIND_BY_TABLE[table]) || 'project';
