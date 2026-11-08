@@ -10,7 +10,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 
 /**
- * Only installed in builds made with VITE_E2E=1. Lets Playwright read timings, geometry
+ * Only installed in builds made with `vite build --mode e2e` (pnpm build:e2e), which sets VITE_E2E to 1. Lets Playwright read timings, geometry
  * reports and rendered bounds that the DOM does not expose.
  */
 export function installTestHooks(): void {

@@ -52,7 +52,7 @@ Scripts:
 
 ## Rules and invariants
 
-- Test hooks exist only in builds made with `VITE_E2E=1`, which only `pnpm build:e2e` sets. `pnpm build` is the production build and drops them. `scripts/check-bundle.mjs` (`pnpm bundle-check`) fails if `__RP_TEST__` appears in any `dist/assets/*.js`, so run it right after `pnpm build`; CI and `pnpm check` build the e2e variant only afterwards.
+- Test hooks exist only in builds made with Vite mode `e2e` (`vite build --mode e2e`), which only `pnpm build:e2e` uses. [vite.config.ts](../../apps/web/vite.config.ts) maps that mode to `import.meta.env.VITE_E2E = '1'` through `define`, so no `.env` file (git-ignored) and no shell variable syntax are needed and the script works on Windows, macOS and Linux. Other modes use `process.env.VITE_E2E` if set, else empty. `pnpm build` is the production build and drops them. `scripts/check-bundle.mjs` (`pnpm bundle-check`) fails if `__RP_TEST__` appears in any `dist/assets/*.js`, so run it right after `pnpm build`; CI and `pnpm check` build the e2e variant only afterwards.
 - Unit tests for `geometry`, `units` and `schema` keep 90% line coverage.
 - Component tests cover key UI; e2e tests cover the PRD acceptance checks.
 - E2E port note: Playwright serves the preview on port 4173 and reuses a server that is already listening there when not in CI. A stale preview from an older build, or another project on that port, makes specs run against the wrong build. Stop it before running `pnpm e2e` if results look wrong.
