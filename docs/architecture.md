@@ -12,8 +12,10 @@ A pnpm monorepo. Everything runs in the browser; there is no backend.
 - `packages/geometry` - pure geometry: wall graph, rooms, footprints, meshes, ceilings, resize,
   snapping, collision. No UI, no storage, no three.js.
 - `packages/units` - integer millimetre helpers, length parsing and formatting.
+- `packages/calibration` - pure pixel math for texture calibration on RGBA buffers (homography, flatten, neutral light, even out, hue, seamless, relief). No DOM, canvas, three.js or storage.
 - `apps/web` - the app: `store/` (Zustand + Immer), `persistence/` (Dexie), `plan2d/` (SVG plan),
-  `viewport3d/` (react-three-fiber), `objects/`, `workers/`, `app/` (shell, toolbar, panels).
+  `viewport3d/` (react-three-fiber), `objects/`, `materials/` (photo upload and the calibration popup),
+  `workers/` (geometry and calibration), `app/` (shell, toolbar, panels).
 - `e2e` - Playwright specs. `scripts/` - bundle gate and docs check.
 - `services/converter` - placeholder for the phase 2 converter. No code.
 
@@ -104,7 +106,7 @@ See [projects-and-persistence.md](features/projects-and-persistence.md).
 
 ## Testing layers
 
-- Unit tests for `geometry`, `units` and `schema`, with a 90% line coverage gate.
+- Unit tests for `geometry`, `units`, `schema` and `calibration`, with a 90% line coverage gate.
 - Component tests with Testing Library for key UI. Web code is not in the coverage gate.
 - Playwright e2e for acceptance checks. Test hooks exist only in builds made with `pnpm build:e2e` (Vite mode `e2e`).
 - `pnpm check` runs docs-check, typecheck, lint, format check, coverage tests, build, bundle check
@@ -134,12 +136,12 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Object snapping           | [object-snapping.md](features/object-snapping.md)                     | Built   | Drag-time helpers: surface, edge, guides, grid, collision, clearance.                    |
 | Items panel               | [items-panel.md](features/items-panel.md)                             | Built   | Properties and Items tabs; every object as a row, with range selection.                 |
 | Library                   | [library.md](features/library.md)                                     | Partial | Custom items shared across projects, linked or detached copies.                          |
-| Materials                 | [materials.md](features/materials.md)                                 | Partial | Global material library with colour fills and roughness, applied to wall faces, floors, ceiling sections, objects and parts. No photos or calibration. |
+| Materials                 | [materials.md](features/materials.md)                                 | Built   | Global material library: colour fills and calibrated photo materials (upload, calibration popup, real-scale textures), applied to wall faces, floors, ceiling sections, objects and parts. WebP textures, no KTX2 yet. |
 | GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                          |
 | 3D maker                  | [maker.md](features/maker.md)                                         | Built   | Boxes, cylinders and spheres with subtract, baked to a GLB library item.                |
-| 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with fixed colours.                    |
+| 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with library colours and real-scale textures. |
 | Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | One fixed two-light rig and tone mapping. No sources, moods or quality levels.           |
-| Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, and the geometry worker pipeline.                                |
+| Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, the geometry worker pipeline and the calibration worker.         |
 | Layout                    | [layout.md](features/layout.md)                                       | Built   | Default, Full screen, Split and Overlay modes; floating Properties. Stored per device. |
 | Property hints            | [property-hints.md](features/property-hints.md)                       | Built   | Circled "i" beside property labels explains each in one sentence.               |
 | App theme                 | [app-theme.md](features/app-theme.md)                                 | Built   | Light, Dark or Auto colour theme; the 3D background follows it, the lights do not. |
@@ -147,6 +149,6 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 
 Not built yet, with no doc until work starts: lighting sources
-and moods, render quality levels, walk and top-down cameras, variants UI and compare, history
+and moods, render quality levels and KTX2 texture compression, walk and top-down cameras, variants UI and compare, history
 panel, project zip export and import, PNG and PDF export, storage warnings, offline install, and
 the phase 2 converter.

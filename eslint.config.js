@@ -73,6 +73,8 @@ export default tseslint.config(
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'off',
       '@typescript-eslint/unbound-method': 'off',
+      // mock implementations are async to match the real signature, not to await
+      '@typescript-eslint/require-await': 'off',
     },
   },
   {

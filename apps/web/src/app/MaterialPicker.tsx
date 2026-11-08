@@ -1,11 +1,7 @@
 import type { Id } from '@rp/schema';
 import { useMemo } from 'react';
-import {
-  materialColorHex,
-  selectMaterialIds,
-  useMaterial,
-  useMaterials,
-} from '../store/materialStore';
+import { useSwatchBackground } from '../materials/thumbnails';
+import { selectMaterialIds, useMaterial, useMaterials } from '../store/materialStore';
 import { MIXED_MATERIAL } from '../store/surfaceMaterials';
 import { useUiStore } from '../store/uiStore';
 
@@ -41,7 +37,7 @@ export function MaterialPicker({
   const material = useMaterial(mixed ? undefined : value);
   // an applied id that is no longer in the library: shown, and drawn in the default colour
   const missing = value !== undefined && !mixed && !material;
-  const swatch = material ? materialColorHex(material) : null;
+  const swatch = useSwatchBackground(material);
   return (
     <div className="field material-picker">
       <label htmlFor={id}>{label}</label>

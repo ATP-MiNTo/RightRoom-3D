@@ -7,10 +7,11 @@ furnished with parametric objects and GLB models. Background: [docs/PRD.md](docs
 ## Repo map
 
 - `apps/web` - Vite, React 19, react-three-fiber. `store/` (Zustand + Immer), `persistence/`
-  (Dexie), `plan2d/`, `viewport3d/`, `objects/`, `workers/`, `app/`.
+  (Dexie), `plan2d/`, `viewport3d/`, `objects/`, `materials/`, `workers/`, `app/`.
 - `packages/schema` - types, zod schemas, migrations, integrity checks.
 - `packages/geometry` - pure geometry, no UI or storage.
 - `packages/units` - integer mm helpers and length parsing.
+- `packages/calibration` - pure pixel math for texture calibration (no DOM or canvas).
 - `e2e` - Playwright specs. `scripts/check-bundle.mjs` - bundle size gate.
   `scripts/check-docs.mjs` - docs drift check.
 - `docs` - PRD, tech spec, `architecture.md` and one doc per feature in `docs/features/`.
@@ -79,7 +80,7 @@ zod on every read and on import.
 
 ## Testing
 
-Unit tests for `geometry`, `units` and `schema` (coverage gate 90% lines). Component tests for key
+Unit tests for `geometry`, `units`, `schema` and `calibration` (coverage gate 90% lines). Component tests for key
 UI with Testing Library. Playwright e2e for the acceptance checks; test hooks exist only when built
 with `pnpm build:e2e` (Vite mode `e2e`).
 

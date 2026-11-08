@@ -6,6 +6,7 @@ import { useUiStore } from '../store/uiStore';
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
 import { useSceneVersion } from './geometryClient';
 import { meshCache, toGeometry } from './meshCache';
+import { textureCache } from './textureCache';
 
 export const SURFACES = {
   wall: { name: 'walls', material: { color: '#e8e2d6', roughness: 0.9 } },
@@ -70,13 +71,30 @@ export interface Surfaces {
   groups: Record<GroupedKey, Map<string, Mesh>>;
 }
 
-/** Colour and roughness for a group: the surface default, or the library material when it exists. */
-function styleOf(surface: GroupedKey, key: string): { color: string; roughness: number } {
+/**
+ * Makes a group's three.js material match its library material: colour and roughness for a colour
+ * fill; for a photo material, the albedo and normal textures once they are loaded (white base
+ * colour, so the photo shows true), or the flat fallback colour until then.
+ */
+function styleMaterial(target: MeshStandardMaterial, surface: GroupedKey, key: string): void {
   const base = SURFACES[surface].material;
   const material = key === NO_MATERIAL ? undefined : useMaterials.getState().items[key];
-  return material
-    ? { color: materialColorHex(material), roughness: material.roughness }
-    : { color: base.color, roughness: base.roughness };
+  const textures = textureCache.get(material);
+  if (!material) {
+    target.color.set(base.color);
+    target.roughness = base.roughness;
+  } else {
+    target.color.set(textures ? '#ffffff' : materialColorHex(material));
+    target.roughness = material.roughness;
+  }
+  const map = textures?.map ?? null;
+  const normalMap = textures?.normalMap ?? null;
+  if (target.map !== map || target.normalMap !== normalMap) {
+    // a map appearing or going away changes the shader, so the program is rebuilt
+    target.map = map;
+    target.normalMap = normalMap;
+    target.needsUpdate = true;
+  }
 }
 
 export function createSurfaces(): Surfaces {
@@ -124,30 +142,39 @@ export function syncGroups(
       setGeometry(existing, toGeometry(mesh));
       continue;
     }
-    const base = SURFACES[surface].material;
-    const created = new Mesh(
-      toGeometry(mesh),
-      new MeshStandardMaterial({ ...base, ...styleOf(surface, key) }),
-    );
+    const material = new MeshStandardMaterial({ ...SURFACES[surface].material });
+    styleMaterial(material, surface, key);
+    const created = new Mesh(toGeometry(mesh), material);
     created.name = `${SURFACES[surface].name}:${key}`;
     surfaces.group.add(created);
     map.set(key, created);
   }
 }
 
-/** Re-reads library colours and roughness into the existing materials. No geometry changes. */
+/** Re-reads library colours, roughness and textures into the existing materials. No geometry changes. */
 export function restyleGroups(surfaces: Surfaces): void {
   for (const surface of GROUPED) {
     for (const [key, mesh] of surfaces.groups[surface]) {
-      const { color, roughness } = styleOf(surface, key);
-      const material = mesh.material as MeshStandardMaterial;
-      material.color.set(color);
-      material.roughness = roughness;
+      styleMaterial(mesh.material as MeshStandardMaterial, surface, key);
     }
   }
 }
 
 let active: Surfaces | null = null;
+
+/** Largest minus smallest u and v of a geometry, in UV units (metres). */
+function uvSpanOf(geometry: BufferGeometry): { u: number; v: number } {
+  const uv = geometry.getAttribute('uv');
+  if (!uv || uv.count === 0) return { u: 0, v: 0 };
+  let [u0, u1, v0, v1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let i = 0; i < uv.count; i++) {
+    u0 = Math.min(u0, uv.getX(i));
+    u1 = Math.max(u1, uv.getX(i));
+    v0 = Math.min(v0, uv.getY(i));
+    v1 = Math.max(v1, uv.getY(i));
+  }
+  return { u: u1 - u0, v: v1 - v0 };
+}
 
 /** One entry per material group in the 3D view, for E2E checks. */
 export function materialGroupsInfo(): {
@@ -155,6 +182,13 @@ export function materialGroupsInfo(): {
   key: string;
   color: string;
   roughness: number;
+  /** Whether an albedo texture is applied. */
+  map: boolean;
+  normalMap: boolean;
+  /** The albedo texture's repeat (tiles per metre of UV), or null without a texture. */
+  repeat: { x: number; y: number } | null;
+  /** How far the group's UVs run in metres (largest minus smallest), for counting tiles. */
+  uvSpan: { u: number; v: number };
 }[] {
   if (!active) return [];
   return GROUPED.flatMap((surface) =>
@@ -165,6 +199,10 @@ export function materialGroupsInfo(): {
         key,
         color: `#${material.color.getHexString()}`,
         roughness: material.roughness,
+        map: material.map !== null,
+        normalMap: material.normalMap !== null,
+        repeat: material.map ? { x: material.map.repeat.x, y: material.map.repeat.y } : null,
+        uvSpan: uvSpanOf(mesh.geometry),
       };
     }),
   );
@@ -224,8 +262,14 @@ export function LevelGeometry() {
       restyleGroups(surfaces);
       invalidate();
     });
+    // textures arrive (or are disposed) after the material itself
+    const unsubscribeTextures = textureCache.subscribe(() => {
+      restyleGroups(surfaces);
+      invalidate();
+    });
     return () => {
       unsubscribe();
+      unsubscribeTextures();
       if (active === surfaces) active = null;
     };
   }, [surfaces, invalidate]);

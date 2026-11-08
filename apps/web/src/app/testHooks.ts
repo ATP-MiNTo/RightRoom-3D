@@ -44,17 +44,21 @@ export function installTestHooks(): void {
           }
         : null;
     },
-    /** The 3D material groups of walls, floors and ceilings: surface, material key, colour. */
+    /** The 3D material groups of walls, floors and ceilings: surface, material key, colour, texture and its repeat. */
     materialGroups: materialGroupsInfo,
     /** Colours and roughness of the rendered meshes of an object, one entry per part mesh. */
     objectColors: (id: string) => {
       const g = objectGroups.get(id);
       if (!g) return null;
-      const out: { color: string; roughness: number }[] = [];
+      const out: { color: string; roughness: number; map: boolean }[] = [];
       g.traverse((o) => {
         const m = (o as Mesh).material as MeshStandardMaterial | undefined;
         if (m && 'roughness' in m)
-          out.push({ color: `#${m.color.getHexString()}`, roughness: m.roughness });
+          out.push({
+            color: `#${m.color.getHexString()}`,
+            roughness: m.roughness,
+            map: m.map !== null,
+          });
       });
       return out;
     },

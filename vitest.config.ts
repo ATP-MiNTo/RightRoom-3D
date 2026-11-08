@@ -22,7 +22,12 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      include: ['packages/geometry/src/**', 'packages/units/src/**', 'packages/schema/src/**'],
+      include: [
+        'packages/geometry/src/**',
+        'packages/units/src/**',
+        'packages/schema/src/**',
+        'packages/calibration/src/**',
+      ],
       exclude: ['**/*.test.ts', '**/index.ts'],
       reporter: ['text-summary', 'text', 'lcov'],
       thresholds: {
@@ -30,6 +35,7 @@ export default defineConfig({
         'packages/geometry/src/**': { lines: 90 },
         'packages/schema/src/**': { lines: 90 },
         'packages/units/src/**': { lines: 90 },
+        'packages/calibration/src/**': { lines: 90 },
       },
     },
   },

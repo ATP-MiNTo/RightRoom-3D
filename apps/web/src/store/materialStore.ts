@@ -1,5 +1,13 @@
 import { create } from 'zustand';
-import { createColorMaterial, newId, type Id, type Material } from '@rp/schema';
+import {
+  createColorMaterial,
+  materialSchema,
+  newId,
+  type CalibrationSettings,
+  type Id,
+  type Material,
+} from '@rp/schema';
+import { roundMm, type Mm } from '@rp/units';
 import { getDb } from '../persistence/db';
 import { deleteMaterial, listMaterials, putMaterial } from '../persistence/materials';
 import { guarded } from '../persistence/storage';
@@ -34,6 +42,19 @@ export const FALLBACK_MATERIAL_HEX = '#cccccc';
 /** The flat colour to draw a material with; photo materials and missing ones fall back to grey. */
 export function materialColorHex(material: Material | undefined): string {
   return material?.source.kind === 'color' ? material.source.hex : FALLBACK_MATERIAL_HEX;
+}
+
+/** What a calibrated photo material is made of; the popup builds it and `savePhotoMaterial` stores it. */
+export interface PhotoMaterialInput {
+  name: string;
+  originalAssetId: string;
+  albedoAssetId: string;
+  /** Absent when the material has no relief. */
+  normalAssetId?: string;
+  realSize: { w: Mm; h: Mm };
+  tiling: 'repeat' | 'mirror' | 'stretch';
+  calibration: CalibrationSettings;
+  roughness: number;
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -76,6 +97,49 @@ export function updateMaterial(id: Id, patch: Partial<Omit<Material, 'id'>>): Pr
     const next: Material = { ...current, ...patch, id };
     if (patch.roughness !== undefined) next.roughness = clamp01(patch.roughness);
     return save(next);
+  });
+}
+
+function photoMaterial(id: Id, input: PhotoMaterialInput): Material {
+  const { normalAssetId, realSize } = input;
+  return materialSchema.parse({
+    id,
+    name: input.name.trim(),
+    roughness: clamp01(input.roughness),
+    source: {
+      kind: 'photo',
+      originalAssetId: input.originalAssetId,
+      albedoAssetId: input.albedoAssetId,
+      ...(normalAssetId ? { normalAssetId } : {}),
+      realSize: { w: roundMm(realSize.w), h: roundMm(realSize.h) },
+      tiling: input.tiling,
+      calibration: input.calibration,
+    },
+  });
+}
+
+/** Stores a new photo material built from baked assets. Resolves to its id, or null on failure. */
+export function addPhotoMaterial(input: PhotoMaterialInput): Promise<Id | null> {
+  return enqueue(async () => {
+    const built = await guarded('Could not save the material', () =>
+      Promise.resolve(photoMaterial(newId(), input)),
+    );
+    return built && (await save(built)) ? built.id : null;
+  });
+}
+
+/**
+ * Replaces everything a calibration produces on an existing photo material (assets, size,
+ * tiling, settings, roughness, name). The earlier albedo and normal assets stay in the assets
+ * table: assets are content addressed and may be shared, and nothing collects them yet.
+ */
+export function updatePhotoMaterial(id: Id, input: PhotoMaterialInput): Promise<boolean> {
+  return enqueue(async () => {
+    if (useMaterials.getState().items[id]?.source.kind !== 'photo') return false;
+    const built = await guarded('Could not save the material', () =>
+      Promise.resolve(photoMaterial(id, input)),
+    );
+    return built ? save(built) : false;
   });
 }
 

@@ -35,7 +35,7 @@ Persistence:
 - [projects.ts](../../apps/web/src/persistence/projects.ts) - `listProjects`, `createProject`, `renameProject`, `deleteProject`, `lastProjectId`, `setLastProject`.
 - [load.ts](../../apps/web/src/persistence/load.ts) - `openProject`: one transaction reads the project, newest history rows, cursor and library; `meshAssetHashes` picks the assets to load.
 - [autosave.ts](../../apps/web/src/persistence/autosave.ts) - `startAutosave`, `flushNow`, `requestPersistence`.
-- [assets.ts](../../apps/web/src/persistence/assets.ts) - `putAsset` (SHA-256 content addressed), `loadAssets`, `cachedAsset`, `cacheAsset`.
+- [assets.ts](../../apps/web/src/persistence/assets.ts) - `putAsset` (SHA-256 content addressed), `putAssets` (the same for several blobs with one `bulkGet` and one `bulkPut`), `loadAssets` (one `bulkGet` for the hashes not in memory), `cachedAsset`, `cacheAsset`.
 - [library.ts](../../apps/web/src/persistence/library.ts) - `putLibraryItem`, `listLibrary`, `getLibraryItem`.
 - [materials.ts](../../apps/web/src/persistence/materials.ts) - `listMaterials`, `putMaterial`, `putMaterials`, `deleteMaterial`.
 - [storage.ts](../../apps/web/src/persistence/storage.ts) - `guarded` wrapper for storage calls that may throw.
@@ -51,7 +51,7 @@ Web UI:
 1. Boot: `App` effect calls `bootstrap` -> `startAutosave` -> `loadMaterials` (all materials, one read) -> `lastProjectId` -> `switchProject(id)`: `flushSave`, `openProject`, then `cancelAllTools`, `clearSelection`, library set, `loadProject`, `syncLinkedItems` (one unrecorded commit, see [library.md](library.md)), `setLastProject`. If nothing opens, `createProject(db, "My home")` then `loadProject`.
 2. Save: `commit` -> autosave subscription (ignores `load` and `init` changes) -> 500 ms timer -> `flushNow`: `drainJournal`, status "saving", `requestPersistence`, one transaction that puts the full project document, deletes history rows after `journal.deleteAfter`, bulk-puts new rows, trims rows beyond the cap, and puts the cursor and `lastProject`. On error `mergeJournal` returns the rows to the journal and status becomes "error".
 3. Projects dialog: open -> `switchProject`. Rename the current project -> `commit("Rename project")` plus `flushSave` (this is a history entry). Rename another project -> `renameProject` (direct write, no history). Delete -> `deleteProject` removes project, history rows and cursor in one transaction; the UI disables delete for the open project. Create -> `createProject` then `switchProject`.
-4. Assets: GLB import calls `putAsset`; bytes are cached in memory, and `loadAssets` bulk-reads the project's mesh assets when a project opens. A mesh whose bytes are still not in memory (a library GLB placed into a project opened in a later session) is read from IndexedDB on demand by `parseGlb`.
+4. Assets: GLB import calls `putAsset`; the material pipeline calls `putAssets` for an uploaded photo (the downscaled original) and for the baked albedo and normal textures (WebP, see [materials.md](materials.md)); bytes are cached in memory, and `loadAssets` bulk-reads the project's mesh assets when a project opens. A mesh whose bytes are still not in memory (a library GLB placed into a project opened in a later session) is read from IndexedDB on demand by `parseGlb`.
 
 ## Rules and invariants
 
@@ -66,7 +66,7 @@ Web UI:
 - [glbParse.test.ts](../../apps/web/src/viewport3d/glbParse.test.ts) - a model that is only in `db.assets` loads and parses; a failed parse is retried.
 - [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - autosave, `openProject`, project list operations, history load, open-time library sync saved without history rows.
 - [ProjectsDialog.test.tsx](../../apps/web/src/app/ProjectsDialog.test.tsx) - rename.
-- [materials.test.ts](../../apps/web/src/persistence/materials.test.ts) - the version 1 to 2 upgrade keeps existing data.
+- [materials.test.ts](../../apps/web/src/persistence/materials.test.ts) - the version 1 to 2 upgrade keeps existing data. `putAssets` is covered through [uploadPhoto.test.ts](../../apps/web/src/materials/uploadPhoto.test.ts), [CalibrationDialog.test.tsx](../../apps/web/src/materials/CalibrationDialog.test.tsx) and [thumbnails.test.ts](../../apps/web/src/materials/thumbnails.test.ts).
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - `parseProject`, migration framework, `checkIntegrity`.
 - [persistence.spec.ts](../../e2e/persistence.spec.ts) - reload keeps the drawing and undo; reloading twice keeps the same project.
 
@@ -75,7 +75,7 @@ Web UI:
 - No `.roomplan` export or import, no `navigator.storage.estimate` use, no quota warning, no backup reminder, no PWA.
 - The `snapshots` table is never written (TECH_SPEC expects periodic snapshots and history roll-up). The history cap just deletes the oldest rows.
 - The whole project document is rewritten on every flush (TECH_SPEC expects patches).
-- Assets are never garbage-collected. Deleting a project leaves its assets.
+- Assets are never garbage-collected. Deleting a project leaves its assets; deleting a photo material or calibrating it again leaves its photo and textures too (assets are content addressed and may be shared, so nothing deletes them). Photos and textures can use a lot of space (each up to 4096 px); the storage warning is not built.
 - `checkIntegrity` is never run on open; dangling references load silently.
 - No migration exists yet, only the framework.
 - Opening a project with stale linked library copies marks it unsaved, so autosave rewrites the document and cursor, but no history rows are written. An older undo entry can bring stale part data back until the next open re-syncs it.

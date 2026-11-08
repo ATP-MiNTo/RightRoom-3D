@@ -154,12 +154,12 @@ test('applying a material is undoable and a deleted material falls back to the d
     .getByTestId('materials-dialog')
     .getByRole('button', { name: /Delete/ })
     .click();
+  // the unpainted group is already the default colour, so wait for every wall group to be
   await expect
-    .poll(async () => (await groups(page)).filter((g) => g.surface === 'wall').map((g) => g.color))
-    .toEqual(expect.arrayContaining(['#e8e2d6']));
-  expect(
-    (await groups(page)).filter((g) => g.surface === 'wall').every((g) => g.color === '#e8e2d6'),
-  ).toBe(true);
+    .poll(async () =>
+      (await groups(page)).filter((g) => g.surface === 'wall').every((g) => g.color === '#e8e2d6'),
+    )
+    .toBe(true);
   expect(await painted()).toBe(4);
 
   // undo takes the paint off in one step

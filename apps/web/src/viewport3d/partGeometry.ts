@@ -15,23 +15,53 @@ function prism(points: [number, number][], height: number): BufferGeometry {
 }
 
 /**
+ * Rescales the UVs of a three.js primitive, which run 0..1 over each face, to metres so a
+ * texture tiles at its real size. `scales(group)` gives the metres that one UV unit spans along
+ * u and v for the triangles of that draw group.
+ */
+function metreUvs(g: BufferGeometry, scales: (group: number) => [number, number]): BufferGeometry {
+  const uv = g.getAttribute('uv');
+  const index = g.getIndex();
+  if (!uv || !index) return g;
+  // a vertex belongs to exactly one group in these primitives, so scaling by vertex is safe
+  const done = new Uint8Array(uv.count);
+  g.groups.forEach((group, n) => {
+    const [su, sv] = scales(group.materialIndex ?? n);
+    for (let i = group.start; i < group.start + group.count; i++) {
+      const v = index.getX(i);
+      if (done[v]) continue;
+      done[v] = 1;
+      uv.setXY(v, uv.getX(v) * su, uv.getY(v) * sv);
+    }
+  });
+  uv.needsUpdate = true;
+  return g;
+}
+
+/**
  * Geometry for a part, in metres, centred on the part origin. Mesh parts are handled elsewhere.
+ * UVs are metres on every shape (1 UV unit = 1 m), like walls and floors, so a calibrated
+ * texture repeats at its real size on objects.
  */
 export function partGeometry(shape: PartShape): BufferGeometry | null {
   switch (shape.kind) {
-    case 'box':
-      return new BoxGeometry(
-        toMetres(shape.size.x),
-        toMetres(shape.size.y),
-        toMetres(shape.size.z),
+    case 'box': {
+      const [x, y, z] = [shape.size.x, shape.size.y, shape.size.z].map(toMetres) as [
+        number,
+        number,
+        number,
+      ];
+      // three's groups run +x, -x, +y, -y, +z, -z
+      return metreUvs(new BoxGeometry(x, y, z), (n) => (n < 2 ? [z, y] : n < 4 ? [x, z] : [x, y]));
+    }
+    case 'cylinder': {
+      const r = toMetres(shape.radius);
+      const h = toMetres(shape.height);
+      // groups: the side (u runs round the circumference), then the two caps (a disc of diameter 2r)
+      return metreUvs(new CylinderGeometry(r, r, h, 32), (n) =>
+        n === 0 ? [2 * Math.PI * r, h] : [2 * r, 2 * r],
       );
-    case 'cylinder':
-      return new CylinderGeometry(
-        toMetres(shape.radius),
-        toMetres(shape.radius),
-        toMetres(shape.height),
-        32,
-      );
+    }
     case 'lshape': {
       const f = shapeFootprint(shape);
       if (f.kind !== 'polygon') return null;

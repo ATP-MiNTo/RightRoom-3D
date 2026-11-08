@@ -86,8 +86,12 @@ interface RpHooks {
     key: string;
     color: string;
     roughness: number;
+    map: boolean;
+    normalMap: boolean;
+    repeat: { x: number; y: number } | null;
+    uvSpan: { u: number; v: number };
   }[];
-  objectColors: (id: string) => { color: string; roughness: number }[] | null;
+  objectColors: (id: string) => { color: string; roughness: number; map: boolean }[] | null;
   objectBox: (id: string) => {
     min: { x: number; y: number; z: number };
     max: { x: number; y: number; z: number };

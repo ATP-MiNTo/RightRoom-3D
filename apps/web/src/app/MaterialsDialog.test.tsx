@@ -68,7 +68,7 @@ describe('MaterialsDialog', () => {
     render(<MaterialsDialog onClose={() => undefined} />);
     await add('Paint', '#000000');
     const row = within(screen.getByTestId('material-row'));
-    fireEvent.change(row.getByLabelText('Roughness'), { target: { value: '0.2' } });
+    fireEvent.change(row.getByLabelText('Roughness'), { target: { value: '0.8' } });
     fireEvent.change(row.getByLabelText('Colour hex'), { target: { value: '#ff8800' } });
     await waitFor(async () => {
       const m = (await listMaterials(db))[0]!;

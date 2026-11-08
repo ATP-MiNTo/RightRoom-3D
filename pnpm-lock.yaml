@@ -83,6 +83,9 @@ importers:
       '@react-three/fiber':
         specifier: 9.8.2
         version: 9.8.2(@types/react@19.3.0)(immer@11.2.9)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.186.1)
+      '@rp/calibration':
+        specifier: workspace:*
+        version: link:../../packages/calibration
       '@rp/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
@@ -95,6 +98,9 @@ importers:
       dexie:
         specifier: 4.4.7
         version: 4.4.7
+      heic2any:
+        specifier: 0.0.4
+        version: 0.0.4
       immer:
         specifier: 11.2.9
         version: 11.2.9
@@ -135,6 +141,15 @@ importers:
       vite:
         specifier: 8.3.5
         version: 8.3.5(@types/node@22.20.5)
+
+  packages/calibration:
+    dependencies:
+      '@rp/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@rp/units':
+        specifier: workspace:*
+        version: link:../units
 
   packages/geometry:
     dependencies:
@@ -1237,6 +1252,9 @@ packages:
   hashery@1.5.1:
     resolution: {integrity: sha512-iZyKG96/JwPz1N55vj2Ie2vXbhu440zfUfJvSwEqEbeLluk7NnapfGqa7LH0mOsnDxTF85Mx8/dyR6HfqcbmbQ==}
     engines: {node: '>=20'}
+
+  heic2any@0.0.4:
+    resolution: {integrity: sha512-3lLnZiDELfabVH87htnRolZ2iehX9zwpRyGNz22GKXIu0fznlblf0/ftppXKNqS26dqFSeqfIBhAmAj/uSp0cA==}
 
   hermes-estree@0.25.1:
     resolution: {integrity: sha512-0wUoCcLp+5Ev5pDW2OriHC2MJCbwLwuRx+gAqMTOkGKJJiBCLjtrvy4PWUGn6MIVefecRpzoOZ/UV6iGdOr+Cw==}
@@ -3059,6 +3077,8 @@ snapshots:
   hashery@1.5.1:
     dependencies:
       hookified: 1.15.1
+
+  heic2any@0.0.4: {}
 
   hermes-estree@0.25.1: {}
 
