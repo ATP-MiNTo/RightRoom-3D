@@ -38,9 +38,7 @@ export async function putAssets(
   for (let i = 0; i < items.length; i++) cacheAsset(hashes[i]!, items[i]!.data);
   const rows = new Map<string, { hash: string; mime: string; bytes: number; data: ArrayBuffer }>();
   await db.transaction('rw', db.assets, async () => {
-    const have = new Set<string>(
-      (await db.assets.where(':id').anyOf(unique).primaryKeys()) as string[],
-    );
+    const have = new Set<string>(await db.assets.where(':id').anyOf(unique).primaryKeys());
     items.forEach((item, i) => {
       const hash = hashes[i]!;
       if (!have.has(hash) && !rows.has(hash))

@@ -493,7 +493,7 @@ describe('the calibration popup', () => {
 
   it('reports textures that could not be stored', async () => {
     const onClose = await open();
-    vi.spyOn(db.assets, 'bulkGet').mockRejectedValue(new Error('quota'));
+    vi.spyOn(db.assets, 'bulkPut').mockRejectedValue(new Error('quota'));
     fireEvent.click(screen.getByTestId('cal-save'));
     expect(await screen.findByTestId('cal-save-error')).toHaveTextContent('could not be stored');
     expect(onClose).not.toHaveBeenCalled();

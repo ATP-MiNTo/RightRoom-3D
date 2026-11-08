@@ -53,7 +53,7 @@ describe('uploadPhoto', () => {
 
   it('reports a storage failure', async () => {
     vi.mocked(preparePhoto).mockResolvedValue(prepared('data'));
-    vi.spyOn(db.assets, 'bulkGet').mockRejectedValue(new Error('quota'));
+    vi.spyOn(db.assets, 'bulkPut').mockRejectedValue(new Error('quota'));
     const r = await uploadPhoto(new File(['x'], 'a.png'));
     expect(r.ok).toBe(false);
   });

@@ -82,7 +82,11 @@ export default function CalibrationDialog({
       const bytes = cachedAsset(originalAssetId);
       if (!bytes) throw new Error('missing');
       const [canvas] = await Promise.all([decodeToCanvas(bytes), engine.load(bytes)]);
-      if (alive) setSource(canvas);
+      if (alive) {
+        setSource(canvas);
+        // a saved line decides the size, and that needs the photo's pixel size
+        setDraft((d) => reconcile(d, canvas.width, canvas.height));
+      }
     })().catch(() => {
       if (alive)
         setLoadError('This photo could not be opened. Close this window and upload it again.');
@@ -118,11 +122,6 @@ export default function CalibrationDialog({
 
   const imageW = source?.width ?? 1;
   const imageH = source?.height ?? 1;
-  // A saved line decides the size, and that needs the photo's real pixel size: follow it once the
-  // photo is decoded.
-  useEffect(() => {
-    if (source) setDraft((d) => reconcile(d, source.width, source.height));
-  }, [source]);
   const patch = useCallback((p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p })), []);
   const patchSettings = useCallback(
     (p: Partial<CalibrationSettings>) =>

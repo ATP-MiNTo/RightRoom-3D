@@ -131,7 +131,13 @@ describe('SamplePreview', () => {
     const stack: number[][] = [];
     const rects: number[][] = [];
     ctx.save.mockImplementation(() => void stack.push([tx, ty, sx, sy]));
-    ctx.restore.mockImplementation(() => void ([tx, ty, sx, sy] = stack.pop()!));
+    ctx.restore.mockImplementation(() => {
+      const [a, b, c, d] = stack.pop()!;
+      tx = a!;
+      ty = b!;
+      sx = c!;
+      sy = d!;
+    });
     ctx.translate.mockImplementation((x: number, y: number) => {
       tx += x * sx;
       ty += y * sy;
