@@ -2,7 +2,8 @@
 
 This is the source of truth for cross-cutting rules and for the list of feature docs. Product
 background is in [PRD.md](PRD.md) and [TECH_SPEC.md](TECH_SPEC.md). Those describe what we want; the
-docs here describe what the code does today. When they differ, the feature doc says so.
+docs here describe what the code does today. When they differ, the feature doc says so. The
+delivery order is in [milestones.md](milestones.md).
 
 ## System overview
 
