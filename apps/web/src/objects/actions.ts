@@ -10,14 +10,14 @@ import {
   type Size,
   type Vec3,
 } from '@rp/schema';
-import { roundMm } from '@rp/units';
+import { formatLength, roundMm } from '@rp/units';
 import type { Draft } from 'immer';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { fitShape, objectSize, partBox, unionBox } from './partBox';
+import { fitShape, objectSize, partBox, unionBox, withLArm, type LArm } from './partBox';
 import { instantiatePreset, newObjectFrom, type Placement, type PresetId } from './presets';
 import { canGroup, expandToLeaves } from './selection';
-import { alignAxis, rotateAbout } from './transform';
+import { alignAxis, extentOf, isLeaning, rotateAbout } from './transform';
 
 const state = () => useProjectStore.getState();
 const say = (m: string): false => {
@@ -154,6 +154,20 @@ export function updatePart(id: Id, patch: Partial<Omit<Part, 'id' | 'objectId'>>
   return state().commit('Edit part', (d) => assign<Part>(d.parts[id]!, patch));
 }
 
+/** Sets the thickness of one arm of an L-shape part. */
+export function setLArm(id: Id, arm: LArm, mm: number): boolean {
+  const part = state().project.parts[id];
+  if (!part || part.shape.kind !== 'lshape') return false;
+  const shape = withLArm(part.shape, arm, mm);
+  if (!shape) {
+    const limit = arm === 'vertical' ? part.shape.size.x : part.shape.size.z;
+    return say(
+      `The ${arm === 'vertical' ? 'vertical arm width' : 'horizontal arm depth'} must be at least 1 mm and less than ${formatLength(limit)}`,
+    );
+  }
+  return updatePart(id, { shape });
+}
+
 function deleteLeaf(draft: Draft<Project>, id: Id): void {
   const o = draft.objects[id];
   if (!o) return;
@@ -257,7 +271,7 @@ export function moveObjects(
   });
 }
 
-/** Sets absolute positions for objects, as produced by a snapped drag. */
+/** Sets absolute positions for objects, as produced by a snapped drag. A group's members move with it, in x, z and height. */
 export function placeObjects(positions: Record<Id, Vec3>, label = 'Move objects'): boolean {
   const s = state();
   const p = s.project;
@@ -266,6 +280,7 @@ export function placeObjects(positions: Record<Id, Vec3>, label = 'Move objects'
       const o = d.objects[id];
       if (!o || p.objects[id]?.locked) continue;
       const dx = pos.x - o.position.x;
+      const dy = roundMm(pos.y) - o.position.y;
       const dz = pos.z - o.position.z;
       o.position = { x: roundMm(pos.x), y: roundMm(pos.y), z: roundMm(pos.z) };
       if (o.childObjectIds) {
@@ -273,6 +288,7 @@ export function placeObjects(positions: Record<Id, Vec3>, label = 'Move objects'
           const child = d.objects[c];
           if (child) {
             child.position.x += dx;
+            child.position.y += dy;
             child.position.z += dz;
           }
         }
@@ -306,6 +322,76 @@ export function rotateObjects(ids: readonly Id[], deg: number): boolean {
       }
       o.rotation.y = (((o.rotation.y + deg) % 360) + 360) % 360;
     }
+  });
+}
+
+/* ---- Lean and elevation ----------------------------------------------------------------- */
+
+export const MAX_LEAN = 90;
+const MAX_ELEVATION = 10000;
+const LEAN_LABEL = { x: 'Tilt', z: 'Pivot' } as const;
+
+/** Lowest point of an object above the floor, in mm, counting its tilt and pivot. */
+export function lowestPoint(p: Project, id: Id): number {
+  const o = p.objects[id];
+  if (!o) return 0;
+  return o.position.y + extentOf(sizeOfObject(p, id), o.rotation).lo;
+}
+
+/** Tilt (`x`, front to back) or pivot (`z`, side to side) in degrees, within a quarter turn either way. */
+export function setLean(id: Id, axis: 'x' | 'z', deg: number): boolean {
+  const o = state().project.objects[id];
+  if (!o || o.childObjectIds) return false;
+  const name = LEAN_LABEL[axis];
+  if (!Number.isFinite(deg) || Math.abs(deg) > MAX_LEAN)
+    return say(`${name} must be between -${MAX_LEAN} and ${MAX_LEAN} degrees`);
+  if (o.locked) return say('This object is locked');
+  const next = Math.round(deg * 1000) / 1000;
+  if (o.rotation[axis] === next) return false;
+  return state().commit(`${name} object`, (d) => {
+    d.objects[id]!.rotation[axis] = next;
+  });
+}
+
+/**
+ * Height of the origin above the floor. An upright object stays on or above the floor; one that
+ * leans may be lowered further, because its origin is not its lowest point. A group moves all
+ * its members by the same amount.
+ */
+export function setElevation(id: Id, mm: number): boolean {
+  const p = state().project;
+  const o = p.objects[id];
+  if (!o) return false;
+  if (!Number.isFinite(mm) || !Number.isInteger(mm))
+    return say('Elevation must be a whole number of millimetres');
+  if (o.locked) return say('This object is locked');
+  if (mm > MAX_ELEVATION) return say(`Elevation must be at most ${formatLength(MAX_ELEVATION)}`);
+  const floor = (leaf: SceneObject) => (isLeaning(leaf.rotation) ? -MAX_ELEVATION : 0);
+  const leaves = (o.childObjectIds ?? []).flatMap((c) => (p.objects[c] ? [p.objects[c]] : []));
+  const dy = mm - o.position.y;
+  const targets = o.childObjectIds ? leaves.map((m) => m.position.y + dy) : [mm];
+  const owners = o.childObjectIds ? leaves : [o];
+  if (targets.some((y, i) => y < floor(owners[i]!)))
+    return say(
+      o.childObjectIds
+        ? 'That would put part of the group below the floor'
+        : 'Elevation cannot be below the floor',
+    );
+  if (dy === 0) return false;
+  const position = { ...o.position, y: mm };
+  return placeObjects({ [id]: position }, 'Set elevation');
+}
+
+/** Lifts the object so its lowest point, counting tilt and pivot, sits on the floor. One commit. */
+export function restOnFloor(id: Id): boolean {
+  const p = state().project;
+  const o = p.objects[id];
+  if (!o || o.childObjectIds) return false;
+  if (o.locked) return say('This object is locked');
+  const y = roundMm(o.position.y - lowestPoint(p, id));
+  if (y === o.position.y) return false;
+  return state().commit('Rest on floor', (d) => {
+    d.objects[id]!.position.y = y;
   });
 }
 

@@ -5,7 +5,19 @@ interface RpHooks {
     rooms: Record<string, { id: string; name: string; wallIds: string[]; activeVariantId: string }>;
     walls: Record<
       string,
-      { id: string; startNodeId: string; endNodeId: string; thickness: number }
+      {
+        id: string;
+        startNodeId: string;
+        endNodeId: string;
+        thickness: number;
+        faces: Record<
+          'left' | 'right',
+          {
+            skirting?: { height: number; depth: number };
+            crown?: { height: number; depth: number };
+          }
+        >;
+      }
     >;
     nodes: Record<string, { id: string; pos: { x: number; y: number } }>;
     objects: Record<
@@ -14,6 +26,7 @@ interface RpHooks {
         id: string;
         name: string;
         position: { x: number; y: number; z: number };
+        rotation: { x: number; y: number; z: number };
         partIds: string[];
         libraryItemId?: string;
         linkMode?: string;
@@ -38,7 +51,12 @@ interface RpHooks {
     >;
     id: string;
   };
-  getUi: () => { select: (kind: string, ids: string[]) => void };
+  getUi: () => {
+    select: (kind: string, ids: string[]) => void;
+    armedObject: string | null;
+    selection: { kind: string; ids: string[] };
+  };
+  objectClientPoint: (id: string) => { x: number; y: number } | null;
   getHistory: () => { cursor: number; lastSeq: number };
   lastMeshUpdateMs: number;
   sceneVersion: number;

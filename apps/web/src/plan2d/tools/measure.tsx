@@ -16,8 +16,12 @@ interface MeasureState {
 
 export const useMeasure = create<MeasureState>()(() => ({ a: null, b: null, hover: null }));
 
-/** Inner-face corners first (that is where a tape measure goes), then the grid. */
-function snapMeasure(raw: Vec2): Vec2 {
+/**
+ * Inner-face corners first (that is where a tape measure goes), then the grid. With the grid Off
+ * nothing snaps: the point is the raw position in whole millimetres.
+ */
+export function snapMeasure(raw: Vec2): Vec2 {
+  if (useUiStore.getState().planGrid === 0) return snapToGrid(raw, 0);
   const corners = Object.values(useProjectStore.getState().derived.rooms).flatMap((r) => r.inner);
   const hit = snapToCorners(raw, corners, 100);
   return hit !== raw ? hit : snapToGrid(raw, useUiStore.getState().planGrid);

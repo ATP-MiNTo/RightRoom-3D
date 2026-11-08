@@ -4,8 +4,18 @@ import {
   SchemaValidationError,
   checkIntegrity,
   isDoorKind,
+  KIND_FIELDS,
+  hasHinge,
+  hasLeaves,
+  hasPanels,
+  hasSwing,
+  openingActiveLeaf,
+  openingFixedPanel,
   openingHinge,
+  openingLeafSplit,
+  openingPanels,
   openingSwing,
+  type Opening,
   createEmptyProject,
   migrateProject,
   newId,
@@ -103,6 +113,61 @@ describe('parseProject', () => {
 
   it('rejects a newer schema version', () => {
     expect(() => parseProject({ ...sample(), schemaVersion: 2 })).toThrow(NewerSchemaError);
+  });
+});
+
+describe('wall trims', () => {
+  const withTrim = (trim: { height: number; depth: number }) => {
+    const p = sample();
+    p.walls.w1!.faces.left = { skirting: trim, crown: { height: 60, depth: 20 } };
+    return JSON.parse(JSON.stringify(p)) as unknown;
+  };
+
+  it('accepts a positive whole-millimetre trim size', () => {
+    expect(() => parseProject(withTrim({ height: 300, depth: 1 }))).not.toThrow();
+  });
+
+  it('rejects a zero, negative or fractional trim size', () => {
+    for (const trim of [
+      { height: 0, depth: 15 },
+      { height: 80, depth: -2 },
+      { height: 80.5, depth: 15 },
+    ])
+      expect(() => parseProject(withTrim(trim))).toThrow(SchemaValidationError);
+  });
+});
+
+describe('object rotation', () => {
+  const withRotation = (rotation: { x: number; y: number; z: number }) => {
+    const p = sample();
+    p.objects.o1 = {
+      id: 'o1',
+      name: 'x',
+      kind: 'furniture',
+      position: { x: 0, y: 0, z: 0 },
+      rotation,
+      partIds: [],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    return JSON.parse(JSON.stringify(p)) as unknown;
+  };
+
+  it('accepts a swivel, a tilt and a pivot within a quarter turn', () => {
+    const back = parseProject(withRotation({ x: -90, y: 270, z: 45 }));
+    expect(back.objects.o1!.rotation).toEqual({ x: -90, y: 270, z: 45 });
+  });
+
+  it('keeps parsing old documents that only hold 0 for tilt and pivot', () => {
+    expect(() => parseProject(withRotation({ x: 0, y: 30, z: 0 }))).not.toThrow();
+  });
+
+  it('rejects a tilt or pivot beyond 90 degrees', () => {
+    expect(() => parseProject(withRotation({ x: 91, y: 0, z: 0 }))).toThrow(SchemaValidationError);
+    expect(() => parseProject(withRotation({ x: 0, y: 0, z: -120 }))).toThrow(
+      SchemaValidationError,
+    );
   });
 });
 
@@ -317,5 +382,155 @@ describe('opening helpers', () => {
     expect(openingSwing({ swing: 'out' })).toBe('out');
     expect(openingHinge({})).toBe('left');
     expect(openingHinge({ hinge: 'right' })).toBe('right');
+  });
+});
+
+describe('opening kind fields', () => {
+  it('says which kinds swing, have a hinge, leaves or panels', () => {
+    expect(['swingDoor', 'doubleDoor', 'casementWindow'].every((k) => hasSwing(k as never))).toBe(
+      true,
+    );
+    expect(hasSwing('slidingDoor')).toBe(false);
+    expect(hasSwing('fixedWindow')).toBe(false);
+    expect(hasHinge('swingDoor')).toBe(true);
+    expect(hasHinge('casementWindow')).toBe(true);
+    expect(hasHinge('doubleDoor')).toBe(false);
+    expect(hasLeaves('doubleDoor')).toBe(true);
+    expect(hasLeaves('swingDoor')).toBe(false);
+    expect(hasPanels('slidingDoor')).toBe(true);
+    expect(hasPanels('slidingWindow')).toBe(true);
+    expect(hasPanels('doubleDoor')).toBe(false);
+    expect(Object.keys(KIND_FIELDS)).toHaveLength(6);
+  });
+
+  it('defaults the new fields', () => {
+    expect(openingActiveLeaf({})).toBe('left');
+    expect(openingActiveLeaf({ activeLeaf: 'right' })).toBe('right');
+    expect(openingLeafSplit({})).toBe(50);
+    expect(openingLeafSplit({ leafSplit: 65 })).toBe(65);
+    expect(openingPanels({})).toBe(2);
+    expect(openingPanels({ panels: 4 })).toBe(4);
+    expect(openingFixedPanel({})).toBe('none');
+    expect(openingFixedPanel({ fixedPanel: 'right' })).toBe('right');
+  });
+
+  const door = (extra: Partial<Opening>): Opening => ({
+    id: 'o1',
+    wallId: 'w1',
+    kind: 'doubleDoor',
+    offset: 500,
+    width: 1600,
+    height: 2100,
+    sill: 0,
+    frame: { depth: 100, width: 50 },
+    ...extra,
+  });
+
+  it('round-trips the new fields through the zod schema', () => {
+    const p = sample();
+    p.openings.o1 = door({ activeLeaf: 'right', leafSplit: 65, swing: 'out' });
+    p.openings.o2 = door({
+      id: 'o2',
+      kind: 'slidingDoor',
+      panels: 3,
+      fixedPanel: 'left',
+      offset: 2400,
+      width: 1200,
+    });
+    const back = parseProject(JSON.parse(JSON.stringify(p)));
+    expect(back.openings.o1).toEqual(p.openings.o1);
+    expect(back.openings.o2).toEqual(p.openings.o2);
+  });
+
+  it('rejects out-of-range values when parsing', () => {
+    for (const bad of [{ leafSplit: 49 }, { leafSplit: 81 }, { leafSplit: 60.5 }, { panels: 5 }]) {
+      const p = sample();
+      p.openings.o1 = door(bad as Partial<Opening>);
+      expect(() => parseProject(JSON.parse(JSON.stringify(p)))).toThrow(SchemaValidationError);
+    }
+  });
+
+  it('integrity accepts the limits and rejects values outside them', () => {
+    const check = (extra: Partial<Opening>) => {
+      const p = sample();
+      p.openings.o1 = door(extra);
+      return checkIntegrity(p);
+    };
+    expect(check({ leafSplit: 50 })).toEqual([]);
+    expect(check({ leafSplit: 80 })).toEqual([]);
+    expect(check({ kind: 'slidingWindow', panels: 4 })).toEqual([]);
+    expect(check({ leafSplit: 49 }).join()).toContain('leaf split 49');
+    expect(check({ leafSplit: 81 }).join()).toContain('leaf split 81');
+    expect(check({ leafSplit: 60.5 }).join()).toContain('leaf split 60.5');
+    expect(check({ panels: 5 as never }).join()).toContain('5 panels');
+  });
+});
+
+describe('library item maker source', () => {
+  const shape = (over: Record<string, unknown> = {}) => ({
+    id: 's1',
+    kind: 'box',
+    size: { x: 800, y: 400, z: 800 },
+    position: { x: 0, y: 200, z: 0 },
+    rotation: { x: 0, y: 45.5, z: 0 },
+    color: '#aa8855',
+    operation: 'add',
+    ...over,
+  });
+  const item = (maker?: unknown) => ({
+    id: 'a',
+    name: 'Stool',
+    category: 'furniture',
+    tags: [],
+    createdAt: 'now',
+    dims: { w: 800, d: 800, h: 400 },
+    parts: [],
+    ...(maker === undefined ? {} : { maker }),
+  });
+
+  it('round-trips box, cylinder and sphere shapes', () => {
+    const shapes = [
+      shape(),
+      shape({
+        id: 's2',
+        kind: 'cylinder',
+        size: undefined,
+        radius: 100,
+        height: 500,
+        operation: 'subtract',
+      }),
+      shape({ id: 's3', kind: 'sphere', size: undefined, radius: 50 }),
+    ].map((s) => JSON.parse(JSON.stringify(s)) as unknown);
+    const parsed = parseLibraryItem(item({ version: 1, shapes }));
+    expect(parsed.maker?.shapes).toEqual(shapes);
+    expect(parseLibraryItem(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
+  });
+
+  it('keeps items without a maker source parsing, without adding the field', () => {
+    expect('maker' in parseLibraryItem(item())).toBe(false);
+  });
+
+  it('rejects bad shapes', () => {
+    const bad = (s: unknown) => () => parseLibraryItem(item({ version: 1, shapes: [s] }));
+    expect(bad(shape({ size: { x: 800.5, y: 400, z: 800 } }))).toThrow();
+    expect(bad(shape({ size: { x: 0, y: 400, z: 800 } }))).toThrow();
+    expect(bad(shape({ position: { x: 1.5, y: 0, z: 0 } }))).toThrow();
+    expect(bad(shape({ color: 'red' }))).toThrow();
+    expect(bad(shape({ color: '#abc' }))).toThrow();
+    expect(bad(shape({ operation: 'xor' }))).toThrow();
+    expect(bad(shape({ kind: 'cone' }))).toThrow();
+    expect(bad(shape({ kind: 'sphere', size: undefined, radius: 0 }))).toThrow();
+    expect(bad(shape({ kind: 'cylinder', size: undefined, radius: 10 }))).toThrow();
+    expect(() => parseLibraryItem(item({ version: 2, shapes: [shape()] }))).toThrow();
+    expect(() => parseLibraryItem(item({ version: 1, shapes: [] }))).toThrow();
+  });
+
+  it('caps a source at 100 shapes', () => {
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => shape({ id: `s${i}` })) as unknown[];
+    expect(parseLibraryItem(item({ version: 1, shapes: many(100) })).maker?.shapes).toHaveLength(
+      100,
+    );
+    expect(() => parseLibraryItem(item({ version: 1, shapes: many(101) }))).toThrow();
   });
 });

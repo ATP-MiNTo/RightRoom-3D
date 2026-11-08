@@ -182,3 +182,20 @@ describe('styles.css variables', () => {
     expect(fallback).toEqual(explicit);
   });
 });
+
+describe('danger button colour', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../styles.css'), 'utf8');
+
+  it('defines --danger-strong as #EC5353 in the light, dark and system-dark blocks', () => {
+    expect([...css.matchAll(/--danger-strong:\s*([^;]+);/g)].map((m) => m[1])).toEqual([
+      '#ec5353',
+      '#ec5353',
+      '#ec5353',
+    ]);
+  });
+
+  it('paints .danger-button with it', () => {
+    const rule = css.match(/button\.danger-button\s*\{([^}]*)\}/)![1]!;
+    expect(rule).toContain('background: var(--danger-strong)');
+  });
+});

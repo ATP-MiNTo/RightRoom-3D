@@ -17,7 +17,7 @@ All lengths are stored as integer millimetres and shown in centimetres with at m
 
 Units:
 
-- [index.ts](../../packages/units/src/index.ts) - `LengthParseError`, `roundMm`, `assertMm`, `tryParseLength`, `parseLength`, `formatLengthValue`, `formatLength`, `toMetres`.
+- [index.ts](../../packages/units/src/index.ts) - `LengthParseError`, `roundMm`, `assertMm`, `tryParseLength`, `parseLength`, `formatLengthValue`, `formatLength`, `formatArea` (mm² as m² with 2 decimals, for display only), `toMetres`.
 
 Schema:
 
@@ -52,5 +52,5 @@ Metre conversion (three.js boundary only): [mesh.ts](../../packages/geometry/src
 ## Known gaps and decisions
 
 - `assertMm` has no app caller.
-- Rotation uses `NumberField` with no angle range check.
+- Swivel, tilt and pivot use `NumberField`; the range check (tilt and pivot in [-90, 90]) lives in the actions, and the swivel has none. Elevation is a `LengthField`.
 - The unit label is always "cm"; there is no unit setting (the PRD is metric only).

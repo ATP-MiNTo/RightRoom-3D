@@ -48,6 +48,12 @@ export function formatLength(mm: Mm): string {
   return `${formatLengthValue(mm)} cm`;
 }
 
+/** An area in square millimetres as square metres with 2 decimals, e.g. 14000000 -> "14.00 m²". */
+export function formatArea(mm2: number): string {
+  const m2 = (Math.abs(mm2) / 1_000_000).toFixed(2);
+  return `${mm2 < 0 && Number(m2) !== 0 ? '-' : ''}${m2} m²`;
+}
+
 /** The only conversion to metres; use it at the three.js boundary. */
 export function toMetres(mm: Mm): number {
   return mm / 1000;

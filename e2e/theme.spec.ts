@@ -10,13 +10,13 @@ test('Dark changes the theme and survives a reload with no flash', async ({ page
   await openApp(page);
   await expect(html(page)).toHaveAttribute('data-theme', 'light');
   const lightBg = await bg(page);
-  await page.getByTestId('theme-select').selectOption('dark');
+  await page.getByTestId('theme-dark').click();
   await expect(html(page)).toHaveAttribute('data-theme', 'dark');
   expect(await bg(page)).not.toBe(lightBg);
 
   await reloadApp(page);
   await expect(html(page)).toHaveAttribute('data-theme', 'dark');
-  await expect(page.getByTestId('theme-select')).toHaveValue('dark');
+  await expect(page.getByTestId('theme-dark')).toHaveAttribute('aria-pressed', 'true');
 
   // the inline script runs before the app: first evaluation after goto is already dark
   await page.goto('/', { waitUntil: 'commit' });
@@ -55,7 +55,7 @@ test('the first data-theme write is dark and happens before the document finishe
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openApp(page);
-  await page.getByTestId('theme-select').selectOption('dark');
+  await page.getByTestId('theme-dark').click();
   await expect(html(page)).toHaveAttribute('data-theme', 'dark');
 
   await recordFirstThemeWrite(page);
@@ -92,10 +92,10 @@ test('a theme change in one page reaches another page of the same context', asyn
   await b.emulateMedia({ colorScheme: 'light' });
   await openApp(b);
   await expect(html(b)).toHaveAttribute('data-theme', 'light');
-  await a.getByTestId('theme-select').selectOption('dark');
+  await a.getByTestId('theme-dark').click();
   await expect(html(b)).toHaveAttribute('data-theme', 'dark');
-  await expect(b.getByTestId('theme-select')).toHaveValue('dark');
-  await b.getByTestId('theme-select').selectOption('light');
+  await expect(b.getByTestId('theme-dark')).toHaveAttribute('aria-pressed', 'true');
+  await b.getByTestId('theme-light').click();
   await expect(html(a)).toHaveAttribute('data-theme', 'light');
 });
 
@@ -122,7 +122,7 @@ test.describe('without JavaScript', () => {
 test('Auto follows the emulated system scheme', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await openApp(page);
-  await page.getByTestId('theme-select').selectOption('auto');
+  await page.getByTestId('theme-auto').click();
   await expect(html(page)).toHaveAttribute('data-theme', 'dark');
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(html(page)).toHaveAttribute('data-theme', 'light');
@@ -132,7 +132,7 @@ test('Light stays light under an emulated dark system', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await openApp(page);
   await expect(html(page)).toHaveAttribute('data-theme', 'dark');
-  await page.getByTestId('theme-select').selectOption('light');
+  await page.getByTestId('theme-light').click();
   await expect(html(page)).toHaveAttribute('data-theme', 'light');
 });
 
@@ -145,7 +145,7 @@ test('theme variables resolve to the light and dark values', async ({ page }) =>
       return ['--guide', '--object-tint'].map((v) => cs.getPropertyValue(v).trim());
     });
   expect(await vars()).toEqual(['#d81b60', '#c89b5c']);
-  await page.getByTestId('theme-select').selectOption('dark');
+  await page.getByTestId('theme-dark').click();
   await expect(html(page)).toHaveAttribute('data-theme', 'dark');
   expect(await vars()).toEqual(['#ff5c9a', '#b8884a']);
 });

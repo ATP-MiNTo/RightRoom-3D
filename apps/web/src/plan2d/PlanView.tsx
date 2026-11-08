@@ -18,6 +18,7 @@ import {
   RoomFill,
   WallShape,
 } from './shapes';
+import { OpeningGaps } from './OpeningGaps';
 import { MeasureReadout, measureTool } from './tools/measure';
 import { beamTool, ceilingTool, columnTool, openingTool } from './tools/placement';
 import { selectTool } from './tools/select';
@@ -183,6 +184,9 @@ export function PlanView() {
         ))}
         {openingIds.map((id) => (
           <OpeningSymbol key={id} id={id} />
+        ))}
+        {openingIds.map((id) => (
+          <OpeningGaps key={id} id={id} />
         ))}
         {objectIds.map((id) => (
           <ObjectRect key={id} id={id} />

@@ -19,21 +19,40 @@ export const HINTS = {
     'Adds a baseboard strip along the floor on this side, shown only where a room is on that side; the number is its height.',
   'wall-crown':
     'Adds trim where this side of the wall meets the ceiling, shown only where a room is on that side; the number is its height.',
+  'wall-trim-height':
+    'How tall the strip is: up from the floor for skirting, down from the ceiling for crown moulding.',
+  'wall-trim-depth': 'How far the strip sticks out from the wall face, into the room.',
 
   'opening-type': 'Whether this is a door or a window, and how it opens or slides.',
   'opening-width': 'How wide the opening is along the wall; it has to fit inside the wall.',
   'opening-height': 'How tall the opening is, from its bottom edge to its top edge.',
   'opening-sill':
     'How far the bottom edge of the opening is above the floor, which is 0 for most doors.',
-  'opening-offset':
-    "How far along the wall, measured from the wall's start point, the opening's nearest edge sits.",
+  'opening-gap-start':
+    "The space between the opening's frame and the inner face of the nearest crossing wall on its wall-start side, or the wall's end; changing it moves the opening and keeps its width.",
+  'opening-gap-end':
+    "The space between the opening's frame and the inner face of the nearest crossing wall on its wall-end side, or the wall's end; changing it moves the opening and keeps its width.",
   'opening-frame-width': 'How wide the visible frame is around the opening.',
   'opening-frame-depth':
     "How far the frame reaches through the wall; in 3D it stops at the wall's thickness however deep it is set.",
   'opening-opens':
-    'Which side of the wall a swing or double door opens towards; sliding doors ignore this.',
+    'Which side of the wall a swing door, double door or casement window opens towards.',
   'opening-hinge':
-    "Whether the hinge is on the end of the door nearer the wall's start (Left) or its end (Right); sliding doors ignore this.",
+    "Whether the hinge is on the end of the door or window nearer the wall's start (Left) or its end (Right).",
+  'opening-active-leaf':
+    'Which leaf of a double door opens first; it is the wider one, or the same width at 50%.',
+  'opening-leaf-split':
+    "The active leaf's share of the double door's width, from 50% (two equal leaves) to 80%.",
+  'opening-panels': 'How many sliding panels there are, from 2 to 4.',
+  'opening-fixed-panel':
+    'Which end panel stays put while the others slide over it, or None if every panel slides.',
+
+  'room-name': 'The name shown for this room in the wall panel, for example "Length in Kitchen".',
+  'room-ceiling-height': `The flat height that covers most of this room's ceiling, from ${CEILING_RANGE}; changing it leaves steps of other heights alone.`,
+  'room-ceiling-sections':
+    'Lists the ceiling sections that overlap this room, so you can edit each height or draw a new step inside the room.',
+  'room-size':
+    'Measured between the room-side faces of the walls, so it changes when you edit the walls; it cannot be typed here.',
 
   'ceiling-height': `How high this ceiling section is above the floor, from ${CEILING_RANGE}.`,
   'ceiling-new-height': `The height given to each new ceiling section you draw, from ${CEILING_RANGE}.`,
@@ -48,7 +67,13 @@ export const HINTS = {
     "Where the centre of the object's footprint sits across the plan, from left to right.",
   'object-z':
     "Where the centre of the object's footprint sits on the plan from top to bottom, with larger numbers further down.",
-  'object-rotation': 'Turns the object around its vertical axis, in degrees.',
+  'object-elevation':
+    'How high the 0 point of the object, the bottom centre of its footprint, sits above the floor.',
+  'object-swivel': 'Turns the object around its vertical axis, in degrees.',
+  'object-tilt':
+    'Leans the object from front to back, from -90 to 90 degrees, about its bottom centre.',
+  'object-pivot':
+    'Leans the object from side to side, from -90 to 90 degrees, about its bottom centre.',
   'object-clearance':
     'Space to keep empty in front of the object, flagged on the plan when something enters it and Clearance zones is on.',
   'object-locked': 'Stops the object from being moved, resized, rotated, mirrored or deleted.',
@@ -60,6 +85,10 @@ export const HINTS = {
   'part-width': "The part's left-to-right size.",
   'part-depth': "The part's front-to-back size.",
   'part-height': "The part's bottom-to-top size.",
+  'part-l-vertical-arm':
+    "The thickness, left to right, of the L's arm that runs up and down on the plan.",
+  'part-l-horizontal-arm':
+    "The thickness, front to back, of the L's arm that runs left to right on the plan.",
   'part-position-x':
     "How far the part's centre is to the right (or left if negative) of the object's centre.",
   'part-position-y': "How high the part's centre is above the bottom of the object.",

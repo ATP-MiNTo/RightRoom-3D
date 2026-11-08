@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore, type Tool } from '../store/uiStore';
 import { ImportGlb } from '../objects/ImportGlb';
@@ -10,7 +11,10 @@ import { LengthField } from './fields';
 import { MODES, MODE_NAMES, type LayoutMode } from './layout';
 import { useLayoutStore } from './layoutStore';
 import { escapeKey } from './shortcuts';
-import { isThemePref } from '../store/theme';
+import { canUndoAt } from '../store/history';
+import { HoverMenu } from './HoverMenu';
+import { HistoryMenu } from './HistoryMenu';
+import type { ThemePref } from '../store/theme';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
 
@@ -46,6 +50,47 @@ const OPENING_KINDS: [OpeningKind, string][] = [
   ['slidingWindow', 'Sliding window'],
 ];
 
+const SUN = (
+  <svg
+    viewBox="0 0 16 16"
+    width="16"
+    height="16"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+  >
+    <circle cx="8" cy="8" r="3" strokeWidth="1.5" />
+    <path
+      d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const MOON = (
+  <svg
+    viewBox="0 0 16 16"
+    width="16"
+    height="16"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+  >
+    <path
+      d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6Z"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const THEMES: { pref: ThemePref; title: string; label: string; icon?: ReactNode }[] = [
+  { pref: 'light', title: 'Light theme', label: 'Light', icon: SUN },
+  { pref: 'auto', title: 'Follow the system theme', label: 'Auto (follow system)' },
+  { pref: 'dark', title: 'Dark theme', label: 'Dark', icon: MOON },
+];
+
 const PRESETS: PresetId[] = ['box', 'cylinder', 'lshape', 'panel', 'wedge', 'cabinet', 'shelf'];
 
 export function Toolbar({
@@ -60,9 +105,10 @@ export function Toolbar({
   const ceilingHeight = useUiStore((s) => s.ceilingHeight);
   const planGrid = useUiStore((s) => s.planGrid);
   const helpers = useUiStore((s) => s.helpers);
+  const helpersOn = HELPERS.filter((h) => helpers[h.key]).length;
   const rotationStep = useUiStore((s) => s.rotationStep);
   const themePref = useUiStore((s) => s.themePref);
-  const canUndo = useProjectStore((s) => s.history.cursor > 0);
+  const canUndo = useProjectStore((s) => canUndoAt(s.history));
   const canRedo = useProjectStore((s) => s.history.cursor < s.history.lastSeq);
   const name = useProjectStore((s) => s.project.name);
   const layoutMode = useLayoutStore((s) => s.mode);
@@ -87,6 +133,7 @@ export function Toolbar({
         >
           Undo
         </button>
+        <HistoryMenu />
         <button
           type="button"
           data-testid="redo"
@@ -174,60 +221,50 @@ export function Toolbar({
         </button>
       </div>
       <div className="group helpers" role="group" aria-label="Placement helpers">
-        {HELPERS.map(({ key, label, hint }) => (
-          <CheckWithHint
-            key={key}
-            hint={hint}
-            label={label.toLowerCase()}
-            controlId={`helper-${key}`}
-          >
-            <label className="check">
-              <input
-                type="checkbox"
-                id={`helper-${key}`}
-                aria-describedby={hintIdFor(`helper-${key}`)}
-                data-testid={`helper-${key}`}
-                checked={helpers[key]}
-                onChange={(e) => useUiStore.getState().setHelper(key, e.target.checked)}
-              />
-              {label}
-            </label>
-          </CheckWithHint>
-        ))}
-        <select
-          aria-label="Grid snap step"
-          aria-describedby={hintIdFor('helper-grid-step')}
-          data-testid="helper-gridStep"
-          value={helpers.gridStep}
-          onChange={(e) =>
-            useUiStore
-              .getState()
-              .setHelper('gridStep', Number(e.target.value) as HelperSettings['gridStep'])
-          }
-        >
-          <option value={10}>1 cm</option>
-          <option value={50}>5 cm</option>
-          <option value={100}>10 cm</option>
-        </select>
-        <InfoHint
-          hint="helper-grid-step"
-          label="grid snap step"
-          popId={hintIdFor('helper-grid-step')}
-        />
-        <button
-          type="button"
-          data-testid="helpers-off"
-          onClick={() => useUiStore.getState().setAllHelpers(false)}
-        >
-          All off
-        </button>
-        <button
-          type="button"
-          data-testid="helpers-on"
-          onClick={() => useUiStore.getState().setAllHelpers(true)}
-        >
-          All on
-        </button>
+        <HoverMenu label={`Snap (${helpersOn}/${HELPERS.length})`} panelLabel="Snap options">
+          {HELPERS.map(({ key, label, hint }) => (
+            <CheckWithHint
+              key={key}
+              hint={hint}
+              label={label.toLowerCase()}
+              controlId={`helper-${key}`}
+            >
+              <label className="check">
+                <input
+                  type="checkbox"
+                  id={`helper-${key}`}
+                  aria-describedby={hintIdFor(`helper-${key}`)}
+                  data-testid={`helper-${key}`}
+                  checked={helpers[key]}
+                  onChange={(e) => useUiStore.getState().setHelper(key, e.target.checked)}
+                />
+                {label}
+              </label>
+            </CheckWithHint>
+          ))}
+          <div className="check-with-hint">
+            <select
+              aria-label="Grid snap step"
+              aria-describedby={hintIdFor('helper-grid-step')}
+              data-testid="helper-gridStep"
+              value={helpers.gridStep}
+              onChange={(e) =>
+                useUiStore
+                  .getState()
+                  .setHelper('gridStep', Number(e.target.value) as HelperSettings['gridStep'])
+              }
+            >
+              <option value={10}>1 cm</option>
+              <option value={50}>5 cm</option>
+              <option value={100}>10 cm</option>
+            </select>
+            <InfoHint
+              hint="helper-grid-step"
+              label="grid snap step"
+              popId={hintIdFor('helper-grid-step')}
+            />
+          </div>
+        </HoverMenu>
       </div>
       <div className="group" role="group" aria-label="Rotation step">
         <FieldLabel htmlFor="rotation-step" hint="rotate-by">
@@ -269,19 +306,22 @@ export function Toolbar({
         </select>
       </div>
       <div className="group" role="group" aria-label="Appearance">
-        <label htmlFor="theme-select">Theme</label>
-        <select
-          id="theme-select"
-          data-testid="theme-select"
-          value={themePref}
-          onChange={(e) => {
-            if (isThemePref(e.target.value)) useUiStore.getState().setThemePref(e.target.value);
-          }}
-        >
-          <option value="auto">Auto (follow system)</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
+        <span>Theme</span>
+        <div className="theme-switch" role="group" aria-label="Theme" data-testid="theme-select">
+          {THEMES.map(({ pref, title, label, icon }) => (
+            <button
+              type="button"
+              key={pref}
+              data-testid={`theme-${pref}`}
+              aria-pressed={themePref === pref}
+              aria-label={label}
+              title={title}
+              onClick={() => useUiStore.getState().setThemePref(pref)}
+            >
+              {icon ?? 'Auto'}
+            </button>
+          ))}
+        </div>
       </div>
     </header>
   );

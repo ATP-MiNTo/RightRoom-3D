@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildWallSnapIndex,
   bulkheads,
   coverageGaps,
   growSideOf,
+  orthoIntersectionArea,
   overlapArea,
+  pointInPoly,
   totalArea,
 } from '@rp/geometry';
 import { createEmptyProject, type Id, type Project } from '@rp/schema';
@@ -15,17 +17,24 @@ import {
   drawWall,
   moveWall,
   setWallTrim,
+  setTrimDimension,
+  DEFAULT_CROWN,
   previewDeleteWalls,
   renameRoom,
   roomsOfWall,
   setWallGrow,
   setCeilingHeight,
+  setRoomCeilingHeight,
+  setOpeningGap,
   setWallInnerLength,
   updateOpening,
   setWallThickness,
 } from './actions';
-import { computeDirty } from './dirty';
+import { allDirty, computeDirty, emptyDirty } from './dirty';
+import { gapsOf } from './graph';
+import { canUndoAt } from './history';
 import { mergeJournal } from './journal';
+import { roomBaseHeight, sectionsInRoom } from './roomCeilings';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
 
@@ -134,6 +143,109 @@ describe('commit, undo and redo', () => {
     expect(store().redo()).toBe(true);
     expect(store().redo()).toBe(true);
     expect(store().history.cursor).toBe(3);
+  });
+});
+
+describe('jumpTo', () => {
+  const rename = (name: string) => store().commit(name, (d) => void (d.name = name));
+  const five = () => {
+    for (let i = 1; i <= 5; i++) {
+      store().commit(`s${i}`, (d) => void (d.name = `n${i}`));
+    }
+  };
+  const sets = () => {
+    let n = 0;
+    const off = useProjectStore.subscribe(() => n++);
+    return { count: () => n, off };
+  };
+
+  it('going back across 5 steps equals repeated undo, in one set', () => {
+    five();
+    const top = store().project;
+    const states: Project[] = [top];
+    for (let i = 0; i < 5; i++) {
+      store().undo();
+      states.push(store().project);
+    }
+    for (let i = 0; i < 5; i++) store().redo();
+    const spy = sets();
+    expect(store().jumpTo(0)).toBe(true);
+    expect(spy.count()).toBe(1);
+    spy.off();
+    expect(store().project).toEqual(states[5]);
+    expect(store().history.cursor).toBe(0);
+    expect(store().history.lastSeq).toBe(5);
+    expect(store().change.kind).toBe('undo');
+    expect(store().saveStatus).toBe('unsaved');
+  });
+
+  it('going forward across 5 steps equals repeated redo, in one set', () => {
+    five();
+    const top = store().project;
+    for (let i = 0; i < 5; i++) store().undo();
+    const spy = sets();
+    expect(store().jumpTo(5)).toBe(true);
+    expect(spy.count()).toBe(1);
+    spy.off();
+    expect(store().project).toEqual(top);
+    expect(store().history.cursor).toBe(5);
+    expect(store().change.kind).toBe('redo');
+  });
+
+  it('jumps to a middle entry from either side and derives the same scene', () => {
+    drawRect(4100, 3600);
+    const at2 = (() => {
+      store().undo();
+      store().undo();
+      return store().project;
+    })();
+    store().redo();
+    store().redo();
+    store().redo();
+    expect(store().jumpTo(2)).toBe(true);
+    expect(store().project).toEqual(at2);
+    expect(store().jumpTo(4)).toBe(true);
+    expect(Object.keys(store().project.rooms)).toHaveLength(1);
+  });
+
+  it('refuses a seq out of range, the current seq, and a fraction', () => {
+    five();
+    store().jumpTo(3);
+    const v = store().change.version;
+    for (const bad of [-1, 6, 3, 1.5, NaN]) expect(store().jumpTo(bad)).toBe(false);
+    expect(store().change.version).toBe(v);
+    expect(store().history.cursor).toBe(3);
+  });
+
+  it('keeps the redo branch until the next commit', () => {
+    five();
+    store().jumpTo(1);
+    expect(store().history.lastSeq).toBe(5);
+    rename('fresh');
+    expect(store().history.lastSeq).toBe(2);
+  });
+
+  it('stops at the oldest kept entry after the cap trimmed the log', () => {
+    five();
+    const { project, history } = store();
+    // Entries 1 and 2 were trimmed away; 3 to 5 are kept.
+    store().loadProject(project, history.entries.slice(2), 5);
+    expect(store().jumpTo(2)).toBe(true);
+    expect(store().jumpTo(1)).toBe(false);
+    expect(store().jumpTo(0)).toBe(false);
+    expect(store().history.cursor).toBe(2);
+    expect(store().jumpTo(5)).toBe(true);
+  });
+
+  it('undo fails cleanly when its entry was trimmed, and canUndoAt says so', () => {
+    five();
+    const { project, history } = store();
+    store().loadProject(project, history.entries.slice(2), 2);
+    expect(canUndoAt(store().history)).toBe(false);
+    expect(store().undo()).toBe(false);
+    expect(store().redo()).toBe(true);
+    expect(canUndoAt(store().history)).toBe(true);
+    expect(canUndoAt({ entries: [], cursor: 0 })).toBe(false);
   });
 });
 
@@ -516,6 +628,44 @@ describe('wall thickness and grow side', () => {
     expect(dirty.level).toBe(false);
   });
 
+  it('flags only the swing meshes for a door change, and nothing of the sort for a window', () => {
+    drawRect(4000, 3000);
+    const wall = topWall().id;
+    let before = store().project;
+    const door = addOpening(wall, 1500, 'swingDoor', 'left')!;
+    let dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.walls.has(wall)).toBe(true);
+    expect(dirty.swings).toBe(true);
+    expect(dirty.level).toBe(false);
+    before = store().project;
+    updateOpening(door, { hinge: 'right' });
+    dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.swings).toBe(true);
+    expect(dirty.level).toBe(false);
+    before = store().project;
+    addOpening(wall, 3000, 'casementWindow', 'left');
+    dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.walls.has(wall)).toBe(true);
+    expect(dirty.swings).toBe(false);
+    expect(dirty.level).toBe(false);
+  });
+
+  it('flags the swing meshes when a wall that hosts a door moves', () => {
+    drawRect(4000, 3000);
+    const wall = topWall().id;
+    addOpening(wall, 1500, 'swingDoor', 'left');
+    const before = store().project;
+    setWallThickness(wall, 200);
+    const dirty = computeDirty(before, store().project, store().history.entries.at(-1)!.patches);
+    expect(dirty.level).toBe(true);
+    expect(dirty.swings).toBe(true);
+  });
+
+  it('covers swings in a full rebuild', () => {
+    expect(allDirty().swings).toBe(true);
+    expect(emptyDirty().swings).toBe(false);
+  });
+
   it('does not dirty geometry when the grow side is removed, but does for a faces change', () => {
     drawRect(4000, 3000);
     const id = topWall().id;
@@ -664,7 +814,7 @@ describe('opening kind changes', () => {
   };
 
   it('gives a window turned into a swing door the default swing and hinge', () => {
-    const id = addOpening(topWall(), 2000, 'casementWindow', 'left')!;
+    const id = addOpening(topWall(), 2000, 'fixedWindow', 'left')!;
     expect(store().project.openings[id]).not.toHaveProperty('swing');
     expect(updateOpening(id, { kind: 'swingDoor' })).toBe(true);
     const o = store().project.openings[id]!;
@@ -672,27 +822,172 @@ describe('opening kind changes', () => {
     expect(o.hinge).toBe('left');
   });
 
-  it('keeps an explicit swing and hinge when the kind changes to a door', () => {
+  it('keeps an explicit swing and hinge when the kind changes to a swing door', () => {
     const id = addOpening(topWall(), 2000, 'fixedWindow', 'left')!;
-    updateOpening(id, { kind: 'doubleDoor', swing: 'out', hinge: 'right' });
+    updateOpening(id, { kind: 'swingDoor', swing: 'out', hinge: 'right' });
     const o = store().project.openings[id]!;
     expect(o.swing).toBe('out');
     expect(o.hinge).toBe('right');
   });
 
-  it('removes both keys when a door becomes a window', () => {
+  it('keeps swing and hinge when a swing door becomes a casement window', () => {
     const id = addOpening(topWall(), 2000, 'swingDoor', 'right')!;
     expect(store().project.openings[id]!.swing).toBe('out');
     expect(updateOpening(id, { kind: 'casementWindow' })).toBe(true);
     const o = store().project.openings[id]!;
+    expect(o.swing).toBe('out');
+    expect(o.hinge).toBe('left');
+  });
+
+  it('removes swing and hinge when a swing door becomes a fixed window', () => {
+    const id = addOpening(topWall(), 2000, 'swingDoor', 'right')!;
+    expect(updateOpening(id, { kind: 'fixedWindow' })).toBe(true);
+    const o = store().project.openings[id]!;
     expect('swing' in o).toBe(false);
     expect('hinge' in o).toBe(false);
+  });
+
+  /** The optional keys an opening carries, sorted. */
+  const extras = (id: string) =>
+    Object.keys(store().project.openings[id]!)
+      .filter((k) =>
+        ['swing', 'hinge', 'activeLeaf', 'leafSplit', 'panels', 'fixedPanel'].includes(k),
+      )
+      .sort();
+
+  it('adds each kind with exactly the keys it uses', () => {
+    const wall = topWall();
+    const want: Record<string, string[]> = {
+      swingDoor: ['hinge', 'swing'],
+      doubleDoor: ['activeLeaf', 'leafSplit', 'swing'],
+      slidingDoor: ['fixedPanel', 'panels'],
+      fixedWindow: [],
+      casementWindow: ['hinge', 'swing'],
+      slidingWindow: ['fixedPanel', 'panels'],
+    };
+    for (const [kind, keys] of Object.entries(want)) {
+      const id = addOpening(wall, 2000, kind as never, 'left')!;
+      expect(extras(id), kind).toEqual(keys);
+    }
+  });
+
+  it('adds and removes the right keys on every kind change, never setting undefined', () => {
+    const kinds = [
+      'swingDoor',
+      'doubleDoor',
+      'slidingDoor',
+      'fixedWindow',
+      'casementWindow',
+      'slidingWindow',
+    ] as const;
+    const wall = topWall();
+    const id = addOpening(wall, 2000, 'swingDoor', 'left')!;
+    for (const from of kinds) {
+      for (const to of kinds) {
+        updateOpening(id, { kind: from });
+        updateOpening(id, { kind: to });
+        const fresh = addOpening(wall, 2000, to, 'left')!;
+        expect(extras(id), `${from} to ${to}`).toEqual(extras(fresh));
+        for (const v of Object.values(store().project.openings[id]!)) expect(v).not.toBeUndefined();
+      }
+    }
+  });
+
+  it('gives a double door the default leaf split and active leaf', () => {
+    const id = addOpening(topWall(), 2000, 'doubleDoor', 'left')!;
+    const o = store().project.openings[id]!;
+    expect(o.activeLeaf).toBe('left');
+    expect(o.leafSplit).toBe(50);
+  });
+
+  it('gives a sliding door 2 panels and no fixed panel, and keeps edits', () => {
+    const id = addOpening(topWall(), 2000, 'slidingDoor', 'left')!;
+    const o = store().project.openings[id]!;
+    expect(o.panels).toBe(2);
+    expect(o.fixedPanel).toBe('none');
+    expect(updateOpening(id, { panels: 3, fixedPanel: 'right' })).toBe(true);
+    updateOpening(id, { kind: 'slidingWindow' });
+    expect(store().project.openings[id]!.panels).toBe(3);
+    expect(store().project.openings[id]!.fixedPanel).toBe('right');
+  });
+
+  it('rejects a leaf split outside 50 to 80 and panels outside 2 to 4', () => {
+    const id = addOpening(topWall(), 2000, 'doubleDoor', 'left')!;
+    expect(updateOpening(id, { leafSplit: 49 })).toBe(false);
+    expect(updateOpening(id, { leafSplit: 81 })).toBe(false);
+    expect(updateOpening(id, { leafSplit: 62.5 })).toBe(false);
+    expect(store().project.openings[id]!.leafSplit).toBe(50);
+    expect(updateOpening(id, { leafSplit: 80 })).toBe(true);
+    const s = addOpening(topWall(), 2000, 'slidingDoor', 'left');
+    expect(s).not.toBeNull();
+    expect(updateOpening(s!, { panels: 5 as never })).toBe(false);
   });
 
   it('leaves the swing alone when other fields change', () => {
     const id = addOpening(topWall(), 2000, 'swingDoor', 'right')!;
     updateOpening(id, { width: 800 });
     expect(store().project.openings[id]!.swing).toBe('out');
+  });
+});
+
+describe('opening gaps', () => {
+  const setup = () => {
+    drawRect(4100, 3600);
+    const room = Object.values(store().project.rooms)[0]!;
+    const top = room.wallIds.find((w) => {
+      const wall = store().project.walls[w]!;
+      const a = store().project.nodes[wall.startNodeId]!.pos;
+      const b = store().project.nodes[wall.endNodeId]!.pos;
+      return a.y === 0 && b.y === 0;
+    })!;
+    return { top, id: addOpening(top, 2000, 'swingDoor', 'left')! };
+  };
+
+  it('moves the opening with the start gap, keeping the width, in one commit', () => {
+    const { id } = setup();
+    const seq = store().history.lastSeq;
+    expect(setOpeningGap(id, 'start', 300)).toBe(true);
+    const o = store().project.openings[id]!;
+    // the wall's inner face is 50 mm in from the node
+    expect(o.offset).toBe(350);
+    expect(o.width).toBe(900);
+    expect(store().history.lastSeq).toBe(seq + 1);
+    store().undo();
+    expect(store().project.openings[id]!.offset).toBe(1550);
+  });
+
+  it('moves the opening with the end gap', () => {
+    const { id } = setup();
+    expect(setOpeningGap(id, 'end', 200)).toBe(true);
+    expect(store().project.openings[id]!.offset).toBe(4050 - 200 - 900);
+  });
+
+  it('refuses a gap that pushes the opening past a face, with a message', () => {
+    const { id } = setup();
+    const before = store().project.openings[id]!.offset;
+    const seq = store().history.lastSeq;
+    expect(setOpeningGap(id, 'start', -10)).toBe(false);
+    expect(useUiStore.getState().message).toMatch(/wall face|wall end/);
+    expect(setOpeningGap(id, 'start', 3500)).toBe(false);
+    expect(setOpeningGap(id, 'end', 3500)).toBe(false);
+    expect(store().project.openings[id]!.offset).toBe(before);
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('measures to a T wall that splits the host wall', () => {
+    const { id } = setup();
+    drawWall({ x: 2500, y: 0 }, { x: 2500, y: 3600 }, 160);
+    const o = store().project.openings[id]!;
+    const wall = store().project.walls[o.wallId]!;
+    const a = store().project.nodes[wall.startNodeId]!.pos;
+    const b = store().project.nodes[wall.endNodeId]!.pos;
+    const gaps = gapsOf(store().project, o.wallId, o.offset, o.width)!;
+    // the opening sits in the piece left of the stem: its end face is the stem's face
+    expect(Math.max(a.x, b.x)).toBe(2500);
+    expect(gaps.rightGap).toBe(2500 - 80 - (o.offset + o.width));
+    expect(setOpeningGap(id, 'end', 100)).toBe(true);
+    expect(store().project.openings[id]!.offset + 900 + 100).toBe(2420);
+    expect(setOpeningGap(id, 'end', -1)).toBe(false);
   });
 });
 
@@ -879,5 +1174,268 @@ describe('wall snap index', () => {
     expect(Object.keys(store().derived.wallSnap.graph.nodes)).toHaveLength(0);
     store().loadProject(loaded);
     expect(Object.keys(store().derived.wallSnap.graph.nodes)).toHaveLength(4);
+  });
+});
+
+describe('renameRoom guards', () => {
+  const setup = () => {
+    drawRect(4100, 3600);
+    return Object.keys(store().project.rooms)[0]!;
+  };
+
+  it('renames, trims, and commits once', () => {
+    const id = setup();
+    const seq = store().history.lastSeq;
+    expect(renameRoom(id, '  Kitchen  ')).toBe(true);
+    expect(store().project.rooms[id]!.name).toBe('Kitchen');
+    expect(store().history.lastSeq).toBe(seq + 1);
+    store().undo();
+    expect(store().project.rooms[id]!.name).toBe('Room 1');
+  });
+
+  it('makes no commit when the trimmed name is unchanged', () => {
+    const id = setup();
+    renameRoom(id, 'Kitchen');
+    const seq = store().history.lastSeq;
+    expect(renameRoom(id, ' Kitchen ')).toBe(false);
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('refuses an empty or blank name with a plain message', () => {
+    const id = setup();
+    const seq = store().history.lastSeq;
+    expect(renameRoom(id, '')).toBe(false);
+    expect(useUiStore.getState().message).toBe('A room needs a name');
+    useUiStore.setState({ message: '' });
+    expect(renameRoom(id, '   ')).toBe(false);
+    expect(useUiStore.getState().message).toBe('A room needs a name');
+    expect(store().project.rooms[id]!.name).toBe('Room 1');
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('refuses an unknown room id with a plain message', () => {
+    setup();
+    const seq = store().history.lastSeq;
+    expect(renameRoom('nope', 'Kitchen')).toBe(false);
+    expect(useUiStore.getState().message).toBe('That room no longer exists');
+    expect(store().history.lastSeq).toBe(seq);
+  });
+});
+
+describe('room ceiling height', () => {
+  /** A 8000 x 3000 shell cut by a divider at x=4000: room A inner 50..3950, room B 4050..7950. */
+  const twoRooms = () => {
+    drawRect(8000, 3000);
+    drawWall({ x: 4000, y: 0 }, { x: 4000, y: 3000 }, 100);
+    const rooms = Object.values(store().project.rooms);
+    const inner = (id: string) => store().derived.rooms[id]!.inner;
+    const a = rooms.find((r) => Math.min(...inner(r.id).map((p) => p.x)) < 1000)!.id;
+    const b = rooms.find((r) => r.id !== a)!.id;
+    return { a, b };
+  };
+  const heightAt = (x: number, y: number): number[] =>
+    Object.values(store().project.ceilings)
+      .filter((c) => pointInPoly(c.polygon, x, y) && c.shape.kind === 'flat')
+      .map((c) => (c.shape as { height: number }).height);
+
+  it('uses the height that covers the largest area inside the room', () => {
+    const { a } = twoRooms();
+    const inner = store().derived.rooms[a]!.inner;
+    expect(roomBaseHeight(store().project.ceilings, inner)).toBe(2700);
+    // a 2200 step over most of the room becomes the base
+    addCeilingRect({ x: 50, y: 50 }, { x: 3000, y: 2950 }, 2200);
+    expect(roomBaseHeight(store().project.ceilings, inner)).toBe(2200);
+  });
+
+  it('changes a section that spans two rooms only inside the selected room, and keeps a step', () => {
+    const { a, b } = twoRooms();
+    addCeilingRect({ x: 50, y: 50 }, { x: 1050, y: 2950 }, 2200);
+    // widen the remaining 2700 section so that it also covers all of room B (no structural commit)
+    const base = Object.values(store().project.ceilings).find(
+      (c) =>
+        c.shape.kind === 'flat' && c.shape.height === 2700 && pointInPoly(c.polygon, 2000, 1500),
+    )!;
+    const other = Object.values(store().project.ceilings).find((c) =>
+      pointInPoly(c.polygon, 6000, 1500),
+    )!;
+    store().commit('widen', (d) => {
+      d.ceilings[base.id]!.polygon = rectPoly(1050, 50, 7950, 2950);
+      delete d.ceilings[other.id];
+    });
+    expect(heightAt(6000, 1500)).toEqual([2700]);
+
+    const seq = store().history.lastSeq;
+    expect(setRoomCeilingHeight(a, 2400)).toBe(true);
+    expect(store().history.lastSeq).toBe(seq + 1);
+    expect(heightAt(2000, 1500)).toEqual([2400]);
+    expect(heightAt(3900, 100)).toEqual([2400]);
+    expect(heightAt(500, 1500)).toEqual([2200]);
+    expect(heightAt(6000, 1500)).toEqual([2700]);
+    expect(heightAt(7900, 2900)).toEqual([2700]);
+    const roomB = store().derived.rooms[b]!.inner;
+    expect(roomBaseHeight(store().project.ceilings, roomB)).toBe(2700);
+    expect(overlapArea(Object.values(store().project.ceilings).map((c) => c.polygon))).toBe(0);
+    store().undo();
+    expect(heightAt(2000, 1500)).toEqual([2700]);
+  });
+
+  it('changes a whole base section in place, and only the base height', () => {
+    const { a } = twoRooms();
+    addCeilingRect({ x: 50, y: 50 }, { x: 1050, y: 2950 }, 2200);
+    const ids = Object.keys(store().project.ceilings).sort();
+    expect(setRoomCeilingHeight(a, 3000)).toBe(true);
+    expect(Object.keys(store().project.ceilings).sort()).toEqual(ids);
+    expect(heightAt(2000, 1500)).toEqual([3000]);
+    expect(heightAt(500, 1500)).toEqual([2200]);
+    expect(heightAt(6000, 1500)).toEqual([2700]);
+  });
+
+  it('validates the height and the room, and makes no commit for the same height', () => {
+    const { a } = twoRooms();
+    const seq = store().history.lastSeq;
+    expect(setRoomCeilingHeight(a, 1000)).toBe(false);
+    expect(useUiStore.getState().message).toMatch(/between/);
+    expect(setRoomCeilingHeight(a, 7000)).toBe(false);
+    expect(setRoomCeilingHeight('nope', 2400)).toBe(false);
+    expect(setRoomCeilingHeight(a, 2700)).toBe(false);
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('lists the sections that overlap a room in reading order', () => {
+    const { a } = twoRooms();
+    addCeilingRect({ x: 2000, y: 50 }, { x: 3000, y: 1000 }, 2200);
+    addCeilingRect({ x: 50, y: 1500 }, { x: 1000, y: 2500 }, 2300);
+    const inner = store().derived.rooms[a]!.inner;
+    const rows = sectionsInRoom(store().project.ceilings, inner);
+    const tops = rows.map((r) => [
+      Math.min(...r.section.polygon.map((p) => p.y)),
+      Math.min(...r.section.polygon.map((p) => p.x)),
+    ]);
+    expect(tops).toEqual([...tops].sort((p, q) => p[0]! - q[0]! || p[1]! - q[1]!));
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    expect(rows.every((r) => r.area > 0)).toBe(true);
+    // room B's sections are not listed for A
+    expect(rows.every((r) => !pointInPoly(r.section.polygon, 6000, 1500))).toBe(true);
+  });
+});
+
+describe('drawing a ceiling section scoped to a room', () => {
+  const setup = () => {
+    drawRect(8000, 3000);
+    drawWall({ x: 4000, y: 0 }, { x: 4000, y: 3000 }, 100);
+    const rooms = Object.values(store().project.rooms);
+    const a = rooms.find(
+      (r) => Math.min(...store().derived.rooms[r.id]!.inner.map((p) => p.x)) < 1000,
+    )!.id;
+    useUiStore.setState({ ceilingScope: a });
+    return a;
+  };
+  const sections = () => Object.values(store().project.ceilings);
+  afterEach(() => useUiStore.setState({ ceilingScope: null }));
+
+  it('clips a rectangle that crosses the wall to the room', () => {
+    const a = setup();
+    const before = sections().length;
+    expect(addCeilingRect({ x: 3000, y: 500 }, { x: 5000, y: 2500 }, 2200)).toBe(true);
+    const inner = store().derived.rooms[a]!.inner;
+    const added = sections().filter((c) => c.shape.kind === 'flat' && c.shape.height === 2200);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.polygon.every((p) => p.x >= 3000 && p.x <= 3950)).toBe(true);
+    expect(totalArea(added.map((c) => c.polygon))).toBe(950 * 2000);
+    expect(sections().length).toBeGreaterThan(before);
+    expect(orthoIntersectionArea(added[0]!.polygon, inner)).toBe(950 * 2000);
+    // room B still has its own 2700 section only
+    expect(sections().filter((c) => pointInPoly(c.polygon, 6000, 1500))).toHaveLength(1);
+    expect(overlapArea(sections().map((c) => c.polygon))).toBe(0);
+  });
+
+  it('refuses a rectangle outside the room, with a message and no commit', () => {
+    setup();
+    const seq = store().history.lastSeq;
+    expect(addCeilingRect({ x: 5000, y: 500 }, { x: 7000, y: 2500 }, 2200)).toBe(false);
+    expect(useUiStore.getState().message).toBe('Draw the section inside the selected room');
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('drops a piece under 100 mm', () => {
+    setup();
+    const seq = store().history.lastSeq;
+    // only 50 mm of this rectangle lies inside the room
+    expect(addCeilingRect({ x: 3900, y: 500 }, { x: 5000, y: 2500 }, 2200)).toBe(false);
+    expect(store().history.lastSeq).toBe(seq);
+  });
+
+  it('draws the whole rectangle when no room is in scope', () => {
+    setup();
+    useUiStore.setState({ ceilingScope: null });
+    expect(addCeilingRect({ x: 3000, y: 500 }, { x: 5000, y: 2500 }, 2200)).toBe(true);
+  });
+
+  it('is cleared by setTool', () => {
+    setup();
+    useUiStore.getState().setTool('select');
+    expect(useUiStore.getState().ceilingScope).toBeNull();
+  });
+});
+
+describe('setTrimDimension', () => {
+  const setup = () => {
+    drawRect(4100, 3600);
+    return Object.values(store().project.walls)[0]!;
+  };
+  const face = (id: Id) => store().project.walls[id]!.faces.left;
+  const say = () => useUiStore.getState().message;
+
+  it('changes one dimension of a trim that is on, in one commit', () => {
+    const wall = setup();
+    const before = store().history.cursor;
+    expect(setTrimDimension(wall.id, 'left', 'skirting', 'height', 120)).toBe(true);
+    expect(face(wall.id).skirting).toEqual({ height: 120, depth: 15 });
+    expect(store().history.cursor).toBe(before + 1);
+    expect(setTrimDimension(wall.id, 'left', 'skirting', 'depth', 30)).toBe(true);
+    expect(face(wall.id).skirting).toEqual({ height: 120, depth: 30 });
+    store().undo();
+    expect(face(wall.id).skirting).toEqual({ height: 120, depth: 15 });
+  });
+
+  it('does nothing when the trim is absent, or the value is unchanged', () => {
+    const wall = setup();
+    const before = store().history.cursor;
+    say();
+    expect(face(wall.id).crown).toBeUndefined();
+    expect(setTrimDimension(wall.id, 'left', 'crown', 'height', 100)).toBe(false);
+    expect(face(wall.id).crown).toBeUndefined();
+    expect(setTrimDimension(wall.id, 'left', 'skirting', 'height', 80)).toBe(false);
+    expect(setTrimDimension('nope', 'left', 'skirting', 'height', 90)).toBe(false);
+    expect(store().history.cursor).toBe(before);
+  });
+
+  it('keeps the other side and the other trim as they were', () => {
+    const wall = setup();
+    setWallTrim(wall.id, 'left', 'crown', DEFAULT_CROWN);
+    setTrimDimension(wall.id, 'left', 'crown', 'depth', 55);
+    expect(face(wall.id).crown).toEqual({ height: 60, depth: 55 });
+    expect(face(wall.id).skirting).toEqual({ height: 80, depth: 15 });
+    expect(store().project.walls[wall.id]!.faces.right.skirting).toEqual({ height: 80, depth: 15 });
+  });
+
+  it.each([
+    ['skirting', 'height', [10, 300]],
+    ['skirting', 'depth', [1, 50]],
+    ['crown', 'height', [10, 300]],
+    ['crown', 'depth', [1, 100]],
+  ] as const)('enforces the range of %s %s', (kind, dimension, [lo, hi]) => {
+    const wall = setup();
+    setWallTrim(wall.id, 'left', 'crown', DEFAULT_CROWN);
+    const before = store().history.cursor;
+    for (const bad of [lo - 1, hi + 1, 12.5, Number.NaN]) {
+      say();
+      expect(setTrimDimension(wall.id, 'left', kind, dimension, bad)).toBe(false);
+      expect(say()).toMatch(new RegExp(`${kind} ${dimension} must be from`));
+    }
+    expect(store().history.cursor).toBe(before);
+    expect(setTrimDimension(wall.id, 'left', kind, dimension, lo)).toBe(true);
+    expect(setTrimDimension(wall.id, 'left', kind, dimension, hi)).toBe(true);
+    expect(face(wall.id)[kind]![dimension]).toBe(hi);
   });
 });

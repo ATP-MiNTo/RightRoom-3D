@@ -1,4 +1,5 @@
 import type { Patch } from 'immer';
+import { hasFloorSwing } from '@rp/geometry';
 import type { Id, Project, Vec2 } from '@rp/schema';
 
 export interface DirtySet {
@@ -10,6 +11,8 @@ export interface DirtySet {
   nodes: Set<Id>;
   /** Floors, ceilings and bulkheads are rebuilt as a unit when anything structural changed. */
   level: boolean;
+  /** Door swing sectors only: set by door edits and by moves of walls that host a door. */
+  swings: boolean;
   /** Everything (project load). */
   all: boolean;
 }
@@ -19,6 +22,7 @@ export const emptyDirty = (): DirtySet => ({
   removedWalls: new Set(),
   nodes: new Set(),
   level: false,
+  swings: false,
   all: false,
 });
 export const allDirty = (): DirtySet => ({
@@ -26,6 +30,7 @@ export const allDirty = (): DirtySet => ({
   removedWalls: new Set(),
   nodes: new Set(),
   level: true,
+  swings: true,
   all: true,
 });
 
@@ -66,6 +71,8 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
     for (const w of indexBefore().get(n) ?? []) d.walls.add(w);
     for (const w of indexAfter().get(n) ?? []) d.walls.add(w);
   };
+  // walls dirtied by node and wall edits, as opposed to opening or ceiling edits
+  const moved = new Set<Id>();
   const ceilingBoxes: ReturnType<typeof bounds>[] = [];
 
   for (const patch of patches) {
@@ -89,6 +96,7 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
         d.level = true;
         d.nodes.add(id);
         addAtNode(id);
+        for (const w of d.walls) moved.add(w);
         break;
       case 'walls': {
         if (NON_GEOMETRY_WALL_FIELDS.has(String(patch.path[2]))) break;
@@ -99,10 +107,15 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
           addAtNode(w.startNodeId);
           addAtNode(w.endNodeId);
         }
+        for (const w of d.walls) moved.add(w);
         break;
       }
       case 'openings': {
-        for (const o of [before.openings[id], after.openings[id]]) if (o) d.walls.add(o.wallId);
+        for (const o of [before.openings[id], after.openings[id]]) {
+          if (!o) continue;
+          d.walls.add(o.wallId);
+          if (hasFloorSwing(o.kind)) d.swings = true;
+        }
         break;
       }
       case 'rooms': {
@@ -120,6 +133,12 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
       default:
         break;
     }
+  }
+
+  // a wall that moved or changed carries its doors' swing sectors with it
+  if (!d.swings) {
+    for (const o of Object.values(after.openings))
+      if (hasFloorSwing(o.kind) && moved.has(o.wallId)) d.swings = true;
   }
 
   if (ceilingBoxes.length) {
@@ -156,4 +175,4 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
 }
 
 export const hasGeometryWork = (d: DirtySet): boolean =>
-  d.all || d.level || d.walls.size > 0 || d.removedWalls.size > 0;
+  d.all || d.level || d.swings || d.walls.size > 0 || d.removedWalls.size > 0;

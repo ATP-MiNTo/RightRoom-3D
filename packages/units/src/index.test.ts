@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LengthParseError,
   assertMm,
+  formatArea,
   formatLength,
   formatLengthValue,
   parseLength,
@@ -90,5 +91,21 @@ describe('formatLengthValue', () => {
       expect(formatLength(mm)).toBe(`${formatLengthValue(mm)} cm`);
     }
     expect(formatLengthValue(354.6)).toBe('35.5');
+  });
+});
+
+describe('formatArea', () => {
+  it('gives square metres with 2 decimals', () => {
+    expect(formatArea(14_000_000)).toBe('14.00 m²');
+    expect(formatArea(13_260_000)).toBe('13.26 m²');
+    expect(formatArea(0)).toBe('0.00 m²');
+  });
+  it('rounds to the nearest hundredth', () => {
+    expect(formatArea(1_234_567)).toBe('1.23 m²');
+    expect(formatArea(1_236_000)).toBe('1.24 m²');
+  });
+  it('keeps a sign only when the rounded value is not zero', () => {
+    expect(formatArea(-2_500_000)).toBe('-2.50 m²');
+    expect(formatArea(-1)).toBe('0.00 m²');
   });
 });

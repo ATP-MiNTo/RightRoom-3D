@@ -2,6 +2,7 @@ import {
   AabbGridIndex,
   aabbToOBB,
   collisionFlags,
+  doubleDoorLeaves,
   footprintOBB,
   obbBounds,
   snapPosition,
@@ -13,10 +14,11 @@ import {
   type SnapNeighbour,
   type WallFaceLine,
 } from '@rp/geometry';
-import { openingSwing, type Id, type Project, type Vec3 } from '@rp/schema';
+import { hasLeaves, hasSwing, openingSwing, type Id, type Project, type Vec3 } from '@rp/schema';
 import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
 import { expandToLeaves } from '../objects/selection';
+import { extentOf, isLeaning } from '../objects/transform';
 import { placeObjects } from '../objects/actions';
 import { useDragStore } from '../store/dragStore';
 import type { Derived } from '../store/derived';
@@ -24,9 +26,14 @@ import type { Derived } from '../store/derived';
 interface Info {
   id: Id;
   start: Vec3;
+  /** Plan box of the object including its lean. */
   w: number;
   d: number;
-  h: number;
+  /** Lowest and highest point above the origin (0 and the height when upright). */
+  lo: number;
+  hi: number;
+  /** True when tilt or pivot is set, so the origin is not its lowest point. */
+  leaning: boolean;
   yaw: number;
   clearance?: { front: number; back: number; left: number; right: number };
 }
@@ -37,12 +44,15 @@ export const infoOf = (p: Project, id: Id): Info | null => {
   const size = objectSize(
     o.partIds.map((pid) => p.parts[pid]).filter((x): x is NonNullable<typeof x> => !!x),
   );
+  const ext = extentOf(size, o.rotation);
   return {
     id,
     start: o.position,
-    w: size.w,
-    d: size.d,
-    h: size.h,
+    w: ext.w,
+    d: ext.d,
+    lo: ext.lo,
+    hi: ext.hi,
+    leaning: isLeaning(o.rotation),
     yaw: o.rotation.y,
     ...(o.clearance ? { clearance: planClearance(o.clearance, o.mirrorX) } : {}),
   };
@@ -51,8 +61,8 @@ export const infoOf = (p: Project, id: Id): Info | null => {
 export const itemOf = (i: Info, pos: Vec3, withClearance: boolean): PlacedItem => ({
   id: i.id,
   obb: footprintOBB({ x: pos.x, z: pos.z }, { w: i.w, d: i.d }, i.yaw),
-  y0: pos.y,
-  y1: pos.y + i.h,
+  y0: pos.y + i.lo,
+  y1: pos.y + i.hi,
   ...(withClearance && i.clearance
     ? { clearance: footprintOBB({ x: pos.x, z: pos.z }, { w: i.w, d: i.d }, i.yaw, i.clearance) }
     : {}),
@@ -82,25 +92,32 @@ export function wallFaceLines(derived: Derived): WallFaceLine[] {
   return lines;
 }
 
-/** Door swing zones as plan rectangles. */
+/**
+ * Swing zones as plan rectangles: one per swing door and casement window, and one per leaf of a
+ * double door, each as wide as its own leaf and on the jamb it is hinged on.
+ */
 export function swingZones(p: Project): OBB2[] {
   const zones: OBB2[] = [];
   for (const o of Object.values(p.openings)) {
-    if (o.kind !== 'swingDoor' && o.kind !== 'doubleDoor') continue;
+    if (!hasSwing(o.kind)) continue;
     const w = p.walls[o.wallId];
     if (!w) continue;
     const a = p.nodes[w.startNodeId]!.pos;
     const b = p.nodes[w.endNodeId]!.pos;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
-    zones.push(
-      swingZone(
-        a,
-        { x: (b.x - a.x) / len, y: (b.y - a.y) / len },
-        o.offset,
-        o.width,
-        openingSwing(o) === 'in' ? -1 : 1,
-      ),
-    );
+    const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const side = openingSwing(o) === 'in' ? -1 : 1;
+    if (hasLeaves(o.kind)) {
+      for (const leaf of doubleDoorLeaves(o))
+        zones.push(
+          swingZone(a, d, o.offset, o.width, side, {
+            width: leaf.u1 - leaf.u0,
+            hinge: leaf.hinge,
+          }),
+        );
+    } else {
+      zones.push(swingZone(a, d, o.offset, o.width, side));
+    }
   }
   return zones;
 }
@@ -114,7 +131,12 @@ const inflate = (b: Aabb, by: number): Aabb => ({
 });
 
 export interface DragController {
-  move: (mm: { x: number; y: number }, alt: boolean) => void;
+  /**
+   * Moves the dragged object to the plan point `mm` (the pointer, in mm). With `elevation`, the
+   * dragged object's origin is raised to that height instead of being held at its start height,
+   * and the other members of a multi-object drag rise or fall by the same amount.
+   */
+  move: (mm: { x: number; y: number }, alt: boolean, elevation?: number) => void;
   /** Commits the final positions as one history entry. Returns false if nothing moved. */
   end: () => boolean;
   cancel: () => void;
@@ -147,7 +169,7 @@ export function beginDrag(
     const info = infoOf(p, o.id);
     if (!info) continue;
     const item = itemOf(info, o.position, true);
-    placed.set(o.id, { ...item, top: o.position.y + info.h, hidden: o.hidden });
+    placed.set(o.id, { ...item, top: o.position.y + info.hi, hidden: o.hidden });
     if (!o.hidden) index.set(o.id, obbBounds(item.obb));
   }
   const walls: OBB2[] = [];
@@ -177,15 +199,28 @@ export function beginDrag(
   };
   const h = half(grabbed);
 
+  // an upright object cannot be lowered through the floor: the lowest of them limits the drop
+  const minDy = -Math.min(
+    Infinity,
+    ...[...infos.values()].filter((i) => !i.leaning).map((i) => i.start.y),
+  );
+
   let latest: Record<Id, Vec3> = {};
   let didMove = false;
 
   return {
     moved: () => didMove,
-    move: (mm, alt) => {
+    move: (mm, alt, elevation) => {
       const dx = mm.x - startMm.x;
       const dz = mm.y - startMm.y;
-      const want = { x: grabbed.start.x + dx, z: grabbed.start.z + dz, y: grabbed.start.y };
+      const lifting = elevation !== undefined;
+      const want = {
+        x: grabbed.start.x + dx,
+        z: grabbed.start.z + dz,
+        y: lifting
+          ? grabbed.start.y + Math.max(elevation - grabbed.start.y, minDy)
+          : grabbed.start.y,
+      };
       const box: Aabb = {
         minX: want.x - h.x,
         maxX: want.x + h.x,
@@ -198,7 +233,8 @@ export function beginDrag(
         return { box: obbBounds(it.obb), top: it.top };
       });
       const snapped = snapPosition(
-        { x: want.x, z: want.z, y: want.y, halfX: h.x, halfZ: h.z },
+        // the lowest point of the object is what rests on a floor or a neighbour
+        { x: want.x, z: want.z, y: want.y + grabbed.lo, halfX: h.x, halfZ: h.z },
         helpers,
         neighbours,
         faces,
@@ -206,12 +242,15 @@ export function beginDrag(
       );
       const sx = snapped.position.x - grabbed.start.x;
       const sz = snapped.position.z - grabbed.start.z;
+      const sy = lifting
+        ? Math.max(snapped.position.y - grabbed.lo - grabbed.start.y, minDy)
+        : snapped.position.y - grabbed.lo - grabbed.start.y;
       const positions: Record<Id, Vec3> = {};
       for (const [id, info] of infos) {
         positions[id] =
           id === grabbedId
-            ? snapped.position
-            : { x: info.start.x + sx, y: info.start.y, z: info.start.z + sz };
+            ? { x: snapped.position.x, y: grabbed.start.y + sy, z: snapped.position.z }
+            : { x: info.start.x + sx, y: info.start.y + (lifting ? sy : 0), z: info.start.z + sz };
       }
       const flags: Record<Id, { collides: boolean; clearance: boolean }> = {};
       if (helpers.collision || helpers.clearance) {
@@ -235,7 +274,7 @@ export function beginDrag(
         }
       }
       latest = positions;
-      didMove = sx !== 0 || sz !== 0 || snapped.position.y !== grabbed.start.y;
+      didMove = sx !== 0 || sz !== 0 || sy !== 0;
       useDragStore
         .getState()
         .setObjects(positions, helpers.alignGuides ? snapped.guides : [], flags);

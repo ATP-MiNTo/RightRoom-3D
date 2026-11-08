@@ -1,3 +1,4 @@
+import { hasFloorSwing } from '@rp/geometry';
 import type { Id, Project } from '@rp/schema';
 import { create } from 'zustand';
 import type { DirtySet } from '../store/dirty';
@@ -30,7 +31,10 @@ function sliceOf(p: Project, wallIds: readonly Id[]): SceneSlice {
   const sections = Object.values(p.ceilings).flatMap((c) =>
     c.shape.kind === 'flat' ? [{ id: c.id, polygon: c.polygon, height: c.shape.height }] : [],
   );
-  return { nodes, walls, faces, openings, sections };
+  const swings: SceneSlice['swings'] = Object.values(p.openings).filter((o) =>
+    hasFloorSwing(o.kind),
+  );
+  return { nodes, walls, faces, openings, sections, swings };
 }
 
 const merge = (a: DirtySet | null, b: DirtySet): DirtySet =>
@@ -46,6 +50,7 @@ const merge = (a: DirtySet | null, b: DirtySet): DirtySet =>
         removedWalls: new Set([...a.removedWalls, ...b.removedWalls]),
         nodes: new Set([...a.nodes, ...b.nodes]),
         level: a.level || b.level,
+        swings: a.swings || b.swings,
         all: a.all || b.all,
       };
 
@@ -86,6 +91,7 @@ export function startGeometry(): () => void {
       requestId: nextId++,
       wallIds,
       level: dirty.level || dirty.all,
+      swings: dirty.swings || dirty.level || dirty.all,
       scene: sliceOf(p, wallIds),
     };
     const removed = new Set(dirty.removedWalls);
@@ -113,7 +119,13 @@ export function startGeometry(): () => void {
   const handle = () => {
     const { change } = useProjectStore.getState();
     const dirty = change.dirty;
-    if (!dirty.all && !dirty.level && dirty.walls.size === 0 && dirty.removedWalls.size === 0)
+    if (
+      !dirty.all &&
+      !dirty.level &&
+      !dirty.swings &&
+      dirty.walls.size === 0 &&
+      dirty.removedWalls.size === 0
+    )
       return;
     if (inFlight) {
       pending = { dirty: merge(pending?.dirty ?? null, dirty), since: pending?.since ?? change.at };

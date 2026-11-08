@@ -1,20 +1,30 @@
-import { produce, type Draft } from 'immer';
+import { current, produce, type Draft } from 'immer';
 import {
   MIN_WALL_LENGTH,
   applyNewSection,
+  orthoIntersectAll,
+  totalArea,
   detectRooms,
   growSideOf,
   lineBlocker,
   moveWallPerpendicular,
   oneSidedThickness,
+  offsetFromLeftGap,
+  offsetFromRightGap,
+  openingBounds,
   setInnerLength,
   type MoveResult,
 } from '@rp/geometry';
 import {
-  isDoorKind,
   newId,
+  KIND_FIELDS,
+  MAX_LEAF_SPLIT,
+  MIN_LEAF_SPLIT,
+  openingActiveLeaf,
+  openingFixedPanel,
   openingHinge,
-  openingSwing,
+  openingLeafSplit,
+  openingPanels,
   type GrowSide,
   type Id,
   type Opening,
@@ -24,15 +34,24 @@ import {
   type Wall,
   type WallFace,
 } from '@rp/schema';
-import { roundMm } from '@rp/units';
+import { formatLength, roundMm } from '@rp/units';
 import { ceilingHeightError } from './ceilingHeight';
-import { graphOf } from './graph';
+import { graphOf, topologyFor } from './graph';
 import { useProjectStore } from './projectStore';
 import { roomsAtRisk, type RoomLoss } from './reconcile';
+import { roomBaseHeight } from './roomCeilings';
 import { useUiStore } from './uiStore';
 import { wallPhrase } from './wallRooms';
 
 export const DEFAULT_SKIRTING = { height: 80, depth: 15 };
+export const DEFAULT_CROWN = { height: 60, depth: 20 };
+
+export type TrimKind = 'skirting' | 'crown';
+/** Allowed sizes in mm per trim kind: [min, max] for each dimension. */
+export const TRIM_RANGES: Record<TrimKind, Record<'height' | 'depth', [number, number]>> = {
+  skirting: { height: [10, 300], depth: [1, 50] },
+  crown: { height: [10, 300], depth: [1, 100] },
+};
 
 const state = () => useProjectStore.getState();
 const fail = (message: string): false => {
@@ -294,6 +313,29 @@ export function setWallTrim(
   });
 }
 
+/**
+ * Sets the height or depth of a skirting or crown that is already on this side of the wall. It
+ * does nothing when the trim is absent or the value is unchanged, and refuses a value outside
+ * `TRIM_RANGES` with a message.
+ */
+export function setTrimDimension(
+  wallId: Id,
+  side: 'left' | 'right',
+  kind: TrimKind,
+  dimension: 'height' | 'depth',
+  mm: number,
+): boolean {
+  const trim = state().project.walls[wallId]?.faces[side][kind];
+  if (!trim) return false;
+  const [lo, hi] = TRIM_RANGES[kind][dimension];
+  if (!Number.isInteger(mm) || mm < lo || mm > hi)
+    return fail(`The ${kind} ${dimension} must be from ${formatLength(lo)} to ${formatLength(hi)}`);
+  if (trim[dimension] === mm) return false;
+  return state().commit(`Change ${kind} ${dimension}`, (d) => {
+    d.walls[wallId]!.faces[side][kind]![dimension] = mm;
+  });
+}
+
 /** What deleting these walls would cost, so the UI can ask first. */
 export function previewDeleteWalls(ids: readonly Id[]): RoomLoss[] {
   const p = state().project;
@@ -339,6 +381,33 @@ export const OPENING_DEFAULTS: Record<OpeningKind, OpeningDefaults> = {
   slidingWindow: { width: 1600, height: 1200, sill: 900 },
 };
 
+/**
+ * Makes an opening carry exactly the optional fields its kind uses: every field the kind
+ * does not use is deleted and every one it lacks gets its default. `swing` is the default
+ * for a swing that is missing.
+ */
+function applyKindFields(o: Opening, swing: 'in' | 'out' = 'in'): void {
+  const f = KIND_FIELDS[o.kind];
+  if (f.swing) o.swing = o.swing ?? swing;
+  else delete o.swing;
+  if (f.hinge) o.hinge = openingHinge(o);
+  else delete o.hinge;
+  if (f.leaves) {
+    o.activeLeaf = openingActiveLeaf(o);
+    o.leafSplit = openingLeafSplit(o);
+  } else {
+    delete o.activeLeaf;
+    delete o.leafSplit;
+  }
+  if (f.panels) {
+    o.panels = openingPanels(o);
+    o.fixedPanel = openingFixedPanel(o);
+  } else {
+    delete o.panels;
+    delete o.fixedPanel;
+  }
+}
+
 export function addOpening(
   wallId: Id,
   centreU: number,
@@ -367,13 +436,8 @@ export function addOpening(
     height: def.height,
     sill: def.sill,
     frame: { depth: Math.min(wall.thickness, 100), width: 50 },
-    ...(isDoorKind(kind)
-      ? {
-          hinge: openingHinge({}),
-          swing: side === 'left' ? ('in' as const) : ('out' as const),
-        }
-      : {}),
   };
+  applyKindFields(opening, side === 'left' ? 'in' : 'out');
   state().commit('Add opening', (d) => void (d.openings[id] = opening));
   return id;
 }
@@ -384,13 +448,7 @@ export function updateOpening(id: Id, patch: Partial<Omit<Opening, 'id' | 'wallI
   if (!o) return false;
   const next: Opening = { ...o, ...patch };
   if (patch.kind !== undefined && patch.kind !== o.kind) {
-    if (isDoorKind(next.kind)) {
-      next.hinge = openingHinge(next);
-      next.swing = openingSwing(next);
-    } else {
-      delete next.hinge;
-      delete next.swing;
-    }
+    applyKindFields(next);
   }
   const w = p.walls[o.wallId]!;
   const a = p.nodes[w.startNodeId]!.pos;
@@ -399,53 +457,149 @@ export function updateOpening(id: Id, patch: Partial<Omit<Opening, 'id' | 'wallI
   if (next.offset < 0 || next.offset + next.width > length)
     return fail('The opening has to fit inside its wall');
   if (next.width < 100 || next.height < 100) return fail('The opening is too small');
+  if (next.leafSplit !== undefined) {
+    const n = next.leafSplit;
+    if (!Number.isInteger(n) || n < MIN_LEAF_SPLIT || n > MAX_LEAF_SPLIT)
+      return fail(
+        `Leaf split has to be a whole number from ${MIN_LEAF_SPLIT} to ${MAX_LEAF_SPLIT}`,
+      );
+  }
+  if (next.panels !== undefined && ![2, 3, 4].includes(next.panels))
+    return fail('Panels has to be 2, 3 or 4');
   return state().commit('Edit opening', (d) => void (d.openings[id] = next));
+}
+
+/**
+ * Moves an opening so the gap on one side is `gap` mm, keeping its width. The gap is measured
+ * from the frame edge to the inner face of the nearest crossing wall (or the wall end). One
+ * commit; refused when the opening would end up past either face or outside its wall.
+ */
+export function setOpeningGap(id: Id, side: 'start' | 'end', gap: number): boolean {
+  const p = state().project;
+  const o = p.openings[id];
+  if (!o || !p.walls[o.wallId]) return false;
+  const g = graphOf(p);
+  const topo = topologyFor(g);
+  const offset = roundMm(
+    side === 'start'
+      ? offsetFromLeftGap(g, topo, o.wallId, gap)
+      : offsetFromRightGap(g, topo, o.wallId, gap, o.width),
+  );
+  const bounds = openingBounds(g, topo, o.wallId);
+  if (offset < bounds.start || offset + o.width > bounds.end)
+    return fail('That gap would push the opening past a wall face or the wall end');
+  return updateOpening(id, { offset });
 }
 
 export function deleteOpening(id: Id): boolean {
   return state().commit('Delete opening', (d) => void delete d.openings[id]);
 }
 
-/** Draws a rectangular ceiling section; it is cut out of every section it overlaps. */
+/**
+ * Adds `polygon` as a flat section: it is cut out of every section it overlaps (a section left in
+ * several parts keeps its id on the first and gives the rest new ids), then added with a new id.
+ */
+function placeSection(draft: Draft<Project>, polygon: Vec2[], height: number): void {
+  const existing = Object.values(draft.ceilings).map((c) => ({
+    id: c.id,
+    polygon: c.polygon.map((p) => ({ ...p })),
+  }));
+  const { updated, removed } = applyNewSection(existing, polygon);
+  for (const id of removed) delete draft.ceilings[id];
+  for (const [id, parts] of updated) {
+    draft.ceilings[id]!.polygon = parts[0]!;
+    for (const extra of parts.slice(1)) {
+      const nid = newId();
+      draft.ceilings[nid] = {
+        ...(JSON.parse(JSON.stringify(draft.ceilings[id])) as Draft<Project>['ceilings'][Id]),
+        id: nid,
+        polygon: extra,
+      };
+    }
+  }
+  const id = newId();
+  draft.ceilings[id] = {
+    id,
+    levelId: levelIdOf(draft),
+    polygon,
+    shape: { kind: 'flat', height },
+  };
+}
+
+const MIN_SECTION_MM = 100;
+
+/**
+ * Draws a rectangular ceiling section; it is cut out of every section it overlaps. While the ui
+ * store has a `ceilingScope`, the rectangle is first clipped to that room's inner polygon: pieces
+ * with a side under 100 mm are dropped, and a draw that leaves nothing is refused.
+ */
 export function addCeilingRect(a: Vec2, b: Vec2, height: number): boolean {
   const x0 = roundMm(Math.min(a.x, b.x));
   const x1 = roundMm(Math.max(a.x, b.x));
   const y0 = roundMm(Math.min(a.y, b.y));
   const y1 = roundMm(Math.max(a.y, b.y));
-  if (x1 - x0 < 100 || y1 - y0 < 100) return fail('Draw a larger section');
-  const polygon = [
+  if (x1 - x0 < MIN_SECTION_MM || y1 - y0 < MIN_SECTION_MM) return fail('Draw a larger section');
+  const rect = [
     { x: x0, y: y0 },
     { x: x1, y: y0 },
     { x: x1, y: y1 },
     { x: x0, y: y1 },
   ];
+  let polygons: Vec2[][] = [rect];
+  const scope = useUiStore.getState().ceilingScope;
+  if (scope) {
+    const inner = state().derived.rooms[scope]?.inner;
+    if (!inner) return fail('That room no longer exists');
+    polygons = orthoIntersectAll([rect], [inner]).filter((p) => {
+      const xs = p.map((v) => v.x);
+      const ys = p.map((v) => v.y);
+      return (
+        Math.max(...xs) - Math.min(...xs) >= MIN_SECTION_MM &&
+        Math.max(...ys) - Math.min(...ys) >= MIN_SECTION_MM
+      );
+    });
+    if (polygons.length === 0) return fail('Draw the section inside the selected room');
+  }
   return state().commit(
     'Add ceiling section',
     (draft) => {
-      const existing = Object.values(draft.ceilings).map((c) => ({
-        id: c.id,
-        polygon: c.polygon.map((p) => ({ ...p })),
-      }));
-      const { updated, removed } = applyNewSection(existing, polygon);
-      for (const id of removed) delete draft.ceilings[id];
-      for (const [id, parts] of updated) {
-        draft.ceilings[id]!.polygon = parts[0]!;
-        for (const extra of parts.slice(1)) {
-          const nid = newId();
-          draft.ceilings[nid] = {
-            ...(JSON.parse(JSON.stringify(draft.ceilings[id])) as Draft<Project>['ceilings'][Id]),
-            id: nid,
-            polygon: extra,
-          };
+      for (const polygon of polygons) placeSection(draft, polygon, height);
+    },
+    { structural: true },
+  );
+}
+
+/**
+ * Sets a room's ceiling height: the base height (the flat height covering the largest area inside
+ * the room) is changed to `height` for the parts of those sections that lie inside the room. Steps
+ * of other heights, sloped sections and the parts of sections that extend into other rooms are
+ * untouched. One structural commit.
+ */
+export function setRoomCeilingHeight(roomId: Id, height: number): boolean {
+  const bad = ceilingHeightError(height);
+  if (bad) return fail(bad);
+  const s = state();
+  const inner = s.derived.rooms[roomId]?.inner;
+  if (!s.project.rooms[roomId] || !inner) return fail('That room no longer exists');
+  const base = roomBaseHeight(s.project.ceilings, inner);
+  if (base === height) return false;
+  const targets = Object.values(s.project.ceilings)
+    .filter((c) => c.shape.kind === 'flat' && c.shape.height === base)
+    .map((c) => c.id);
+  return state().commit(
+    'Change room ceiling height',
+    (draft) => {
+      for (const id of targets) {
+        const section = draft.ceilings[id];
+        if (!section) continue;
+        const pieces = orthoIntersectAll([current(section).polygon], [inner]);
+        if (pieces.length === 0) continue;
+        if (totalArea(pieces) === totalArea([current(section).polygon])) {
+          section.shape = { kind: 'flat', height };
+          continue;
         }
+        for (const piece of pieces) placeSection(draft, piece, height);
       }
-      const id = newId();
-      draft.ceilings[id] = {
-        id,
-        levelId: levelIdOf(draft),
-        polygon,
-        shape: { kind: 'flat', height },
-      };
     },
     { structural: true },
   );
@@ -461,5 +615,10 @@ export function setCeilingHeight(id: Id, height: number): boolean {
 }
 
 export function renameRoom(id: Id, name: string): boolean {
-  return state().commit('Rename room', (d) => void (d.rooms[id]!.name = name));
+  const room = state().project.rooms[id];
+  if (!room) return fail('That room no longer exists');
+  const next = name.trim();
+  if (!next) return fail('A room needs a name');
+  if (next === room.name) return false;
+  return state().commit('Rename room', (d) => void (d.rooms[id]!.name = next));
 }

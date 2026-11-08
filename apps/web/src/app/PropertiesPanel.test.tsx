@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
 import { addPreset } from '../objects/actions';
-import { drawWall } from '../store/actions';
+import { addOpening, drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
+import { faceLabels } from '../store/wallRooms';
 import { PropertiesPanel } from './PropertiesPanel';
 import { installShortcuts } from './shortcuts';
 
@@ -21,6 +22,220 @@ function selectTopWall() {
 beforeEach(() => {
   useProjectStore.getState().loadProject(createEmptyProject('Test'));
   useUiStore.getState().clearSelection();
+});
+
+describe('wall face headings', () => {
+  it('uses the room and Outside labels for a wall on a room edge', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    const groups = screen
+      .getAllByRole('group')
+      .map((g) => g.querySelector('legend span')?.textContent);
+    expect(groups).toContain('Outside');
+    expect(groups.some((t) => t && /side$/.test(t) && t !== 'Outside')).toBe(true);
+  });
+
+  it('names the faces of a free-standing horizontal wall Top side and Bottom side', () => {
+    drawWall({ x: 0, y: 0 }, { x: 4000, y: 0 }, 100);
+    const id = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    useUiStore.getState().select('wall', [id]);
+    render(<PropertiesPanel />);
+    expect(screen.getByRole('group', { name: 'Top side' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Bottom side' })).toBeInTheDocument();
+    const grow = screen.getByTestId('wall-grow');
+    expect(within(grow).getByRole('option', { name: 'Top side' })).toBeInTheDocument();
+  });
+
+  it('labels the swing options of a door by the same face names', () => {
+    drawWall({ x: 0, y: 0 }, { x: 4000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 2000, 'swingDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    expect(screen.getByRole('option', { name: 'Towards Top side' })).toHaveValue('in');
+    expect(screen.getByRole('option', { name: 'Towards Bottom side' })).toHaveValue('out');
+  });
+});
+
+describe('trim sizes', () => {
+  const wall = () => Object.values(useProjectStore.getState().project.walls)[0]!;
+  const type = (testId: string, text: string) => {
+    const input = screen.getByTestId(testId);
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+  };
+
+  it('shows height and depth under a checked trim only', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    expect(screen.getByTestId('trim-left-skirting-height')).toHaveValue('8');
+    expect(screen.getByTestId('trim-left-skirting-depth')).toHaveValue('1.5');
+    expect(screen.queryByTestId('trim-left-crown-height')).toBeNull();
+    fireEvent.click(screen.getByTestId('crown-left'));
+    expect(screen.getByTestId('trim-left-crown-height')).toHaveValue('6');
+    expect(screen.getByTestId('trim-left-crown-depth')).toHaveValue('2');
+    fireEvent.click(screen.getByTestId('skirting-left'));
+    expect(screen.queryByTestId('trim-left-skirting-height')).toBeNull();
+  });
+
+  it('commits a typed size once and shows it in the checkbox label', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    const before = useProjectStore.getState().history.cursor;
+    type('trim-left-skirting-height', '12');
+    expect(wall().faces.left.skirting).toEqual({ height: 120, depth: 15 });
+    expect(useProjectStore.getState().history.cursor).toBe(before + 1);
+    expect(screen.getByText('Skirting (12 cm)')).toBeInTheDocument();
+  });
+
+  it('refuses a size out of range with a message and no commit', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    const before = useProjectStore.getState().history.cursor;
+    type('trim-left-skirting-depth', '9');
+    expect(wall().faces.left.skirting).toEqual({ height: 80, depth: 15 });
+    expect(useUiStore.getState().message).toMatch(/skirting depth must be from/);
+    expect(useProjectStore.getState().history.cursor).toBe(before);
+  });
+
+  it('has a hint on each size field, one per side and trim', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    expect(screen.getByTestId('hint-wall-trim-height-left-skirting')).toBeInTheDocument();
+    expect(screen.getByTestId('hint-wall-trim-depth-right-skirting')).toBeInTheDocument();
+  });
+});
+
+describe('opening panel fields', () => {
+  const FIELDS = [
+    'opening-swing',
+    'opening-hinge',
+    'opening-active-leaf',
+    'opening-leaf-split',
+    'opening-panels',
+    'opening-fixed-panel',
+  ];
+  const shown = (kind: Parameters<typeof addOpening>[2]) => {
+    drawWall({ x: 0, y: 0 }, { x: 6000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, kind, 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    return FIELDS.filter((f) => screen.queryByTestId(f));
+  };
+
+  it('shows Opens and Hinge for a swing door', () => {
+    expect(shown('swingDoor')).toEqual(['opening-swing', 'opening-hinge']);
+  });
+  it('shows Opens and Hinge for a casement window', () => {
+    expect(shown('casementWindow')).toEqual(['opening-swing', 'opening-hinge']);
+  });
+  it('shows Opens, Active leaf and Leaf split for a double door', () => {
+    expect(shown('doubleDoor')).toEqual([
+      'opening-swing',
+      'opening-active-leaf',
+      'opening-leaf-split',
+    ]);
+  });
+  it('shows Panels and Fixed panel for sliding doors and windows', () => {
+    expect(shown('slidingDoor')).toEqual(['opening-panels', 'opening-fixed-panel']);
+  });
+  it('shows Panels and Fixed panel for a sliding window', () => {
+    expect(shown('slidingWindow')).toEqual(['opening-panels', 'opening-fixed-panel']);
+  });
+  it('shows none of them for a fixed window', () => {
+    expect(shown('fixedWindow')).toEqual([]);
+  });
+
+  it('edits the leaf split and panels, and gives each field a hint', () => {
+    drawWall({ x: 0, y: 0 }, { x: 6000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, 'doubleDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    fireEvent.change(screen.getByTestId('opening-leaf-split'), { target: { value: '65' } });
+    expect(useProjectStore.getState().project.openings[oid]!.leafSplit).toBe(65);
+    fireEvent.change(screen.getByTestId('opening-active-leaf'), { target: { value: 'right' } });
+    expect(useProjectStore.getState().project.openings[oid]!.activeLeaf).toBe('right');
+    for (const f of ['opening-swing', 'opening-active-leaf', 'opening-leaf-split'])
+      expect(screen.getByTestId(f)).toHaveAccessibleDescription(/\w+/);
+  });
+});
+
+describe('opening delete button', () => {
+  it('is a red Delete button that removes the opening', () => {
+    drawWall({ x: 0, y: 0 }, { x: 6000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, 'swingDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    const button = screen.getByTestId('opening-delete');
+    expect(button).toHaveTextContent(/^Delete$/);
+    expect(button).toHaveClass('danger-button');
+    expect(screen.queryByText('Delete opening')).toBeNull();
+    fireEvent.click(button);
+    expect(useProjectStore.getState().project.openings[oid]).toBeUndefined();
+  });
+});
+
+describe('opening gap fields', () => {
+  const setup = (width = 6000) => {
+    drawWall({ x: 0, y: 0 }, { x: width, y: 0 }, 100);
+    drawWall({ x: width, y: 0 }, { x: width, y: 3000 }, 100);
+    drawWall({ x: width, y: 3000 }, { x: 0, y: 3000 }, 100);
+    drawWall({ x: 0, y: 3000 }, { x: 0, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, 'swingDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    return oid;
+  };
+  const type = (testId: string, text: string) => {
+    const input = screen.getByTestId(testId);
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+  };
+
+  it('replaces the offset field with a gap on each side, named by direction', () => {
+    setup();
+    expect(screen.queryByTestId('opening-offset')).toBeNull();
+    // offset 2550, width 900, between faces at 50 and 5950
+    expect(screen.getByTestId('opening-gap-start')).toHaveValue('250');
+    expect(screen.getByTestId('opening-gap-end')).toHaveValue('250');
+    expect(screen.getByLabelText('Left gap')).toBe(screen.getByTestId('opening-gap-start'));
+    expect(screen.getByLabelText('Right gap')).toBe(screen.getByTestId('opening-gap-end'));
+  });
+
+  it('names the gaps Top and Bottom on a wall that runs down the plan', () => {
+    drawWall({ x: 0, y: 0 }, { x: 0, y: 6000 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, 'swingDoor', 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    expect(screen.getByLabelText('Top gap')).toBe(screen.getByTestId('opening-gap-start'));
+    expect(screen.getByLabelText('Bottom gap')).toBe(screen.getByTestId('opening-gap-end'));
+  });
+
+  it('moves the opening, keeping its width, in one history entry', () => {
+    const oid = setup();
+    const seq = useProjectStore.getState().history.lastSeq;
+    type('opening-gap-start', '10');
+    const o = useProjectStore.getState().project.openings[oid]!;
+    expect(o.offset).toBe(150);
+    expect(o.width).toBe(900);
+    expect(useProjectStore.getState().history.lastSeq).toBe(seq + 1);
+    expect(screen.getByTestId('opening-gap-end')).toHaveValue('490');
+  });
+
+  it('rejects a gap that would push the opening past the other face', () => {
+    const oid = setup();
+    const before = useProjectStore.getState().project.openings[oid]!.offset;
+    type('opening-gap-end', '1000');
+    expect(useProjectStore.getState().project.openings[oid]!.offset).toBe(before);
+    expect(useUiStore.getState().message).toMatch(/push the opening past/);
+  });
 });
 
 describe('PropertiesPanel hints', () => {
@@ -101,8 +316,12 @@ describe('PropertiesPanel hints', () => {
   it('names each face group by its title and describes its checkboxes', () => {
     selectTopWall();
     render(<PropertiesPanel />);
-    expect(screen.getByRole('group', { name: 'Left face' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Right face' })).toBeInTheDocument();
+    const { derived, project } = useProjectStore.getState();
+    const id = useUiStore.getState().selection.ids[0]!;
+    const labels = faceLabels(project, derived, id);
+    expect(screen.getByRole('group', { name: labels.left })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: labels.right })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Left face' })).toBeNull();
     for (const box of screen.getAllByLabelText(/Skirting/)) {
       expect(box).toHaveAccessibleDescription(/baseboard/i);
     }

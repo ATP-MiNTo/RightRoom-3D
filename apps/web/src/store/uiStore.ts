@@ -7,9 +7,10 @@ import { readLocal, writeLocal } from '../persistence/localPrefs';
 
 export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling' | 'measure';
 export type RotationStep = 1 | 15 | 90;
+export type PropsTab = 'properties' | 'items';
 
 export interface Selection {
-  kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'object';
+  kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'room' | 'object';
   ids: Id[];
   /** When drilled into an object, the selected part. */
   partId: Id | null;
@@ -29,15 +30,35 @@ function saveHelpers(h: HelperSettings): void {
   writeLocal(HELPERS_KEY, JSON.stringify(h));
 }
 
+const DOOR_SWINGS_KEY = 'rp.doorSwings';
+
+/** The 3D door swing areas are on unless the device turned them off. */
+function loadDoorSwings(): boolean {
+  return readLocal(DOOR_SWINGS_KEY, (raw) => raw !== 'false', true);
+}
+
 export interface UiState {
   tool: Tool;
   selection: Selection;
+  /**
+   * The object (or group) armed for moving in the 3D view by a double-click. UI only, never
+   * saved. Any other selection, or a different tool, disarms it.
+   */
+  armedObject: Id | null;
+  /** Which tab of the side panel shows. UI only, never saved. */
+  propsTab: PropsTab;
   helpers: HelperSettings;
+  /** Show the translucent door swing areas on the 3D floor (per device). */
+  doorSwings: boolean;
   /** Drawing grid in mm: 10, 50, 100, or 0 for off. */
   planGrid: 0 | 10 | 50 | 100;
   rotationStep: RotationStep;
   openingKind: OpeningKind;
   ceilingHeight: number;
+  /** While set, the ceiling tool draws only inside this room (dimming the others). */
+  ceilingScope: Id | null;
+  /** Rooms whose panel shows the list of ceiling sections. UI only, never saved. */
+  ceilingSectionsOpen: Record<Id, boolean>;
   wallThickness: number;
   message: string;
   /** App colour preference (per device) and the system scheme. The theme is `selectTheme`. */
@@ -45,14 +66,22 @@ export interface UiState {
   systemDark: boolean;
   setTool: (t: Tool) => void;
   select: (kind: Selection['kind'], ids: Id[], partId?: Id | null) => void;
+  /** Replaces the selection with all of `ids` in one update, for example a range of rows. */
+  selectMany: (kind: Selection['kind'], ids: readonly Id[]) => void;
   toggleSelect: (kind: Selection['kind'], id: Id) => void;
   clearSelection: () => void;
+  /** Selects the object and arms it for moving in 3D. */
+  armObject: (id: Id) => void;
+  disarmObject: () => void;
+  setPropsTab: (tab: PropsTab) => void;
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
-  setAllHelpers: (on: boolean) => void;
+  setDoorSwings: (on: boolean) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
   setRotationStep: (r: RotationStep) => void;
   setOpeningKind: (k: OpeningKind) => void;
   setCeilingHeight: (h: number) => void;
+  setCeilingScope: (roomId: Id | null) => void;
+  setCeilingSectionsOpen: (roomId: Id, open: boolean) => void;
   setMessage: (m: string) => void;
   setThemePref: (p: ThemePref) => void;
   setSystemDark: (dark: boolean) => void;
@@ -60,46 +89,64 @@ export interface UiState {
 
 const none: Selection = { kind: 'none', ids: [], partId: null };
 
+/** The armed object stays armed only while it is the one selected object. */
+const armedAfter = (armed: Id | null, selection: Selection): Id | null =>
+  armed !== null &&
+  selection.kind === 'object' &&
+  selection.ids.length === 1 &&
+  selection.ids[0] === armed
+    ? armed
+    : null;
+
 export const useUiStore = create<UiState>()((set, get) => ({
   tool: 'select',
   selection: none,
+  armedObject: null,
+  propsTab: 'properties',
   helpers: loadHelpers(),
+  doorSwings: loadDoorSwings(),
   planGrid: 10,
   rotationStep: 15,
   openingKind: 'swingDoor',
   ceilingHeight: 2400,
+  ceilingScope: null,
+  ceilingSectionsOpen: {},
   wallThickness: 100,
   message: '',
   themePref: loadThemePref(),
   systemDark: systemPrefersDark(),
-  setTool: (tool) => set({ tool }),
-  select: (kind, ids, partId = null) =>
-    set({ selection: ids.length ? { kind, ids, partId } : none }),
+  setTool: (tool) => set({ tool, ceilingScope: null, armedObject: null }),
+  select: (kind, ids, partId = null) => {
+    const selection = ids.length ? { kind, ids, partId } : none;
+    set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+  },
+  selectMany: (kind, ids) => {
+    const selection: Selection = ids.length ? { kind, ids: [...ids], partId: null } : none;
+    set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+  },
   toggleSelect: (kind, id) => {
     const cur = get().selection;
-    if (cur.kind !== kind) return set({ selection: { kind, ids: [id], partId: null } });
+    if (cur.kind !== kind) {
+      const selection: Selection = { kind, ids: [id], partId: null };
+      return set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+    }
     const ids = cur.ids.includes(id) ? cur.ids.filter((x) => x !== id) : [...cur.ids, id];
-    set({ selection: ids.length ? { kind, ids, partId: null } : none });
+    const selection = ids.length ? { kind, ids, partId: null } : none;
+    set({ selection, armedObject: armedAfter(get().armedObject, selection) });
   },
-  clearSelection: () => set({ selection: none }),
+  clearSelection: () => set({ selection: none, armedObject: null }),
+  armObject: (id) =>
+    set({ selection: { kind: 'object', ids: [id], partId: null }, armedObject: id }),
+  disarmObject: () => set({ armedObject: null }),
+  setPropsTab: (propsTab) => set({ propsTab }),
   setHelper: (key, value) => {
     const helpers = { ...get().helpers, [key]: value };
     saveHelpers(helpers);
     set({ helpers });
   },
-  setAllHelpers: (on) => {
-    const h = get().helpers;
-    const helpers: HelperSettings = {
-      ...h,
-      surfaceSnap: on,
-      edgeSnap: on,
-      alignGuides: on,
-      gridSnap: on,
-      clearance: on,
-      collision: on,
-    };
-    saveHelpers(helpers);
-    set({ helpers });
+  setDoorSwings: (doorSwings) => {
+    writeLocal(DOOR_SWINGS_KEY, String(doorSwings));
+    set({ doorSwings });
   },
   setPlanGrid: (planGrid) => set({ planGrid }),
   setRotationStep: (rotationStep) => set({ rotationStep }),
@@ -109,6 +156,9 @@ export const useUiStore = create<UiState>()((set, get) => ({
     if (bad) set({ message: bad });
     else set({ ceilingHeight });
   },
+  setCeilingScope: (ceilingScope) => set({ ceilingScope }),
+  setCeilingSectionsOpen: (roomId, open) =>
+    set((s) => ({ ceilingSectionsOpen: { ...s.ceilingSectionsOpen, [roomId]: open } })),
   setMessage: (message) => set({ message }),
   setThemePref: (themePref) => {
     saveThemePref(themePref);

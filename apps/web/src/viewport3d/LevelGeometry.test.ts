@@ -1,7 +1,9 @@
 import { polygonMesh } from '@rp/geometry';
 import { DoubleSide, FrontSide, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
-import { SURFACES } from './LevelGeometry';
+import { describe, expect, it, vi } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
+import { SURFACES, useSwingVisibility } from './LevelGeometry';
+import { useUiStore } from '../store/uiStore';
 import { toGeometry } from './meshCache';
 
 const room = [
@@ -40,5 +42,32 @@ describe('level surface materials', () => {
     );
     expect(hits(ceiling, 4, -1)).toBe(false);
     expect(hits(ceiling, 1, 1)).toBe(true);
+  });
+});
+
+describe('door swing surface', () => {
+  it('is a pale translucent amber that does not write depth', () => {
+    const m = SURFACES.swing.material;
+    expect(m.transparent).toBe(true);
+    expect(m.opacity).toBeCloseTo(0.25, 2);
+    expect(m.depthWrite).toBe(false);
+    expect(m.color).toBe('#f5a623');
+  });
+
+  it('follows the Door swings toggle by visibility alone', () => {
+    const mesh = new Mesh(toGeometry(polygonMesh(room, 2, 'up')));
+    const geometry = mesh.geometry;
+    const invalidate = vi.fn();
+    useUiStore.getState().setDoorSwings(true);
+    renderHook(() => useSwingVisibility(mesh, invalidate));
+    expect(mesh.visible).toBe(true);
+    const frames = invalidate.mock.calls.length;
+    act(() => useUiStore.getState().setDoorSwings(false));
+    expect(mesh.visible).toBe(false);
+    expect(invalidate.mock.calls.length).toBe(frames + 1);
+    act(() => useUiStore.getState().setDoorSwings(true));
+    expect(mesh.visible).toBe(true);
+    // flipping never rebuilds: the same geometry stays in the mesh
+    expect(mesh.geometry).toBe(geometry);
   });
 });

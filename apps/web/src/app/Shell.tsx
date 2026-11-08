@@ -1,16 +1,19 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { LibraryPanel } from '../objects/library/LibraryPanel';
 import { PlanView } from '../plan2d/PlanView';
-import { PropertiesPanel } from './PropertiesPanel';
+import { PropsModule } from './PropsModule';
 import { ProjectsDialog } from './ProjectsDialog';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
+import { useProjectStore } from '../store/projectStore';
+import { useUiStore } from '../store/uiStore';
 import { useLayoutStore } from './layoutStore';
 import { ModuleFrame } from './ModuleFrame';
 import { PaneGrid } from './PaneGrid';
 import { installShortcuts } from './shortcuts';
+import { useAppView } from './appViewStore';
 
 const Viewport = lazy(() => import('../viewport3d/Viewport'));
+const MakerView = lazy(() => import('../maker/MakerView'));
 
 /**
  * Tells the on-demand canvas when a layout change may have shown it again. It subscribes here, not
@@ -21,42 +24,74 @@ function ViewportModule() {
     const { left, topRight, bottomRight } = s.slots;
     return `${s.mode}|${s.primary}|${left},${topRight},${bottomRight}`;
   });
+  const doorSwings = useUiStore((s) => s.doorSwings);
+  const setDoorSwings = useUiStore((s) => s.setDoorSwings);
+  const armedId = useUiStore((s) => s.armedObject);
+  const armed = useProjectStore((s) => armedId !== null && !!s.project.objects[armedId]);
   return (
-    <Suspense fallback={<p className="hint">Loading 3D view…</p>}>
-      <Viewport redrawKey={redrawKey} />
-    </Suspense>
+    <>
+      <Suspense fallback={<p className="hint">Loading 3D view…</p>}>
+        <Viewport redrawKey={redrawKey} />
+      </Suspense>
+      <button
+        type="button"
+        className="viewport-toggle"
+        data-testid="door-swings-toggle"
+        aria-pressed={doorSwings}
+        title="Show where doors swing open on the floor"
+        onClick={() => setDoorSwings(!doorSwings)}
+      >
+        Door swings
+      </button>
+      {armed && (
+        <p className="viewport-hint" role="status" data-testid="move3d-hint">
+          Drag to move, Shift-drag for height, Esc to stop
+        </p>
+      )}
+    </>
   );
 }
 
 export function Shell() {
   const [projects, setProjects] = useState(false);
   const [library, setLibrary] = useState(false);
+  const view = useAppView((s) => s.view);
   useEffect(() => installShortcuts(), []);
 
   return (
     <div className="app">
-      <Toolbar onProjects={() => setProjects((v) => !v)} onLibrary={() => setLibrary((v) => !v)} />
+      {view !== 'maker' && (
+        <Toolbar
+          onProjects={() => setProjects((v) => !v)}
+          onLibrary={() => setLibrary((v) => !v)}
+        />
+      )}
       <p className="narrow-note">
         Room Planner needs a window at least 1024 px wide for drawing and editing.
       </p>
-      <PaneGrid>
-        <ModuleFrame id="plan">
-          <div className="module-body">
-            <PlanView />
-          </div>
-        </ModuleFrame>
-        <ModuleFrame id="view3d">
-          <div className="module-body viewport">
-            <ViewportModule />
-          </div>
-        </ModuleFrame>
-        <ModuleFrame id="props">
-          <div className="module-body panel" data-testid="panel">
-            {library && <LibraryPanel />}
-            <PropertiesPanel />
-          </div>
-        </ModuleFrame>
-      </PaneGrid>
+      {view === 'maker' ? (
+        <Suspense fallback={<p className="hint">Loading 3D maker…</p>}>
+          <MakerView />
+        </Suspense>
+      ) : (
+        <PaneGrid>
+          <ModuleFrame id="plan">
+            <div className="module-body">
+              <PlanView />
+            </div>
+          </ModuleFrame>
+          <ModuleFrame id="view3d">
+            <div className="module-body viewport">
+              <ViewportModule />
+            </div>
+          </ModuleFrame>
+          <ModuleFrame id="props">
+            <div className="module-body panel" data-testid="panel">
+              <PropsModule library={library} />
+            </div>
+          </ModuleFrame>
+        </PaneGrid>
+      )}
       <footer>
         <SaveStatus />
         <span className="hint">

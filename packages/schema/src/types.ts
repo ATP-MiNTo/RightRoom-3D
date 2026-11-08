@@ -8,7 +8,10 @@ export type Id = string;
 export type Vec2 = { x: Mm; y: Mm };
 /** Object space: y is height. */
 export type Vec3 = { x: Mm; y: Mm; z: Mm };
-/** Degrees. Only y is used for objects. */
+/**
+ * Degrees. For an object: y is the swivel in [0, 360), x the tilt (front to back) and z the pivot
+ * (side to side), both in [-90, 90]. Parts use all three freely.
+ */
 export type Rot3 = { x: number; y: number; z: number };
 /** w along x, d along z, h along y. */
 export type Size = { w: Mm; d: Mm; h: Mm };
@@ -75,6 +78,14 @@ export interface Opening {
   frame: { depth: Mm; width: Mm };
   hinge?: 'left' | 'right';
   swing?: 'in' | 'out';
+  /** Double doors: the leaf that opens first. */
+  activeLeaf?: 'left' | 'right';
+  /** Double doors: the active leaf's share of the width, an integer percent from 50 to 80. */
+  leafSplit?: number;
+  /** Sliding doors and windows: how many panels there are. */
+  panels?: 2 | 3 | 4;
+  /** Sliding doors and windows: which end panel stays put, if any. */
+  fixedPanel?: 'left' | 'right' | 'none';
 }
 export type CeilingShape =
   { kind: 'flat'; height: Mm } | { kind: 'plane'; points: [Vec3, Vec3, Vec3] };
@@ -145,6 +156,29 @@ export interface Asset {
   bytes: number;
   hash: string;
 }
+export type MakerKind = 'box' | 'cylinder' | 'sphere';
+interface MakerShapeBase {
+  id: Id;
+  /** Centre of the shape in maker space (mm, y up, the floor is y = 0). */
+  position: Vec3;
+  rotation: Rot3;
+  /** `#rrggbb`. Faces a subtract shape cuts take its colour. */
+  color: string;
+  /** Applied in list order: a subtract shape cuts from everything above it. */
+  operation: 'add' | 'subtract';
+}
+/** One primitive of the 3D maker. A cylinder stands along y; a sphere has one radius. */
+export type MakerShape = MakerShapeBase &
+  (
+    | { kind: 'box'; size: Vec3 }
+    | { kind: 'cylinder'; radius: Mm; height: Mm }
+    | { kind: 'sphere'; radius: Mm }
+  );
+/** The editable source of a library item made in the 3D maker. */
+export interface MakerSource {
+  version: 1;
+  shapes: MakerShape[];
+}
 export interface LibraryItem {
   id: Id;
   name: string;
@@ -156,6 +190,8 @@ export interface LibraryItem {
   /** Copies are placed reflected across the object's local x = 0 plane. */
   mirrorX?: boolean;
   thumbnailAssetId?: Id;
+  /** Present on items made in the 3D maker; `parts` is then one baked mesh part. */
+  maker?: MakerSource;
 }
 
 export interface Project {

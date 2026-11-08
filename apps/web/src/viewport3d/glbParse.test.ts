@@ -4,13 +4,11 @@ import { cachedAsset } from '../persistence/assets';
 import { RoomPlannerDb, setDbForTests } from '../persistence/db';
 
 // The real loader needs a full GLB; a stand-in is enough to test when bytes are fetched.
-vi.mock('three/examples/jsm/loaders/GLTFLoader.js', () => ({
-  GLTFLoader: class {
-    parseAsync(): Promise<{ scene: Object3D }> {
-      const scene = new Object3D();
-      scene.add(new Mesh());
-      return Promise.resolve({ scene });
-    }
+vi.mock('./gltfLoader', () => ({
+  loadGltf: (): Promise<{ scene: Object3D }> => {
+    const scene = new Object3D();
+    scene.add(new Mesh());
+    return Promise.resolve({ scene });
   },
 }));
 

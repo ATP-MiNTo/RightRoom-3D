@@ -1,4 +1,5 @@
-import type { Vec3 } from '@rp/schema';
+import { tiltedExtent, type TiltedExtent } from '@rp/geometry';
+import type { Rot3, Size, Vec3 } from '@rp/schema';
 import { roundMm } from '@rp/units';
 
 /** Yaw in [0, 360). */
@@ -55,3 +56,10 @@ export const addVec = (a: Vec3, b: Partial<Vec3>): Vec3 => ({
   y: a.y + (b.y ?? 0),
   z: a.z + (b.z ?? 0),
 });
+
+/** Conservative plan box and height range of an object, from its size and lean (see `tiltedExtent`). */
+export const extentOf = (size: Size, rotation: Rot3): TiltedExtent =>
+  tiltedExtent(size, rotation.x, rotation.z);
+
+/** True when the object leans, so its footprint is larger than its parts' boxes. */
+export const isLeaning = (rotation: Rot3): boolean => rotation.x !== 0 || rotation.z !== 0;

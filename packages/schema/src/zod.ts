@@ -7,8 +7,11 @@ const mm = z.number().int();
 const vec2 = z.object({ x: mm, y: mm });
 const vec3 = z.object({ x: mm, y: mm, z: mm });
 const rot3 = z.object({ x: z.number(), y: z.number(), z: z.number() });
+/** Object rotation: swivel (y) turns about the vertical, tilt (x) and pivot (z) lean up to a quarter turn. */
+const leanDeg = z.number().min(-90).max(90);
+const objectRot3 = z.object({ x: leanDeg, y: z.number(), z: leanDeg });
 const size = z.object({ w: mm, d: mm, h: mm });
-const trim = z.object({ height: mm, depth: mm });
+const trim = z.object({ height: mm.min(1), depth: mm.min(1) });
 const wallFace = z.object({ skirting: trim.optional(), crown: trim.optional() });
 
 export const levelSchema = z.object({ id, name: z.string(), elevation: mm });
@@ -55,6 +58,10 @@ export const openingSchema = z.object({
   frame: z.object({ depth: mm, width: mm }),
   hinge: z.enum(['left', 'right']).optional(),
   swing: z.enum(['in', 'out']).optional(),
+  activeLeaf: z.enum(['left', 'right']).optional(),
+  leafSplit: z.number().int().min(50).max(80).optional(),
+  panels: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),
+  fixedPanel: z.enum(['left', 'right', 'none']).optional(),
 });
 export const ceilingSchema = z.object({
   id,
@@ -94,7 +101,7 @@ export const objectSchema = z.object({
   variantId: id.optional(),
   kind: z.enum(['furniture', 'column', 'beam', 'platform']),
   position: vec3,
-  rotation: rot3,
+  rotation: objectRot3,
   partIds: z.array(id),
   groupId: id.optional(),
   childObjectIds: z.array(id).optional(),
@@ -142,6 +149,29 @@ export const projectSchema = z.object({
   environment: z.object({ mood: z.enum(['day', 'evening', 'night']) }),
 });
 
+const makerBase = {
+  id,
+  position: vec3,
+  rotation: rot3,
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'color must be #rrggbb'),
+  operation: z.enum(['add', 'subtract']),
+};
+const posMm = mm.min(1);
+export const MAKER_MAX_SHAPES = 100;
+export const makerShapeSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...makerBase,
+    kind: z.literal('box'),
+    size: z.object({ x: posMm, y: posMm, z: posMm }),
+  }),
+  z.object({ ...makerBase, kind: z.literal('cylinder'), radius: posMm, height: posMm }),
+  z.object({ ...makerBase, kind: z.literal('sphere'), radius: posMm }),
+]);
+export const makerSourceSchema = z.object({
+  version: z.literal(1),
+  shapes: z.array(makerShapeSchema).min(1).max(MAKER_MAX_SHAPES),
+});
+
 export const libraryItemSchema = z.object({
   id,
   name: z.string(),
@@ -152,6 +182,7 @@ export const libraryItemSchema = z.object({
   parts: z.array(partSchema.omit({ id: true, objectId: true })),
   mirrorX: z.boolean().optional(),
   thumbnailAssetId: id.optional(),
+  maker: makerSourceSchema.optional(),
 });
 
 const patchSchema = z.object({

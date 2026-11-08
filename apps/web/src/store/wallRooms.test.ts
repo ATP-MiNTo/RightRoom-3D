@@ -60,7 +60,9 @@ describe('faceRooms and faceLabels', () => {
 
   it('shows an empty room name as Unnamed room side', () => {
     rect(4000, 3000);
-    renameRoom(Object.keys(store().project.rooms)[0]!, '');
+    // renameRoom refuses an empty name, so blank the name the way old saved data could have it.
+    const roomId = Object.keys(store().project.rooms)[0]!;
+    store().commit('Blank name', (d) => void (d.rooms[roomId]!.name = ''));
     const top = Object.values(store().project.walls)[0]!;
     expect(labels(top.id).right).toBe('Unnamed room side');
     expect(wallPhrase(store().project, store().derived, top.id)).toBe('the Unnamed room wall');

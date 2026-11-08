@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAppView } from '../../app/appViewStore';
 import type { Id } from '@rp/schema';
 import { CheckWithHint, FieldLabel, hintIdFor } from '../../app/InfoHint';
 import { getDb } from '../../persistence/db';
@@ -9,6 +10,9 @@ import { useUiStore } from '../../store/uiStore';
 import { makeLibraryItem, placeLibraryItem, propagateLibraryItem } from '../actions';
 import { useLibrary } from './libraryStore';
 import { defaultPlacement } from '../defaultPlacement';
+
+export const DROP_MAKER_MESSAGE =
+  'This item was made in the 3D maker. Updating it from this object means it can no longer be edited in the maker.';
 
 /** Save-as-item and update-item controls shown in the object inspector. */
 export function LibraryActions({ objectId }: { objectId: Id }) {
@@ -79,6 +83,7 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
           type="button"
           data-testid="library-update"
           onClick={() => {
+            if (linked.maker && !window.confirm(DROP_MAKER_MESSAGE)) return;
             const p = useProjectStore.getState().project;
             const item = makeLibraryItem(
               p,
@@ -127,7 +132,17 @@ export function LibraryPanel() {
   const items = useLibrary((s) => s.items);
   return (
     <section aria-label="Library" className="library" data-testid="library-panel">
-      <h3>Library</h3>
+      <div className="library-header">
+        <h3>Library</h3>
+        <button
+          type="button"
+          data-testid="maker-open"
+          title="Build a shape from boxes, cylinders and spheres"
+          onClick={() => useAppView.getState().openMaker()}
+        >
+          Open 3D maker
+        </button>
+      </div>
       {items.length === 0 && (
         <p className="hint">Save an object as a library item to reuse it in any project.</p>
       )}
@@ -151,6 +166,15 @@ export function LibraryPanel() {
                 Place {mode}
               </button>
             ))}
+            {item.maker && (
+              <button
+                type="button"
+                data-testid={`library-edit-${item.name}`}
+                onClick={() => useAppView.getState().openMaker(item.id)}
+              >
+                Edit in 3D maker
+              </button>
+            )}
           </li>
         ))}
       </ul>

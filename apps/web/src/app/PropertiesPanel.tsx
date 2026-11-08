@@ -1,7 +1,14 @@
 import { formatLength } from '@rp/units';
 import {
-  isDoorKind,
+  hasHinge,
+  hasLeaves,
+  hasPanels,
+  hasSwing,
+  openingActiveLeaf,
+  openingFixedPanel,
   openingHinge,
+  openingLeafSplit,
+  openingPanels,
   openingSwing,
   type GrowSide,
   type Id,
@@ -13,6 +20,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { ObjectInspector } from '../objects/ObjectInspector';
 import { MultiSelectPanel } from '../objects/MultiSelectPanel';
 import {
+  DEFAULT_CROWN,
   DEFAULT_SKIRTING,
   deleteOpening,
   deleteWalls,
@@ -20,23 +28,29 @@ import {
   previewDeleteWalls,
   roomsOfWall,
   setCeilingHeight,
+  setOpeningGap,
   setWallGrow,
   setWallInnerLength,
   setWallThickness,
+  setTrimDimension,
+  type TrimKind,
   setWallTrim,
   updateOpening,
 } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useCeiling, useOpening, useWall } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
-import { faceLabels } from '../store/wallRooms';
+import { gapsOf } from '../store/graph';
+import { endLabels, faceLabels } from '../store/wallRooms';
 import { LengthField } from './fields';
 import type { HintKey } from './hints';
+import { MessageBanner } from './MessageBanner';
+import { RoomPanel } from './RoomPanel';
 import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from './InfoHint';
 
-const FACES: Record<'left' | 'right', { title: string; hint: HintKey }> = {
-  left: { title: 'Left face', hint: 'wall-face-left' },
-  right: { title: 'Right face', hint: 'wall-face-right' },
+const FACE_HINTS: Record<'left' | 'right', HintKey> = {
+  left: 'wall-face-left',
+  right: 'wall-face-right',
 };
 
 const KINDS: [OpeningKind, string][] = [
@@ -55,6 +69,28 @@ function confirmLoss(ids: readonly Id[]): boolean {
     .map((l) => `${l.name} (${l.objectCount} object${l.objectCount === 1 ? '' : 's'})`)
     .join(', ');
   return window.confirm(`Deleting this wall removes ${names} and everything in it. Continue?`);
+}
+
+/** Height and depth of one trim that is switched on, edited per face. */
+function TrimSizes({ wallId, side, kind }: { wallId: Id; side: 'left' | 'right'; kind: TrimKind }) {
+  const trim = useProjectStore((s) => s.project.walls[wallId]?.faces[side][kind]);
+  if (!trim) return null;
+  return (
+    <div className="trim-sizes">
+      {(['height', 'depth'] as const).map((dimension) => (
+        <LengthField
+          key={dimension}
+          label={dimension === 'height' ? 'Height' : 'Depth'}
+          hint={dimension === 'height' ? 'wall-trim-height' : 'wall-trim-depth'}
+          hintLabel={`${kind} ${dimension}`}
+          hintSuffix={`${side}-${kind}`}
+          value={trim[dimension]}
+          testId={`trim-${side}-${kind}-${dimension}`}
+          onCommit={(mm) => setTrimDimension(wallId, side, kind, dimension, mm)}
+        />
+      ))}
+    </div>
+  );
 }
 
 const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
@@ -137,7 +173,12 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
         onCommit={(mm) => moveWall(id, mm)}
       />
       {(['left', 'right'] as const).map((side) => (
-        <HintGroup key={side} title={FACES[side].title} hint={FACES[side].hint} suffix={side}>
+        <HintGroup
+          key={side}
+          title={side === 'left' ? leftLabel : rightLabel}
+          hint={FACE_HINTS[side]}
+          suffix={side}
+        >
           <CheckWithHint
             hint="wall-skirting"
             label="skirting"
@@ -158,6 +199,7 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
               Skirting ({formatLength(trim(side).skirting?.height ?? DEFAULT_SKIRTING.height)})
             </label>
           </CheckWithHint>
+          {trim(side).skirting && <TrimSizes wallId={id} side={side} kind="skirting" />}
           <CheckWithHint
             hint="wall-crown"
             label="crown moulding"
@@ -172,17 +214,13 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
                 data-testid={`crown-${side}`}
                 checked={!!trim(side).crown}
                 onChange={(e) =>
-                  setWallTrim(
-                    id,
-                    side,
-                    'crown',
-                    e.target.checked ? { height: 60, depth: 20 } : null,
-                  )
+                  setWallTrim(id, side, 'crown', e.target.checked ? DEFAULT_CROWN : null)
                 }
               />
-              Crown moulding ({formatLength(trim(side).crown?.height ?? 60)})
+              Crown moulding ({formatLength(trim(side).crown?.height ?? DEFAULT_CROWN.height)})
             </label>
           </CheckWithHint>
+          {trim(side).crown && <TrimSizes wallId={id} side={side} kind="crown" />}
         </HintGroup>
       ))}
       <button
@@ -196,8 +234,58 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
   );
 });
 
+/** Leaf split choices: 50 to 80 percent, plus the stored value if it is off the 5 step grid. */
+function splitOptions(current: number): [string, string][] {
+  const values = [50, 55, 60, 65, 70, 75, 80];
+  if (!values.includes(current)) values.push(current);
+  return values.sort((x, y) => x - y).map((v) => [String(v), `${v}%`]);
+}
+
+function SelectField(props: {
+  id: string;
+  label: string;
+  hint: HintKey;
+  value: string;
+  options: [string, string][];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="field">
+      <FieldLabel htmlFor={props.id} hint={props.hint}>
+        {props.label}
+      </FieldLabel>
+      <select
+        id={props.id}
+        aria-describedby={hintIdFor(props.id)}
+        data-testid={props.id}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+      >
+        {props.options.map(([v, label]) => (
+          <option key={v} value={v}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
   const o = useOpening(id);
+  const wallId = o?.wallId ?? '';
+  // the same names the wall's face groups and Grow picker use
+  const leftLabel = useProjectStore((s) => faceLabels(s.project, s.derived, wallId).left);
+  const rightLabel = useProjectStore((s) => faceLabels(s.project, s.derived, wallId).right);
+  const gaps = useProjectStore(
+    useShallow((s) => {
+      const op = s.project.openings[id];
+      return op ? gapsOf(s.project, op.wallId, op.offset, op.width) : null;
+    }),
+  );
+  const ends = useProjectStore(
+    useShallow((s) => (wallId && s.project.walls[wallId] ? endLabels(s.project, wallId) : null)),
+  );
   if (!o) return null;
   const set = (patch: Partial<Opening>) => updateOpening(id, patch);
   return (
@@ -242,13 +330,24 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
         testId="opening-sill"
         onCommit={(mm) => set({ sill: mm })}
       />
-      <LengthField
-        label="Offset from wall start"
-        hint="opening-offset"
-        value={o.offset}
-        testId="opening-offset"
-        onCommit={(mm) => set({ offset: mm })}
-      />
+      {gaps && ends && (
+        <>
+          <LengthField
+            label={`${ends.start} gap`}
+            hint="opening-gap-start"
+            value={gaps.leftGap}
+            testId="opening-gap-start"
+            onCommit={(mm) => setOpeningGap(id, 'start', mm)}
+          />
+          <LengthField
+            label={`${ends.end} gap`}
+            hint="opening-gap-end"
+            value={gaps.rightGap}
+            testId="opening-gap-end"
+            onCommit={(mm) => setOpeningGap(id, 'end', mm)}
+          />
+        </>
+      )}
       <LengthField
         label="Frame width"
         hint="opening-frame-width"
@@ -261,40 +360,90 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
         value={o.frame.depth}
         onCommit={(mm) => set({ frame: { ...o.frame, depth: mm } })}
       />
-      {isDoorKind(o.kind) && (
+      {hasSwing(o.kind) && (
+        <SelectField
+          id="opening-swing"
+          label="Opens"
+          hint="opening-opens"
+          value={openingSwing(o)}
+          options={[
+            ['in', `Towards ${leftLabel}`],
+            ['out', `Towards ${rightLabel}`],
+          ]}
+          onChange={(v) => set({ swing: v as 'in' | 'out' })}
+        />
+      )}
+      {hasHinge(o.kind) && (
+        <SelectField
+          id="opening-hinge"
+          label="Hinge"
+          hint="opening-hinge"
+          value={openingHinge(o)}
+          options={[
+            ['left', 'Left'],
+            ['right', 'Right'],
+          ]}
+          onChange={(v) => set({ hinge: v as 'left' | 'right' })}
+        />
+      )}
+      {hasLeaves(o.kind) && (
         <>
-          <div className="field">
-            <FieldLabel htmlFor="opening-swing" hint="opening-opens">
-              Opens
-            </FieldLabel>
-            <select
-              id="opening-swing"
-              aria-describedby={hintIdFor('opening-swing')}
-              value={openingSwing(o)}
-              onChange={(e) => set({ swing: e.target.value as 'in' | 'out' })}
-            >
-              <option value="in">Towards the left face</option>
-              <option value="out">Towards the right face</option>
-            </select>
-          </div>
-          <div className="field">
-            <FieldLabel htmlFor="opening-hinge" hint="opening-hinge">
-              Hinge
-            </FieldLabel>
-            <select
-              id="opening-hinge"
-              aria-describedby={hintIdFor('opening-hinge')}
-              value={openingHinge(o)}
-              onChange={(e) => set({ hinge: e.target.value as 'left' | 'right' })}
-            >
-              <option value="left">Left</option>
-              <option value="right">Right</option>
-            </select>
-          </div>
+          <SelectField
+            id="opening-active-leaf"
+            label="Active leaf"
+            hint="opening-active-leaf"
+            value={openingActiveLeaf(o)}
+            options={[
+              ['left', 'Left'],
+              ['right', 'Right'],
+            ]}
+            onChange={(v) => set({ activeLeaf: v as 'left' | 'right' })}
+          />
+          <SelectField
+            id="opening-leaf-split"
+            label="Leaf split"
+            hint="opening-leaf-split"
+            value={String(openingLeafSplit(o))}
+            options={splitOptions(openingLeafSplit(o))}
+            onChange={(v) => set({ leafSplit: Number(v) })}
+          />
         </>
       )}
-      <button type="button" onClick={() => deleteOpening(id)}>
-        Delete opening
+      {hasPanels(o.kind) && (
+        <>
+          <SelectField
+            id="opening-panels"
+            label="Panels"
+            hint="opening-panels"
+            value={String(openingPanels(o))}
+            options={[
+              ['2', '2'],
+              ['3', '3'],
+              ['4', '4'],
+            ]}
+            onChange={(v) => set({ panels: Number(v) as 2 | 3 | 4 })}
+          />
+          <SelectField
+            id="opening-fixed-panel"
+            label="Fixed panel"
+            hint="opening-fixed-panel"
+            value={openingFixedPanel(o)}
+            options={[
+              ['none', 'None'],
+              ['left', 'Left'],
+              ['right', 'Right'],
+            ]}
+            onChange={(v) => set({ fixedPanel: v as 'left' | 'right' | 'none' })}
+          />
+        </>
+      )}
+      <button
+        type="button"
+        className="danger-button"
+        data-testid="opening-delete"
+        onClick={() => deleteOpening(id)}
+      >
+        Delete
       </button>
     </section>
   );
@@ -320,21 +469,12 @@ const CeilingPanel = memo(function CeilingPanel({ id }: { id: Id }) {
 
 export function PropertiesPanel() {
   const selection = useUiStore((s) => s.selection);
-  const message = useUiStore((s) => s.message);
-  const clear = useUiStore((s) => s.setMessage);
   const first = selection.ids[0];
   return (
     <aside className="properties" aria-label="Properties" data-testid="properties">
-      {message && (
-        <div className="message" role="status" data-testid="message">
-          {message}
-          <button type="button" aria-label="Dismiss message" onClick={() => clear('')}>
-            ×
-          </button>
-        </div>
-      )}
+      <MessageBanner />
       {selection.kind === 'none' && (
-        <p className="hint">Select a wall, opening, ceiling section or object to edit it.</p>
+        <p className="hint">Select a room, wall, opening, ceiling section or object to edit it.</p>
       )}
       {selection.kind === 'wall' && first && selection.ids.length === 1 && <WallPanel id={first} />}
       {selection.kind === 'wall' && selection.ids.length > 1 && (
@@ -342,6 +482,7 @@ export function PropertiesPanel() {
       )}
       {selection.kind === 'opening' && first && <OpeningPanel id={first} />}
       {selection.kind === 'ceiling' && first && <CeilingPanel id={first} />}
+      {selection.kind === 'room' && first && <RoomPanel id={first} />}
       {selection.kind === 'object' && selection.ids.length === 1 && first && (
         <ObjectInspector id={first} />
       )}

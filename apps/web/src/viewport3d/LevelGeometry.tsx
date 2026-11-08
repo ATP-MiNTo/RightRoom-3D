@@ -1,5 +1,6 @@
 import { useThree } from '@react-three/fiber';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useUiStore } from '../store/uiStore';
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
 import { useSceneVersion } from './geometryClient';
 import { meshCache, toGeometry } from './meshCache';
@@ -21,10 +22,40 @@ export const SURFACES = {
   floor: { name: 'floors', material: { color: '#b49a78', roughness: 0.8, side: DoubleSide } },
   ceiling: { name: 'ceilings', material: { color: '#f4f4f2', roughness: 1 } },
   bulkhead: { name: 'bulkheads', material: { color: '#ece9e2', roughness: 1, side: DoubleSide } },
+  // Pale amber areas on the floor where doors swing. Amber reads against both light and dark
+  // floors; depthWrite stays off so the translucent areas never hide what is under them.
+  swing: {
+    name: 'door swings',
+    material: {
+      color: '#f5a623',
+      roughness: 1,
+      transparent: true,
+      opacity: 0.25,
+      side: DoubleSide,
+      depthWrite: false,
+    },
+  },
 } as const;
 
 type SurfaceKey = keyof typeof SURFACES;
 const KEYS = Object.keys(SURFACES) as SurfaceKey[];
+
+/** Shows or hides a mesh without touching its geometry. */
+function setVisible(mesh: Mesh, visible: boolean): void {
+  mesh.visible = visible;
+}
+
+/**
+ * Shows or hides the door swing mesh with the per-device toggle. Only visibility changes: the
+ * geometry is not rebuilt, and one frame is requested.
+ */
+export function useSwingVisibility(mesh: Mesh, invalidate: () => void): void {
+  const show = useUiStore((s) => s.doorSwings);
+  useEffect(() => {
+    setVisible(mesh, show);
+    invalidate();
+  }, [mesh, show, invalidate]);
+}
 
 /** One mesh per material for the whole level; geometry is swapped in as chunks arrive. */
 function createSurfaces(): { group: Group; meshes: Record<SurfaceKey, Mesh> } {
@@ -55,6 +86,7 @@ export function LevelGeometry() {
   const invalidate = useThree((s) => s.invalidate);
   const version = useSceneVersion((s) => s.version);
   const [surfaces] = useState(createSurfaces);
+  const seen = useRef<{ level: unknown; swings: unknown }>({ level: null, swings: null });
 
   useEffect(() => {
     const { meshes } = surfaces;
@@ -63,15 +95,27 @@ export function LevelGeometry() {
       const merged = meshCache.merged(kind);
       setGeometry(meshes[kind], tri(merged) ? toGeometry(merged) : null);
     }
+    // floors, ceilings and bulkheads are swapped only when a new level build arrived, and the
+    // door swings only when a new swing mesh did
     const level = meshCache.level;
-    setGeometry(meshes.floor, level && tri(level.floors) ? toGeometry(level.floors) : null);
-    setGeometry(meshes.ceiling, level && tri(level.ceilings) ? toGeometry(level.ceilings) : null);
-    setGeometry(
-      meshes.bulkhead,
-      level && tri(level.bulkheads) ? toGeometry(level.bulkheads) : null,
-    );
+    if (seen.current.level !== level) {
+      seen.current.level = level;
+      setGeometry(meshes.floor, level && tri(level.floors) ? toGeometry(level.floors) : null);
+      setGeometry(meshes.ceiling, level && tri(level.ceilings) ? toGeometry(level.ceilings) : null);
+      setGeometry(
+        meshes.bulkhead,
+        level && tri(level.bulkheads) ? toGeometry(level.bulkheads) : null,
+      );
+    }
+    const swings = meshCache.swings;
+    if (seen.current.swings !== swings) {
+      seen.current.swings = swings;
+      setGeometry(meshes.swing, swings && tri(swings) ? toGeometry(swings) : null);
+    }
     invalidate();
   }, [version, invalidate, surfaces]);
+
+  useSwingVisibility(surfaces.meshes.swing, invalidate);
 
   useEffect(
     () => () => {

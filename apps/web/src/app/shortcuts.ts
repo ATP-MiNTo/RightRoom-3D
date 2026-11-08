@@ -10,8 +10,10 @@ import {
 import { deleteWalls, deleteOpening, previewDeleteWalls } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore, type Tool } from '../store/uiStore';
+import { escapeMove3d } from '../store/move3d';
 import { cancelActiveDrag } from './drag';
 import { useLayoutStore } from './layoutStore';
+import { currentMakerKeys, useAppView } from './appViewStore';
 
 const TOOL_KEYS: Record<string, Tool> = {
   v: 'select',
@@ -23,11 +25,15 @@ const TOOL_KEYS: Record<string, Tool> = {
   m: 'measure',
 };
 
+/**
+ * True for controls that take typed keys. A checkbox does not: it only uses Space, so the other
+ * shortcuts keep working while one has focus (the Snap menu's checkboxes, for example).
+ */
 const isTyping = (t: EventTarget | null): boolean => {
   const el = t as HTMLElement | null;
   return (
     !!el &&
-    (el.tagName === 'INPUT' ||
+    ((el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'checkbox') ||
       el.tagName === 'TEXTAREA' ||
       el.tagName === 'SELECT' ||
       el.isContentEditable)
@@ -49,12 +55,16 @@ function stepBack(): boolean {
 }
 
 /**
- * What Escape does, in order: abandon a drag in progress, cancel the tool, step the selection back,
+ * What Escape does, in order: abandon a drag in progress, abandon a 3D move drag or else disarm the
+ * object armed for moving in 3D, cancel the tool, step the selection back,
  * and only when none of those had anything to do leave Full screen.
  */
 export function escapeKey(): void {
   if (cancelActiveDrag()) return;
-  const cancelled = cancelAllTools();
+  if (escapeMove3d()) return;
+  const scoped = useUiStore.getState().ceilingScope !== null;
+  if (scoped) useUiStore.getState().setCeilingScope(null);
+  const cancelled = cancelAllTools() || scoped;
   const stepped = stepBack();
   if (!cancelled && !stepped) useLayoutStore.getState().leaveFullScreen();
 }
@@ -66,6 +76,11 @@ export function handleKey(e: KeyboardEvent): void {
   // A focused divider owns its movement keys; every other key still reaches the shortcuts.
   const el = e.target as HTMLElement | null;
   if (el?.getAttribute?.('role') === 'separator' && SEPARATOR_KEYS.has(e.key)) return;
+  // The 3D maker owns the keyboard while it is open; design shortcuts must not touch the project.
+  if (useAppView.getState().view === 'maker') {
+    currentMakerKeys()?.(e);
+    return;
+  }
   const ui = useUiStore.getState();
   const store = useProjectStore.getState();
   const mod = e.ctrlKey || e.metaKey;

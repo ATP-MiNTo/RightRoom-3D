@@ -1,6 +1,7 @@
-import { memo, type ReactElement } from 'react';
+import { memo, useMemo, type ReactElement } from 'react';
+import { doubleDoorLeaves, partFootprint, slidingPanels, type PartFootprint } from '@rp/geometry';
 import { formatLength } from '@rp/units';
-import { isDoorKind, openingHinge, openingSwing, type Id, type Part } from '@rp/schema';
+import { openingHinge, openingSwing, type Id, type Part } from '@rp/schema';
 import { useDragStore } from '../store/dragStore';
 import { useProjectStore } from '../store/projectStore';
 import {
@@ -61,8 +62,17 @@ export function GridLayer() {
 
 export const RoomFill = memo(function RoomFill({ id }: { id: Id }) {
   const d = useRoomDerived(id);
+  const selected = useSelected('room', id);
+  const dimmed = useUiStore((s) => s.ceilingScope !== null && s.ceilingScope !== id);
   if (!d) return null;
-  return <polygon points={pts(d.inner)} className="room-fill" data-kind="room" data-id={id} />;
+  return (
+    <polygon
+      points={pts(d.inner)}
+      className={selected ? 'room-fill room-selected' : dimmed ? 'room-fill room-dim' : 'room-fill'}
+      data-kind="room"
+      data-id={id}
+    />
+  );
 });
 
 export const WallShape = memo(function WallShape({ id }: { id: Id }) {
@@ -81,51 +91,157 @@ export const WallShape = memo(function WallShape({ id }: { id: Id }) {
   );
 });
 
+/** A swung-open leaf in the wall's frame: a line from the hinge and the arc its tip sweeps. */
+function SwingLeaf({
+  hingeU,
+  farU,
+  side,
+  leafClass,
+  arcClass,
+  leaf,
+}: {
+  hingeU: number;
+  farU: number;
+  side: 1 | -1;
+  leafClass: string;
+  arcClass: string;
+  leaf: string;
+}) {
+  const length = Math.abs(farU - hingeU);
+  const tipY = side * length;
+  const cross = -tipY * (farU - hingeU);
+  return (
+    <>
+      <line x1={hingeU} y1={0} x2={hingeU} y2={tipY} className={leafClass} data-leaf={leaf} />
+      <path
+        d={`M ${hingeU} ${tipY} A ${length} ${length} 0 0 ${cross > 0 ? 1 : 0} ${farU} 0`}
+        className={arcClass}
+        data-leaf={leaf}
+      />
+    </>
+  );
+}
+
+/** A short arrow along the wall centre line, drawn on a panel that slides. */
+function SlideArrow({ u0, u1, dir }: { u0: number; u1: number; dir: -1 | 1 }) {
+  const mid = (u0 + u1) / 2;
+  const half = Math.min((u1 - u0) * 0.2, 200);
+  const head = Math.min(half, 70);
+  const tip = mid + dir * half;
+  return (
+    <path
+      d={`M ${mid - dir * half} 0 L ${tip} 0 M ${tip - dir * head} ${-head * 0.6} L ${tip} 0 L ${tip - dir * head} ${head * 0.6}`}
+      className="slide-arrow"
+      data-dir={dir}
+    />
+  );
+}
+
 export const OpeningSymbol = memo(function OpeningSymbol({ id }: { id: Id }) {
   const o = useOpening(id);
   const wall = useWall(o?.wallId ?? '');
   const a = useProjectStore((s) => (wall ? s.project.nodes[wall.startNodeId]?.pos : undefined));
   const b = useProjectStore((s) => (wall ? s.project.nodes[wall.endNodeId]?.pos : undefined));
   const selected = useSelected('opening', id);
+  const previewOffset = useDragStore((s) => s.openingOffsets[id]);
   if (!o || !wall || !a || !b) return null;
   const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   const h = wall.thickness / 2;
-  const door = isDoorKind(o.kind);
   const side = openingSwing(o) === 'in' ? -1 : 1;
-  const u0 = o.offset;
-  const u1 = o.offset + o.width;
-  const hingeU = openingHinge(o) === 'right' ? u1 : u0;
-  const farU = openingHinge(o) === 'right' ? u0 : u1;
-  const tipY = side * o.width;
-  const cross = -tipY * (farU - hingeU);
-  const showSwing = o.kind === 'swingDoor' || o.kind === 'doubleDoor';
+  const u0 = previewOffset ?? o.offset;
+  const u1 = u0 + o.width;
+  const hinged = openingHinge(o) === 'right' ? [u1, u0] : [u0, u1];
+  const windowLines = (
+    <>
+      <line x1={u0} y1={-h / 2} x2={u1} y2={-h / 2} className="window-line" />
+      <line x1={u0} y1={0} x2={u1} y2={0} className="window-line" />
+      <line x1={u0} y1={h / 2} x2={u1} y2={h / 2} className="window-line" />
+    </>
+  );
+  let body: ReactElement;
+  switch (o.kind) {
+    case 'swingDoor':
+      body = (
+        <SwingLeaf
+          hingeU={hinged[0]!}
+          farU={hinged[1]!}
+          side={side}
+          leafClass="door-leaf"
+          arcClass="door-arc"
+          leaf="single"
+        />
+      );
+      break;
+    case 'doubleDoor':
+      body = (
+        <>
+          {doubleDoorLeaves(o).map((l) => (
+            <SwingLeaf
+              key={l.hinge}
+              hingeU={u0 + (l.hinge === 'start' ? l.u0 : l.u1)}
+              farU={u0 + (l.hinge === 'start' ? l.u1 : l.u0)}
+              side={side}
+              leafClass="door-leaf"
+              arcClass="door-arc"
+              leaf={l.hinge}
+            />
+          ))}
+        </>
+      );
+      break;
+    case 'casementWindow':
+      body = (
+        <>
+          {windowLines}
+          <SwingLeaf
+            hingeU={hinged[0]!}
+            farU={hinged[1]!}
+            side={side}
+            leafClass="window-leaf"
+            arcClass="window-arc"
+            leaf="single"
+          />
+        </>
+      );
+      break;
+    case 'slidingDoor':
+    case 'slidingWindow': {
+      const kindClass = o.kind === 'slidingDoor' ? 'door-panel' : 'window-panel';
+      body = (
+        <>
+          {slidingPanels(o).map((p, i) => {
+            const y = (p.lane === 0 ? -1 : 1) * (h / 2);
+            return (
+              <g key={i} data-panel={i}>
+                <line
+                  x1={u0 + p.u0}
+                  y1={y}
+                  x2={u0 + p.u1}
+                  y2={y}
+                  className={`panel-line ${kindClass}${p.fixed ? ' panel-fixed' : ''}`}
+                />
+                {p.slides !== 0 && <SlideArrow u0={u0 + p.u0} u1={u0 + p.u1} dir={p.slides} />}
+              </g>
+            );
+          })}
+        </>
+      );
+      break;
+    }
+    default:
+      body = windowLines;
+  }
   return (
     <g
       transform={`translate(${a.x} ${a.y}) rotate(${angle})`}
       className={selected ? 'opening opening-selected' : 'opening'}
       data-kind="opening"
+      data-opening-kind={o.kind}
       data-id={id}
       data-testid={`opening-${id}`}
     >
       <rect x={u0} y={-h} width={o.width} height={wall.thickness} className="opening-gap" />
-      {door ? (
-        <>
-          {showSwing && <line x1={hingeU} y1={0} x2={hingeU} y2={tipY} className="door-leaf" />}
-          {showSwing && (
-            <path
-              d={`M ${hingeU} ${tipY} A ${o.width} ${o.width} 0 0 ${cross > 0 ? 1 : 0} ${farU} 0`}
-              className="door-arc"
-            />
-          )}
-          {!showSwing && <line x1={u0} y1={0} x2={u1} y2={0} className="door-leaf" />}
-        </>
-      ) : (
-        <>
-          <line x1={u0} y1={-h / 2} x2={u1} y2={-h / 2} className="window-line" />
-          <line x1={u0} y1={0} x2={u1} y2={0} className="window-line" />
-          <line x1={u0} y1={h / 2} x2={u1} y2={h / 2} className="window-line" />
-        </>
-      )}
+      {body}
     </g>
   );
 });
@@ -204,6 +320,18 @@ export const ObjectRect = memo(function ObjectRect({ id }: { id: Id }) {
     const sz = objectSize(o.partIds.map((p) => s.project.parts[p]).filter((p): p is Part => !!p));
     return `${sz.w}x${sz.d}`;
   });
+  // a string, so the object re-renders only when a footprint changes
+  const footprintJson = useProjectStore((s) => {
+    const o = s.project.objects[id];
+    if (!o || o.childObjectIds) return '[]';
+    return JSON.stringify(
+      o.partIds.flatMap((p) => {
+        const part = s.project.parts[p];
+        return part ? [partFootprint(part)] : [];
+      }),
+    );
+  });
+  const footprints = useMemo(() => JSON.parse(footprintJson) as PartFootprint[], [footprintJson]);
   const preview = useDragStore((s) => s.objectPositions[id]);
   const flags = useDragStore((s) => s.flags[id]);
   const selected = useSelected('object', id);
@@ -239,7 +367,20 @@ export const ObjectRect = memo(function ObjectRect({ id }: { id: Id }) {
           pointerEvents="none"
         />
       )}
-      <rect x={-w / 2} y={-d / 2} width={w} height={d} className={cls} />
+      <g transform={obj.mirrorX ? 'scale(-1 1)' : undefined}>
+        {footprints.map((f, i) =>
+          f.kind === 'circle' ? (
+            <circle key={i} cx={f.cx} cy={f.cy} r={f.r} className={cls} data-footprint="circle" />
+          ) : (
+            <polygon
+              key={i}
+              points={f.points.map((q) => `${q.x},${q.y}`).join(' ')}
+              className={cls}
+              data-footprint="polygon"
+            />
+          ),
+        )}
+      </g>
       <line
         x1={-w / 2}
         y1={d / 2}

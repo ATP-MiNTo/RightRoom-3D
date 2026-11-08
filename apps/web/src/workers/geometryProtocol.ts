@@ -1,4 +1,4 @@
-import type { FaceTrim, GraphWall, MeshData, OpeningIn, WallChunk } from '@rp/geometry';
+import type { FaceTrim, GraphWall, MeshData, OpeningIn, SwingIn, WallChunk } from '@rp/geometry';
 import type { Id, Vec2 } from '@rp/schema';
 
 /** The slice of the project the geometry code needs. Plain JSON, safe to structured-clone. */
@@ -9,6 +9,8 @@ export interface SceneSlice {
   /** Openings grouped by wall, only for the walls being rebuilt. */
   openings: Record<Id, OpeningIn[]>;
   sections: { id: Id; polygon: Vec2[]; height: number }[];
+  /** Every swing door and double door in the level, for the floor swing sectors. */
+  swings: SwingIn[];
 }
 
 export interface BuildRequest {
@@ -16,6 +18,8 @@ export interface BuildRequest {
   wallIds: Id[];
   /** Also rebuild floors, ceilings and bulkheads. */
   level: boolean;
+  /** Rebuild the door swing sectors (implied by `level`). */
+  swings: boolean;
   scene: SceneSlice;
 }
 
@@ -40,5 +44,7 @@ export interface BuildResponse {
   requestId: number;
   walls: WallChunk[];
   level: LevelMeshes | null;
+  /** Quarter-circle floor sectors where doors swing; null when not rebuilt. */
+  swings: MeshData | null;
   errors: string[];
 }

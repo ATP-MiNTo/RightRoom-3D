@@ -1,7 +1,8 @@
-import type { Id, Vec3 } from '@rp/schema';
+import { isDoorKind, type Id, type Opening, type Vec3 } from '@rp/schema';
 import type { Mm } from '@rp/units';
 import { wallShape, type Topology, type WallShape } from './footprints';
 import { subtractHoles } from './holes';
+import { doubleDoorLeaves, slidingPanels } from './openingLayout';
 import { MeshBuilder, type MeshData } from './mesh';
 import { wallPieces, type SectionHeight, type WallPiece } from './wallPieces';
 import type { GraphIn, Rect } from './types';
@@ -9,13 +10,18 @@ import type { GraphIn, Rect } from './types';
 export interface OpeningIn {
   id: Id;
   wallId: Id;
-  kind:
-    'swingDoor' | 'slidingDoor' | 'doubleDoor' | 'fixedWindow' | 'casementWindow' | 'slidingWindow';
+  kind: Opening['kind'];
   offset: Mm;
   width: Mm;
   height: Mm;
   sill: Mm;
   frame: { depth: Mm; width: Mm };
+  hinge?: Opening['hinge'];
+  swing?: Opening['swing'];
+  activeLeaf?: Opening['activeLeaf'];
+  leafSplit?: Opening['leafSplit'];
+  panels?: Opening['panels'];
+  fixedPanel?: Opening['fixedPanel'];
 }
 
 export interface FaceTrim {
@@ -39,10 +45,11 @@ export interface WallChunk {
   pieces: WallPiece[];
 }
 
-const isDoor = (k: OpeningIn['kind']): boolean =>
-  k === 'swingDoor' || k === 'slidingDoor' || k === 'doubleDoor';
 const GLASS_THICKNESS = 6;
 const LEAF_THICKNESS = 40;
+/** Casement sash bar width, and how far a sliding panel's lane sits off the centre line. */
+const SASH_BAR = 45;
+const LANE_OFFSET = 30;
 
 /** Box in wall space: u along the centre line, s across (+ = left normal), h up. */
 function addWallBox(
@@ -99,39 +106,54 @@ export function buildWallChunk(
     const h = holeOf(o);
     const s0 = -fd / 2;
     const s1 = fd / 2;
-    const door = isDoor(o.kind);
+    const door = isDoorKind(o.kind);
     // jambs, head, and a sill rail for windows
     addWallBox(trim, shape, h.u0, h.u0 + fw, s0, s1, h.h0, h.h1);
     addWallBox(trim, shape, h.u1 - fw, h.u1, s0, s1, h.h0, h.h1);
     addWallBox(trim, shape, h.u0 + fw, h.u1 - fw, s0, s1, h.h1 - fw, h.h1);
     if (!door) addWallBox(trim, shape, h.u0 + fw, h.u1 - fw, s0, s1, h.h0, h.h0 + fw);
-    const innerLo = door ? h.h0 : h.h0 + fw;
-    if (door) {
-      addWallBox(
-        trim,
-        shape,
-        h.u0 + fw,
-        h.u1 - fw,
-        -LEAF_THICKNESS / 2,
-        LEAF_THICKNESS / 2,
-        innerLo,
-        h.h1 - fw,
-      );
+    const lo = h.u0 + fw;
+    const hi = h.u1 - fw;
+    const top = h.h1 - fw;
+    const leaf = (
+      u0: number,
+      u1: number,
+      c: number,
+      thick: number,
+      b: MeshBuilder,
+      h0: number,
+      h1: number,
+    ) => addWallBox(b, shape, u0, u1, c - thick / 2, c + thick / 2, h0, h1);
+    // how far a second lane sits from the centre line, keeping the thicker slab inside the frame
+    const lane = (thick: number): number => Math.max(0, Math.min(LANE_OFFSET, (fd - thick) / 2));
+    if (o.kind === 'doubleDoor') {
+      const [first, second] = doubleDoorLeaves(o, hi - lo);
+      for (const l of [first, second])
+        leaf(lo + l.u0, lo + l.u1, 0, LEAF_THICKNESS, trim, h.h0, top);
+    } else if (o.kind === 'slidingDoor' || o.kind === 'slidingWindow') {
+      const isDoor = o.kind === 'slidingDoor';
+      const thick = isDoor ? LEAF_THICKNESS : GLASS_THICKNESS;
+      const b = isDoor ? trim : glass;
+      const lo0 = isDoor ? h.h0 : h.h0 + fw;
+      for (const p of slidingPanels(o, hi - lo))
+        leaf(lo + p.u0, lo + p.u1, (p.lane === 0 ? -1 : 1) * lane(thick), thick, b, lo0, top);
+    } else if (o.kind === 'casementWindow') {
+      // a sash frame inside the frame, with the glass inside the sash
+      const bar = SASH_BAR;
+      const y0 = h.h0 + fw;
+      leaf(lo, lo + bar, 0, LEAF_THICKNESS, trim, y0, top);
+      leaf(hi - bar, hi, 0, LEAF_THICKNESS, trim, y0, top);
+      leaf(lo + bar, hi - bar, 0, LEAF_THICKNESS, trim, y0, y0 + bar);
+      leaf(lo + bar, hi - bar, 0, LEAF_THICKNESS, trim, top - bar, top);
+      leaf(lo + bar, hi - bar, 0, GLASS_THICKNESS, glass, y0 + bar, top - bar);
+    } else if (door) {
+      leaf(lo, hi, 0, LEAF_THICKNESS, trim, h.h0, top);
     } else {
-      addWallBox(
-        glass,
-        shape,
-        h.u0 + fw,
-        h.u1 - fw,
-        -GLASS_THICKNESS / 2,
-        GLASS_THICKNESS / 2,
-        innerLo,
-        h.h1 - fw,
-      );
+      leaf(lo, hi, 0, GLASS_THICKNESS, glass, h.h0 + fw, top);
     }
   }
 
-  const doorHoles = input.openings.filter((o) => isDoor(o.kind)).map(holeOf);
+  const doorHoles = input.openings.filter((o) => isDoorKind(o.kind)).map(holeOf);
   const sides: ['left' | 'right', number][] = [
     // The schema's "left" is the visual left of start -> end, i.e. -n in plan space.
     ['left', -1],
@@ -149,6 +171,8 @@ export function buildWallChunk(
     if (crown) {
       const range = sign > 0 ? [half, half + crown.depth] : [-half - crown.depth, -half];
       for (const piece of pieces) {
+        // the strip never reaches the floor: it stays below the ceiling piece's own height
+        const crownHeight = Math.max(1, Math.min(crown.height, piece.heightMm - 1));
         const u0 = Math.max(0, piece.u0);
         const u1 = Math.min(shape.length, piece.u1);
         if (u1 > u0)
@@ -159,7 +183,7 @@ export function buildWallChunk(
             u1,
             range[0]!,
             range[1]!,
-            piece.heightMm - crown.height,
+            piece.heightMm - crownHeight,
             piece.heightMm,
           );
       }

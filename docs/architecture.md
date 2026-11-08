@@ -66,12 +66,13 @@ See [units-and-length-input.md](features/units-and-length-input.md).
 
 ## Commit and history rules
 
-- All project mutations go through `commit`. Undo and redo (`step`) and `loadProject` are the only
+- All project mutations go through `commit`. Undo, redo and `jumpTo` (all through `jump`) and `loadProject` are the only
   other writers. Never assign into `project` directly.
 - A recipe that changes nothing is not recorded. Each recorded commit is one linear history entry
   holding forward and inverse patches. A commit after an undo drops the redo branch. The log is
   capped at 5,000 entries.
-- Undo and redo apply stored patches. They do not add entries.
+- Undo, redo and `jumpTo` apply stored patches. They do not add entries. A jump is one `set` and reports
+  `change.kind` as `undo` or `redo`.
 - To remove an optional field, `delete` it. Never set it to `undefined`.
 - `structural: true` is for edits that can change rooms or ceilings (drawing, moving or deleting
   walls, thickness, new ceiling sections). Opening, object and trim edits are not structural.
@@ -121,18 +122,20 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Feature                   | Doc                                                                   | Status  | One line                                                                                 |
 | ------------------------- | --------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
 | Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog. No export or import.                      |
-| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads. No history panel.                        |
+| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads, with a jump menu. No history panel.|
 | Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                                    |
 | Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, grow side, trim, delete.                   |
-| Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids. No naming or variant UI.             |
-| Openings                  | [openings.md](features/openings.md)                                   | Partial | Doors and windows cut into walls. Sliding doors have no real behaviour.                  |
-| Ceilings and bulkheads    | [ceilings-and-bulkheads.md](features/ceilings-and-bulkheads.md)       | Partial | Flat rectangular sections with bulkheads between heights.                                |
+| Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids, selectable and renamable. No variant UI. |
+| Openings                  | [openings.md](features/openings.md)                                   | Partial | Doors and windows with per-kind settings, symbols, 3D shapes, gaps and floor swing areas.|
+| Ceilings and bulkheads    | [ceilings-and-bulkheads.md](features/ceilings-and-bulkheads.md)       | Partial | Flat rectangular sections with bulkheads between heights, edited per room from its panel. |
 | Wall snapping             | [wall-snapping.md](features/wall-snapping.md)                         | Built   | Wall drawing snaps to corners, midpoints, guides and wall points, with a distance label. |
 | Plan view                 | [plan-view.md](features/plan-view.md)                                 | Built   | SVG plan, view transform, tools, selection, measure, wall-drawing snap.                  |
 | Objects                   | [objects.md](features/objects.md)                                     | Built   | Parametric parts, presets, resize rules, mirror, groups, lock, hide, clearance.          |
 | Object snapping           | [object-snapping.md](features/object-snapping.md)                     | Built   | Drag-time helpers: surface, edge, guides, grid, collision, clearance.                    |
+| Items panel               | [items-panel.md](features/items-panel.md)                             | Built   | Properties and Items tabs; every object as a row, with range selection.                 |
 | Library                   | [library.md](features/library.md)                                     | Partial | Custom items shared across projects, linked or detached copies.                          |
 | GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                          |
+| 3D maker                  | [maker.md](features/maker.md)                                         | Built   | Boxes, cylinders and spheres with subtract, baked to a GLB library item.                |
 | 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with fixed colours.                    |
 | Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | One fixed two-light rig and tone mapping. No sources, moods or quality levels.           |
 | Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, and the geometry worker pipeline.                                |

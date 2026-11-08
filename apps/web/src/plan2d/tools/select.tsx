@@ -5,12 +5,15 @@ import { useProjectStore } from '../../store/projectStore';
 import { useUiStore } from '../../store/uiStore';
 import { usePlanView } from '../viewStore';
 import { beginDrag, type DragController } from '../objectDrag';
+import { beginOpeningDrag, type OpeningDrag } from '../openingDrag';
 import type { PlanPointer, PlanTool } from './types';
 import { partAtPoint } from '../hitTest';
 
 type Gesture =
   | { kind: 'pan'; lastPx: Vec2 }
+  | { kind: 'room'; id: Id; startPx: Vec2 }
   | { kind: 'object'; id: Id; startPx: Vec2; startMm: Vec2; controller: DragController | null }
+  | { kind: 'opening'; startPx: Vec2; startMm: Vec2; id: Id; drag: OpeningDrag | null }
   | null;
 
 let gesture: Gesture = null;
@@ -19,7 +22,7 @@ const DRAG_THRESHOLD_PX = 4;
 function selectTarget(p: PlanPointer): void {
   const ui = useUiStore.getState();
   const t = p.target;
-  if (!t || t.kind === 'room') {
+  if (!t) {
     if (!p.ctrl) ui.clearSelection();
     return;
   }
@@ -63,8 +66,15 @@ export const selectTool: PlanTool = {
         : null;
       return;
     }
+    if (t?.kind === 'room') {
+      // A click selects the room on release; a drag past the threshold pans instead.
+      gesture = p.ctrl ? null : { kind: 'room', id: t.id, startPx: p.px };
+      return;
+    }
     selectTarget(p);
-    if (!t || t.kind === 'room') gesture = { kind: 'pan', lastPx: p.px };
+    if (!t) gesture = { kind: 'pan', lastPx: p.px };
+    else if (t.kind === 'opening' && !p.ctrl)
+      gesture = { kind: 'opening', id: t.id, startPx: p.px, startMm: p.mm, drag: null };
     else gesture = null;
   },
   move: (p) => {
@@ -72,6 +82,24 @@ export const selectTool: PlanTool = {
     if (gesture.kind === 'pan') {
       usePlanView.getState().panBy(p.px.x - gesture.lastPx.x, p.px.y - gesture.lastPx.y);
       gesture.lastPx = p.px;
+      return;
+    }
+    if (gesture.kind === 'room') {
+      const r = gesture;
+      if (Math.hypot(p.px.x - r.startPx.x, p.px.y - r.startPx.y) < DRAG_THRESHOLD_PX) return;
+      useUiStore.getState().clearSelection();
+      usePlanView.getState().panBy(p.px.x - r.startPx.x, p.px.y - r.startPx.y);
+      gesture = { kind: 'pan', lastPx: p.px };
+      return;
+    }
+    if (gesture.kind === 'opening') {
+      const o = gesture;
+      if (!o.drag) {
+        if (Math.hypot(p.px.x - o.startPx.x, p.px.y - o.startPx.y) < DRAG_THRESHOLD_PX) return;
+        o.drag = beginOpeningDrag(o.id, o.startMm);
+        if (!o.drag) return;
+      }
+      o.drag.move(p.mm);
       return;
     }
     const g = gesture;
@@ -93,7 +121,9 @@ export const selectTool: PlanTool = {
   up: () => {
     const g = gesture;
     gesture = null;
+    if (g?.kind === 'room') useUiStore.getState().select('room', [g.id]);
     if (g?.kind === 'object' && g.controller) g.controller.end();
+    if (g?.kind === 'opening') g.drag?.end();
   },
   dblclick: (p) => {
     if (p.target?.kind !== 'object') return;
@@ -106,6 +136,7 @@ export const selectTool: PlanTool = {
   cancel: () => {
     const was = gesture !== null;
     if (gesture?.kind === 'object') gesture.controller?.cancel();
+    if (gesture?.kind === 'opening') gesture.drag?.cancel();
     gesture = null;
     return was;
   },

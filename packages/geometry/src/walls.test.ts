@@ -197,6 +197,115 @@ describe('wallPieces', () => {
   });
 });
 
+/** Each box of a mesh built from boxes (24 vertices each), in mm. */
+function boxesOf(m: MeshData) {
+  const out: { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }[] = [];
+  for (let v = 0; v < m.positions.length / 3; v += 24) {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    const zs: number[] = [];
+    for (let i = v; i < v + 24; i++) {
+      xs.push(m.positions[i * 3]! * 1000);
+      ys.push(m.positions[i * 3 + 1]! * 1000);
+      zs.push(m.positions[i * 3 + 2]! * 1000);
+    }
+    out.push({
+      x0: Math.round(Math.min(...xs)),
+      x1: Math.round(Math.max(...xs)),
+      y0: Math.round(Math.min(...ys)),
+      y1: Math.round(Math.max(...ys)),
+      z0: Math.round(Math.min(...zs)),
+      z1: Math.round(Math.max(...zs)),
+    });
+  }
+  return out;
+}
+
+describe('opening kinds in 3D', () => {
+  const g = square();
+  const topo = topologyOf(g);
+  const none = { left: false, right: false };
+  const build = (o: Partial<OpeningIn>) =>
+    buildWallChunk(g, topo, 'w0', {
+      openings: [{ ...door, ...o }],
+      sections: [],
+      roomSides: none,
+      faces: { left: {}, right: {} },
+    });
+  /** Boxes that are not frame jambs, head or sill rail (those span the frame's 100 mm depth). */
+  const leaves = (m: MeshData) => boxesOf(m).filter((b) => b.z1 - b.z0 < 99);
+
+  it('builds one 40 mm leaf for a swing door', () => {
+    const c = build({});
+    expect(boxesOf(c.trim)).toHaveLength(4);
+    const [l] = leaves(c.trim);
+    expect(l!.x1 - l!.x0).toBe(900 - 100);
+    expect(l!.z1 - l!.z0).toBe(40);
+  });
+
+  it('builds two closed leaves for a double door, split by leafSplit', () => {
+    const even = leaves(build({ kind: 'doubleDoor', width: 1600 }).trim);
+    expect(even).toHaveLength(2);
+    expect(even.map((l) => l.x1 - l.x0)).toEqual([750, 750]);
+    const split = leaves(
+      build({ kind: 'doubleDoor', width: 1600, leafSplit: 60, activeLeaf: 'left' }).trim,
+    );
+    expect(split.map((l) => l.x1 - l.x0)).toEqual([900, 600]);
+    expect(split[0]!.x1).toBe(split[1]!.x0);
+    const right = leaves(
+      build({ kind: 'doubleDoor', width: 1600, leafSplit: 60, activeLeaf: 'right' }).trim,
+    );
+    expect(right.map((l) => l.x1 - l.x0)).toEqual([600, 900]);
+  });
+
+  it('builds one box per panel for a sliding door, alternate panels offset in depth', () => {
+    for (const n of [2, 3, 4] as const) {
+      const c = build({ kind: 'slidingDoor', width: 2000, panels: n });
+      const l = leaves(c.trim);
+      expect(l, `${n} panels`).toHaveLength(n);
+      for (const b of l) expect(Math.abs(b.x1 - b.x0 - 1900 / n)).toBeLessThanOrEqual(1);
+      const centres = l.map((b) => (b.z0 + b.z1) / 2);
+      expect(centres[0]).not.toBe(centres[1]);
+      if (n > 2) expect(centres[2]).toBe(centres[0]);
+      for (const b of l) {
+        expect(b.z0).toBeGreaterThanOrEqual(-50);
+        expect(b.z1).toBeLessThanOrEqual(50);
+      }
+    }
+    expect(isEmptyMesh(build({ kind: 'slidingDoor' }).glass)).toBe(true);
+  });
+
+  it('keeps sliding panels inside a thin frame', () => {
+    const l = leaves(build({ kind: 'slidingDoor', frame: { depth: 40, width: 50 } }).trim);
+    expect(l.map((b) => (b.z0 + b.z1) / 2)[0]).toBe(l.map((b) => (b.z0 + b.z1) / 2)[1]);
+  });
+
+  it('splits a sliding window into one pane per panel, offset the same way', () => {
+    const c = build({ kind: 'slidingWindow', width: 1600, sill: 900, height: 1200, panels: 3 });
+    const panes = boxesOf(c.glass);
+    expect(panes).toHaveLength(3);
+    for (const p of panes) expect(p.z1 - p.z0).toBe(6);
+    const centres = panes.map((p) => (p.z0 + p.z1) / 2);
+    expect(centres[0]).not.toBe(centres[1]);
+    expect(centres[2]).toBe(centres[0]);
+    // frame: jambs, head and sill rail only
+    expect(boxesOf(c.trim)).toHaveLength(4);
+  });
+
+  it('builds a sash frame plus glass for a casement window', () => {
+    const c = build({ kind: 'casementWindow', width: 1000, sill: 900, height: 1200 });
+    // frame 4 + sash 4
+    expect(boxesOf(c.trim)).toHaveLength(8);
+    expect(boxesOf(c.glass)).toHaveLength(1);
+    const plain = build({ kind: 'fixedWindow', width: 1000, sill: 900, height: 1200 });
+    expect(boxesOf(plain.trim)).toHaveLength(4);
+    expect(boxesOf(plain.glass)).toHaveLength(1);
+    const [g1] = boxesOf(c.glass);
+    const [g0] = boxesOf(plain.glass);
+    expect(g1!.x1 - g1!.x0).toBe(g0!.x1 - g0!.x0 - 90);
+  });
+});
+
 describe('buildWallChunk', () => {
   const g = square();
   const topo = topologyOf(g);
@@ -264,6 +373,43 @@ describe('buildWallChunk', () => {
       faces,
     });
     expect(isEmptyMesh(c.trim)).toBe(true);
+  });
+
+  describe('custom trim sizes', () => {
+    const build = (skirting: { height: number; depth: number }, crown: typeof skirting) =>
+      boxesOf(
+        buildWallChunk(g, topo, 'w0', {
+          openings: [],
+          sections: [],
+          roomSides: { left: false, right: true },
+          faces: { left: {}, right: { skirting, crown } },
+        }).trim,
+      );
+
+    it('uses the stored height and depth of the skirting and the crown', () => {
+      const [skirt, crown] = build({ height: 120, depth: 30 }, { height: 150, depth: 40 });
+      expect(skirt!.y0).toBe(0);
+      expect(skirt!.y1).toBe(120);
+      expect(skirt!.z1 - skirt!.z0).toBe(30);
+      const top = crown!.y1;
+      expect(top - crown!.y0).toBe(150);
+      expect(crown!.z1 - crown!.z0).toBe(40);
+    });
+
+    it('changes the boxes when the sizes change', () => {
+      const small = build({ height: 80, depth: 15 }, { height: 60, depth: 20 });
+      const big = build({ height: 300, depth: 50 }, { height: 300, depth: 100 });
+      expect(big[0]!.y1).toBeGreaterThan(small[0]!.y1);
+      expect(big[1]!.y1 - big[1]!.y0).toBe(300);
+      expect(big[1]!.z1 - big[1]!.z0).toBe(100);
+    });
+
+    it('keeps a crown taller than the wall below the ceiling piece height', () => {
+      const [, crown] = build({ height: 80, depth: 15 }, { height: 9000, depth: 20 });
+      const top = crown!.y1;
+      expect(crown!.y0).toBeGreaterThan(0);
+      expect(crown!.y0).toBeLessThan(top);
+    });
   });
 
   it('rebuilds one wall of a ten-room scene within 20 ms', () => {

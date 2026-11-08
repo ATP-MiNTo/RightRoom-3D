@@ -1,4 +1,4 @@
-import type { GraphIn } from '@rp/geometry';
+import { openingGaps, topologyOf, type GraphIn, type Topology } from '@rp/geometry';
 import type { Project } from '@rp/schema';
 
 const cache = new WeakMap<object, WeakMap<object, GraphIn>>();
@@ -21,4 +21,28 @@ export function graphOf(p: Pick<Project, 'nodes' | 'walls'>): GraphIn {
   }
   inner.set(p.walls, g);
   return g;
+}
+
+const topologies = new WeakMap<GraphIn, Topology>();
+
+/** Node -> incident walls for the memoised graph, built once per graph. */
+export function topologyFor(g: GraphIn): Topology {
+  let t = topologies.get(g);
+  if (!t) {
+    t = topologyOf(g);
+    topologies.set(g, t);
+  }
+  return t;
+}
+
+/** The faces an opening's gaps are measured to, and the gaps themselves, in mm. */
+export function gapsOf(
+  p: Pick<Project, 'nodes' | 'walls'>,
+  wallId: string,
+  offset: number,
+  width: number,
+): { leftGap: number; rightGap: number } | null {
+  if (!p.walls[wallId]) return null;
+  const g = graphOf(p);
+  return openingGaps(g, topologyFor(g), wallId, offset, width);
 }

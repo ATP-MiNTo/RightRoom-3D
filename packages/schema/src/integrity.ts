@@ -44,6 +44,17 @@ export function checkIntegrity(p: Project): string[] {
     if (o.offset < 0 || o.offset + o.width > length) {
       problems.push(`opening ${o.id}: lies outside wall ${w.id}`);
     }
+    if (
+      o.leafSplit !== undefined &&
+      (!Number.isInteger(o.leafSplit) || o.leafSplit < 50 || o.leafSplit > 80)
+    ) {
+      problems.push(
+        `opening ${o.id}: leaf split ${o.leafSplit} is not a whole number from 50 to 80`,
+      );
+    }
+    if (o.panels !== undefined && ![2, 3, 4].includes(o.panels)) {
+      problems.push(`opening ${o.id}: ${o.panels} panels is not 2, 3 or 4`);
+    }
   }
   for (const c of Object.values(p.ceilings)) {
     if (!p.levels[c.levelId]) problems.push(`ceiling ${c.id}: unknown level ${c.levelId}`);

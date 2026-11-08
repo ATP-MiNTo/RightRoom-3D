@@ -2,6 +2,7 @@ import { Box3, Vector3, type Object3D } from 'three';
 import { cachedAsset, loadAssets } from '../persistence/assets';
 import { getDb } from '../persistence/db';
 import type { ModelBounds } from './glbFit';
+import { loadGltf } from './gltfLoader';
 
 export interface ParsedModel {
   scene: Object3D;
@@ -33,8 +34,7 @@ export function parseGlb(hash: string): Promise<ParsedModel> {
       if (!cachedAsset(hash)) await loadAssets(getDb(), [hash]);
       const data = cachedAsset(hash);
       if (!data) throw new Error(`asset ${hash} is not loaded`);
-      const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-      const gltf = await new GLTFLoader().parseAsync(data.slice(0), '');
+      const gltf = await loadGltf(data);
       return { scene: gltf.scene, bounds: measure(gltf.scene) };
     })();
     parsed.set(hash, p);

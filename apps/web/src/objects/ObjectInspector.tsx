@@ -9,15 +9,20 @@ import { useUiStore } from '../store/uiStore';
 import {
   deleteObjects,
   duplicateObjects,
+  lowestPoint,
   mirrorObject,
   resizeObject,
+  restOnFloor,
   rotateObjects,
+  setElevation,
+  setLArm,
+  setLean,
   sizeOfObject,
   updateObject,
   updatePart,
 } from './actions';
 import { PartsTree } from './PartsTree';
-import { shapeExtent, fitShape } from './partBox';
+import { shapeExtent, fitShape, lArms } from './partBox';
 import { LibraryActions } from './library/LibraryPanel';
 
 const AXES = ['x', 'y', 'z'] as const;
@@ -105,6 +110,24 @@ const PartInspector = memo(function PartInspector({ id }: { id: Id }) {
         testId="part-h"
         onCommit={(mm) => resizePart('y', mm)}
       />
+      {part.shape.kind === 'lshape' && (
+        <>
+          <LengthField
+            label="Vertical arm width"
+            hint="part-l-vertical-arm"
+            value={lArms(part.shape).vertical}
+            testId="part-arm-vertical"
+            onCommit={(mm) => setLArm(id, 'vertical', mm)}
+          />
+          <LengthField
+            label="Horizontal arm depth"
+            hint="part-l-horizontal-arm"
+            value={lArms(part.shape).horizontal}
+            testId="part-arm-horizontal"
+            onCommit={(mm) => setLArm(id, 'horizontal', mm)}
+          />
+        </>
+      )}
       {AXES.map((axis) => (
         <LengthField
           key={axis}
@@ -127,6 +150,8 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
   });
   const partId = useUiStore((s) => s.selection.partId);
   const step = useUiStore((s) => s.rotationStep);
+  // the lowest rotated point is below the floor (half a millimetre of rounding is allowed)
+  const belowFloor = useProjectStore((s) => lowestPoint(s.project, id) < -0.5);
   if (!obj) return null;
   const [w = 0, d = 0, h = 0] = size.split(',').map(Number);
   const isGroup = !!obj.childObjectIds;
@@ -181,12 +206,20 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
         testId="object-z"
         onCommit={(mm) => updateObject(id, { position: { ...obj.position, z: mm } }, 'Move object')}
       />
+      <LengthField
+        label="Elevation"
+        hint="object-elevation"
+        value={obj.position.y}
+        testId="object-elevation"
+        disabled={obj.locked}
+        onCommit={(mm) => setElevation(id, mm)}
+      />
       <NumberField
-        label="Rotation"
-        hint="object-rotation"
+        label="Swivel"
+        hint="object-swivel"
         suffix="°"
         value={obj.rotation.y}
-        testId="object-rotation"
+        testId="object-swivel"
         disabled={obj.locked}
         onCommit={(deg) => rotateObjects([id], deg - obj.rotation.y)}
       />
@@ -198,6 +231,43 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
           ↻ {step}°
         </button>
       </div>
+      {!isGroup && (
+        <>
+          <NumberField
+            label="Tilt"
+            hint="object-tilt"
+            suffix="°"
+            value={obj.rotation.x}
+            testId="object-tilt"
+            disabled={obj.locked}
+            onCommit={(deg) => setLean(id, 'x', deg)}
+          />
+          <NumberField
+            label="Pivot"
+            hint="object-pivot"
+            suffix="°"
+            value={obj.rotation.z}
+            testId="object-pivot"
+            disabled={obj.locked}
+            onCommit={(deg) => setLean(id, 'z', deg)}
+          />
+          {belowFloor && (
+            <p className="field-warning" role="status" data-testid="object-below-floor">
+              Part of this object is below the floor
+            </p>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              data-testid="rest-on-floor"
+              disabled={obj.locked}
+              onClick={() => restOnFloor(id)}
+            >
+              Rest on floor
+            </button>
+          </div>
+        </>
+      )}
       {!isGroup && (
         <LengthField
           label="Clearance in front"
