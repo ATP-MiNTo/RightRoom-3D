@@ -18,6 +18,16 @@ what is built today, and [architecture.md](architecture.md) holds the feature in
 | M6 Photo-to-3D                   | Benchmark 2 to 3 candidate models on 5 real furniture photos on the 8 GB GPU, then the Docker converter, Tailscale access, background cut-out, reference sizing and review screen. Phase 2 release. | None yet.                                                                                                                                                                                                                                                                                                                    |
 | v2                               | Angled walls and sloped ceilings.                                                                                                    | None yet.                                                                                                                                                                                                                                                                                                                    |
 
+## Pull requests by milestone
+
+Merged PRs, by the GitHub milestone they are assigned to. Add a PR here when it merges.
+PR #1 was closed without merging and replaced by #2.
+
+- **M1 Room shell:** [#2](https://github.com/ATP-MiNTo/RightRoom-3D/pull/2) room shell and objects (first version, also covers M2), [#3](https://github.com/ATP-MiNTo/RightRoom-3D/pull/3) wall snapping, [#4](https://github.com/ATP-MiNTo/RightRoom-3D/pull/4) draggable dividers, [#5](https://github.com/ATP-MiNTo/RightRoom-3D/pull/5) property hints, [#7](https://github.com/ATP-MiNTo/RightRoom-3D/pull/7) wall thickness side, [#8](https://github.com/ATP-MiNTo/RightRoom-3D/pull/8) layout modes, [#10](https://github.com/ATP-MiNTo/RightRoom-3D/pull/10) Windows e2e build. Open: [#13](https://github.com/ATP-MiNTo/RightRoom-3D/pull/13) typed wall lengths.
+- **M2 Objects:** [#9](https://github.com/ATP-MiNTo/RightRoom-3D/pull/9) known gaps in openings, objects, library and walls, [#11](https://github.com/ATP-MiNTo/RightRoom-3D/pull/11) manual test findings.
+- **M5 History, variants and polish:** [#6](https://github.com/ATP-MiNTo/RightRoom-3D/pull/6) app theme, [#12](https://github.com/ATP-MiNTo/RightRoom-3D/pull/12) history change details.
+- **M3, M4, M6, v2:** none yet.
+
 ## Using milestones in PRs
 
 - Assign every PR to the GitHub milestone it belongs to.
