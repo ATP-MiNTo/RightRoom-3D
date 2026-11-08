@@ -4,7 +4,7 @@ import { bootstrap, flushSave, isBootstrapDone, switchProject } from '../app/boo
 import { addPreset, makeLibraryItem, partsOf, placeLibraryItem } from '../objects/actions';
 import { drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
-import { cacheAsset, cachedAsset, loadAssets, putAsset, sha256Hex } from './assets';
+import { cacheAsset, cachedAsset, loadAssets, putAsset, putAssets, sha256Hex } from './assets';
 import { startAutosave } from './autosave';
 import { RoomPlannerDb, setDbForTests } from './db';
 import { putLibraryItem, listLibrary, getLibraryItem } from './library';
@@ -230,6 +230,39 @@ describe('projects, library and assets', () => {
     expect(cachedAsset('other')).toBe(bytes);
     await loadAssets(db, ['nothing']);
     await loadAssets(db, []);
+  });
+});
+
+describe('putAssets', () => {
+  const buf = (...n: number[]) => new Uint8Array(n).buffer;
+
+  it('stores a batch in one transaction, once per distinct content, keeping the order', async () => {
+    const first = await putAssets(db, [
+      { data: buf(1), mime: 'image/webp' },
+      { data: buf(2), mime: 'image/webp' },
+      { data: buf(1), mime: 'image/webp' },
+    ]);
+    expect(first[0]).toBe(first[2]);
+    expect(first[0]).toBe(await sha256Hex(buf(1)));
+    expect(first[1]).toBe(await sha256Hex(buf(2)));
+    expect(await db.assets.count()).toBe(2);
+    expect(cachedAsset(first[1]!)).toBeDefined();
+    // an existing blob is neither read nor rewritten
+    const get = vi.spyOn(db.assets, 'bulkGet');
+    const put = vi.spyOn(db.assets, 'bulkPut');
+    const again = await putAssets(db, [
+      { data: buf(1), mime: 'image/webp' },
+      { data: buf(3), mime: 'image/webp' },
+    ]);
+    expect(again[0]).toBe(first[0]);
+    expect(get).not.toHaveBeenCalled();
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0]![0]).toHaveLength(1);
+    expect(await db.assets.count()).toBe(3);
+    put.mockClear();
+    await putAssets(db, [{ data: buf(3), mime: 'image/webp' }]);
+    expect(put).not.toHaveBeenCalled();
+    expect(await putAssets(db, [])).toEqual([]);
   });
 });
 

@@ -68,7 +68,9 @@ function mirrored(tile: HTMLCanvasElement): HTMLCanvasElement {
     ctx.save();
     ctx.translate(fx < 0 ? tile.width * 2 : 0, fy < 0 ? tile.height * 2 : 0);
     ctx.scale(fx, fy);
-    ctx.drawImage(tile, fx < 0 ? tile.width : 0, fy < 0 ? tile.height : 0);
+    // after a flip the canvas covers -2w..0 (shifted back to 0..2w), so drawing at 0 lands in the
+    // quadrant the translate points at
+    ctx.drawImage(tile, 0, 0);
     ctx.restore();
   }
   return c;

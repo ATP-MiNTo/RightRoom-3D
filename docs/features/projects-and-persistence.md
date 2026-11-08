@@ -35,7 +35,7 @@ Persistence:
 - [projects.ts](../../apps/web/src/persistence/projects.ts) - `listProjects`, `createProject`, `renameProject`, `deleteProject`, `lastProjectId`, `setLastProject`.
 - [load.ts](../../apps/web/src/persistence/load.ts) - `openProject`: one transaction reads the project, newest history rows, cursor and library; `meshAssetHashes` picks the assets to load.
 - [autosave.ts](../../apps/web/src/persistence/autosave.ts) - `startAutosave`, `flushNow`, `requestPersistence`.
-- [assets.ts](../../apps/web/src/persistence/assets.ts) - `putAsset` (SHA-256 content addressed), `putAssets` (the same for several blobs with one `bulkGet` and one `bulkPut`), `loadAssets` (one `bulkGet` for the hashes not in memory), `cachedAsset`, `cacheAsset`.
+- [assets.ts](../../apps/web/src/persistence/assets.ts) - `putAsset` (SHA-256 content addressed), `putAssets` (the same for several blobs in one read-write transaction: a keys-only existence check and one `bulkPut`), `loadAssets` (one `bulkGet` for the hashes not in memory), `cachedAsset`, `cacheAsset`.
 - [library.ts](../../apps/web/src/persistence/library.ts) - `putLibraryItem`, `listLibrary`, `getLibraryItem`.
 - [materials.ts](../../apps/web/src/persistence/materials.ts) - `listMaterials`, `putMaterial`, `putMaterials`, `deleteMaterial`.
 - [storage.ts](../../apps/web/src/persistence/storage.ts) - `guarded` wrapper for storage calls that may throw.
@@ -66,7 +66,7 @@ Web UI:
 - [glbParse.test.ts](../../apps/web/src/viewport3d/glbParse.test.ts) - a model that is only in `db.assets` loads and parses; a failed parse is retried.
 - [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - autosave, `openProject`, project list operations, history load, open-time library sync saved without history rows.
 - [ProjectsDialog.test.tsx](../../apps/web/src/app/ProjectsDialog.test.tsx) - rename.
-- [materials.test.ts](../../apps/web/src/persistence/materials.test.ts) - the version 1 to 2 upgrade keeps existing data. `putAssets` is covered through [uploadPhoto.test.ts](../../apps/web/src/materials/uploadPhoto.test.ts), [CalibrationDialog.test.tsx](../../apps/web/src/materials/CalibrationDialog.test.tsx) and [thumbnails.test.ts](../../apps/web/src/materials/thumbnails.test.ts).
+- [materials.test.ts](../../apps/web/src/persistence/materials.test.ts) - the version 1 to 2 upgrade keeps existing data. `putAssets` is covered in [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) (one transaction, no blob reads, duplicates stored once) and through [uploadPhoto.test.ts](../../apps/web/src/materials/uploadPhoto.test.ts), [CalibrationDialog.test.tsx](../../apps/web/src/materials/CalibrationDialog.test.tsx) and [thumbnails.test.ts](../../apps/web/src/materials/thumbnails.test.ts).
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - `parseProject`, migration framework, `checkIntegrity`.
 - [persistence.spec.ts](../../e2e/persistence.spec.ts) - reload keeps the drawing and undo; reloading twice keeps the same project.
 

@@ -71,6 +71,8 @@ describe('with a Worker', () => {
     posted: { type: string; jobId?: number }[] = [];
     terminated = false;
     onmessage: ((e: MessageEvent<CalibrationResponse>) => void) | null = null;
+    onerror: ((e: ErrorEvent) => void) | null = null;
+    onmessageerror: (() => void) | null = null;
     constructor() {
       FakeWorker.last = this;
     }
@@ -142,6 +144,36 @@ describe('with a Worker', () => {
     const load2 = engine.load(new ArrayBuffer(1));
     w.reply({ type: 'error', message: 'cannot decode' });
     await expect(load2).rejects.toThrow('cannot decode');
+    engine.dispose();
+  });
+
+  it('rejects a pending load and bakes and drops previews when the worker crashes', async () => {
+    const engine = createCalibrationEngine();
+    const w = FakeWorker.last;
+    const load = engine.load(new ArrayBuffer(1));
+    const bake = engine.bake(settings, size);
+    const running = engine.preview(settings, size);
+    const waiting = engine.preview({ ...settings, hue: 5 }, size);
+    w.onerror?.({ message: 'boom' } as ErrorEvent);
+    await expect(load).rejects.toThrow('boom');
+    await expect(bake).rejects.toThrow('boom');
+    expect(await running).toBeNull();
+    expect(await waiting).toBeNull();
+    expect(w.terminated).toBe(true);
+    // later requests fail at once instead of waiting for a dead worker
+    await expect(engine.load(new ArrayBuffer(1))).rejects.toThrow('boom');
+    await expect(engine.bake(settings, size)).rejects.toThrow('boom');
+    expect(await engine.preview(settings, size)).toBeNull();
+    engine.dispose();
+  });
+
+  it('treats an unreadable worker message as a failure', async () => {
+    const engine = createCalibrationEngine();
+    const w = FakeWorker.last;
+    const bake = engine.bake(settings, size);
+    w.onmessageerror?.();
+    await expect(bake).rejects.toThrow('unreadable');
+    expect(w.terminated).toBe(true);
     engine.dispose();
   });
 

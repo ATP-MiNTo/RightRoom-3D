@@ -25,7 +25,8 @@ export async function putAsset(
 }
 
 /**
- * `putAsset` for several blobs with one read and one write. Returns the hashes in input order.
+ * `putAsset` for several blobs in one read-write transaction: a keys-only existence check (stored
+ * blobs are not loaded) and one `bulkPut`. Returns the hashes in input order.
  * Identical bytes (also within the batch) are stored once.
  */
 export async function putAssets(
@@ -34,16 +35,19 @@ export async function putAssets(
 ): Promise<string[]> {
   const hashes = await Promise.all(items.map((i) => sha256Hex(i.data)));
   const unique = [...new Set(hashes)];
-  const existing = await db.assets.bulkGet(unique);
-  const have = new Set(unique.filter((_, i) => existing[i]));
+  for (let i = 0; i < items.length; i++) cacheAsset(hashes[i]!, items[i]!.data);
   const rows = new Map<string, { hash: string; mime: string; bytes: number; data: ArrayBuffer }>();
-  items.forEach((item, i) => {
-    const hash = hashes[i]!;
-    cacheAsset(hash, item.data);
-    if (!have.has(hash) && !rows.has(hash))
-      rows.set(hash, { hash, mime: item.mime, bytes: item.data.byteLength, data: item.data });
+  await db.transaction('rw', db.assets, async () => {
+    const have = new Set<string>(
+      (await db.assets.where(':id').anyOf(unique).primaryKeys()) as string[],
+    );
+    items.forEach((item, i) => {
+      const hash = hashes[i]!;
+      if (!have.has(hash) && !rows.has(hash))
+        rows.set(hash, { hash, mime: item.mime, bytes: item.data.byteLength, data: item.data });
+    });
+    if (rows.size) await db.assets.bulkPut([...rows.values()]);
   });
-  if (rows.size) await db.assets.bulkPut([...rows.values()]);
   return hashes;
 }
 

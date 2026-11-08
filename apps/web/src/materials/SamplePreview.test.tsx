@@ -122,6 +122,39 @@ describe('SamplePreview', () => {
     expect(source.height).toBe(8);
   });
 
+  it('paints each quadrant of the mirrored tile once', () => {
+    // track the transform per drawImage call: x' = tx + sx * x, for a tile of 16 x 8 at 2 x 2
+    let tx = 0;
+    let ty = 0;
+    let sx = 1;
+    let sy = 1;
+    const stack: number[][] = [];
+    const rects: number[][] = [];
+    ctx.save.mockImplementation(() => void stack.push([tx, ty, sx, sy]));
+    ctx.restore.mockImplementation(() => void ([tx, ty, sx, sy] = stack.pop()!));
+    ctx.translate.mockImplementation((x: number, y: number) => {
+      tx += x * sx;
+      ty += y * sy;
+    });
+    ctx.scale.mockImplementation((x: number, y: number) => {
+      sx *= x;
+      sy *= y;
+    });
+    ctx.drawImage.mockImplementation((tile: HTMLCanvasElement, x: number, y: number) => {
+      if (tile.width !== 8) return; // the 2 x 2 canvas draws its 8 x 4 tile
+      const xs = [tx + sx * x, tx + sx * (x + tile.width)].sort((a, b) => a - b);
+      const ys = [ty + sy * y, ty + sy * (y + tile.height)].sort((a, b) => a - b);
+      rects.push([xs[0]!, ys[0]!, xs[1]!, ys[1]!]);
+    });
+    show({ tiling: 'mirror', split: 0 });
+    expect(rects.sort()).toEqual([
+      [0, 0, 8, 4],
+      [0, 4, 8, 8],
+      [8, 0, 16, 4],
+      [8, 4, 16, 8],
+    ]);
+  });
+
   it('stretch draws the tile once at its real size and no pattern', () => {
     show({ tiling: 'stretch', split: 0 });
     expect(ctx.createPattern).not.toHaveBeenCalled();

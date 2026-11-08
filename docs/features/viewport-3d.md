@@ -34,7 +34,7 @@ Web viewport:
 
 Web UI:
 
-- [Shell.tsx](../../apps/web/src/app/Shell.tsx) - lazy import and loading fallback. [testHooks.ts](../../apps/web/src/app/testHooks.ts) - `objectBox`, `objectClientPoint`, `sceneVersion`, `lastMeshUpdateMs`, `materialGroups` (surface, material key, colour and roughness of every wall, floor and ceiling mesh), `objectColors` (colour, roughness and whether a map is set per part mesh) (E2E builds only). The `ViewportModule` also shows the move hint.
+- [Shell.tsx](../../apps/web/src/app/Shell.tsx) - lazy import and loading fallback. [testHooks.ts](../../apps/web/src/app/testHooks.ts) - `objectBox`, `objectClientPoint`, `sceneVersion`, `lastMeshUpdateMs`, `materialGroups` (surface, material key, colour, roughness, whether `map` and `normalMap` are set, the albedo `repeat` and the `uvSpan` of every wall, floor and ceiling mesh), `objectColors` (colour, roughness and whether a map is set per part mesh) (E2E builds only). The `ViewportModule` also shows the move hint.
 
 Geometry:
 

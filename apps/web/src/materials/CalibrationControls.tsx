@@ -60,6 +60,8 @@ export interface CalibrationControlsProps {
   mode: PhotoMode;
   /** True while a drawn line with a valid length decides the size. */
   lineActive: boolean;
+  /** False until the photo is decoded: the line tools need its pixel size, so they stay off. */
+  photoReady: boolean;
   onMode: (mode: PhotoMode) => void;
   onSettings: (patch: Partial<CalibrationSettings>) => void;
   onDraft: (patch: Partial<Draft>) => void;
@@ -84,6 +86,7 @@ export function CalibrationControls(p: CalibrationControlsProps) {
       className={mode === m ? 'active' : undefined}
       aria-pressed={mode === m}
       data-testid={testId}
+      disabled={m === 'line' && !p.photoReady}
       onClick={() => p.onMode(mode === m ? 'corners' : m)}
     >
       {label}
@@ -144,6 +147,7 @@ export function CalibrationControls(p: CalibrationControlsProps) {
                   inputMode="decimal"
                   data-testid="line-length"
                   value={draft.lineLength}
+                  disabled={!p.photoReady}
                   aria-invalid={draft.lineLength !== '' && !p.lineActive}
                   onChange={(e) => p.onLineLength(e.target.value)}
                 />

@@ -415,6 +415,44 @@ describe('the calibration popup', () => {
     expect(source.calibration.hue).toBe(-20);
   });
 
+  it('keeps the line tools off until the photo is decoded, then follows the saved line', async () => {
+    const calibration = createDefaultCalibration();
+    calibration.scale = { line: { a: { x: 0, y: 0.5 }, b: { x: 0.5, y: 0.5 }, length: 300 } };
+    const existing: Material = {
+      id: 'm2',
+      name: 'Slate',
+      roughness: 0.5,
+      source: {
+        kind: 'photo',
+        originalAssetId: originalId,
+        albedoAssetId: 'a',
+        realSize: { w: 900, h: 450 },
+        tiling: 'repeat',
+        calibration,
+      },
+    };
+    useMaterials.getState().set([existing]);
+    let release!: () => void;
+    vi.mocked(decodeToCanvas).mockImplementation(
+      () => new Promise((resolve) => (release = () => resolve(photoCanvas()))),
+    );
+    render(
+      <CalibrationDialog originalAssetId={originalId} materialId="m2" onClose={() => undefined} />,
+    );
+    expect(await screen.findByTestId('cal-loading')).toBeInTheDocument();
+    expect(screen.getByTestId('line-length')).toBeDisabled();
+    expect(screen.getByTestId('mode-line')).toBeDisabled();
+    expect(screen.getByTestId('size-w')).not.toHaveAttribute('readonly');
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    release();
+    await screen.findByTestId('photo-view');
+    expect(screen.getByTestId('line-length')).toBeEnabled();
+    expect(screen.getByTestId('mode-line')).toBeEnabled();
+    // half of the 2:1 photo's width is 30 cm, so the flattened 2 x 1 area is 60 x 30 cm
+    expect(screen.getByTestId('size-w')).toHaveValue('60');
+    expect(screen.getByTestId('size-h')).toHaveValue('30');
+  });
+
   it('Reset restores the opening values and Cancel stores nothing', async () => {
     const onClose = await open();
     fireEvent.change(screen.getByTestId('cal-name'), { target: { value: 'Changed' } });

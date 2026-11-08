@@ -44,7 +44,7 @@ export function materialColorHex(material: Material | undefined): string {
   return material?.source.kind === 'color' ? material.source.hex : FALLBACK_MATERIAL_HEX;
 }
 
-/** What a calibrated photo material is made of; the popup builds it and `savePhotoMaterial` stores it. */
+/** What a calibrated photo material is made of; the popup builds it and `addPhotoMaterial` and `updatePhotoMaterial` store it. */
 export interface PhotoMaterialInput {
   name: string;
   originalAssetId: string;

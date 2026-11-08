@@ -30,6 +30,8 @@ export interface CalibrationEngine {
 interface Transport {
   send(req: CalibrationRequest, transfer?: Transferable[]): void;
   onResponse: ((res: CalibrationResponse) => void) | null;
+  /** The worker crashed, failed to load or sent an unreadable message. Never fires without one. */
+  onFailure: ((error: Error) => void) | null;
   close(): void;
 }
 
@@ -45,11 +47,31 @@ function createTransport(): Transport {
   } catch {
     worker = null;
   }
-  const t: Transport = { send: () => undefined, onResponse: null, close: () => undefined };
+  const t: Transport = {
+    send: () => undefined,
+    onResponse: null,
+    onFailure: null,
+    close: () => undefined,
+  };
   if (worker) {
     const w = worker;
     w.onmessage = (e: MessageEvent<CalibrationResponse>) => t.onResponse?.(e.data);
-    t.send = (req) => w.postMessage(req);
+    const fail = (message: string) => {
+      w.terminate();
+      t.onFailure?.(new Error(message));
+    };
+    w.onerror = (e) => {
+      e.preventDefault?.();
+      fail(e.message ? `Calibration worker failed: ${e.message}` : 'Calibration worker failed');
+    };
+    w.onmessageerror = () => fail('Calibration worker sent an unreadable message');
+    t.send = (req) => {
+      try {
+        w.postMessage(req);
+      } catch {
+        fail('Calibration worker could not be reached');
+      }
+    };
     t.close = () => w.terminate();
     return t;
   }
@@ -89,6 +111,20 @@ export function createCalibrationEngine(): CalibrationEngine {
     const jobId = nextJob++;
     running = { jobId, resolve };
     transport.send({ type: 'preview', jobId, ...job });
+  };
+
+  // After a worker failure every request fails at once instead of waiting for a dead worker.
+  let failure: Error | null = null;
+  transport.onFailure = (error) => {
+    failure = error;
+    loading?.reject(error);
+    loading = null;
+    for (const b of bakes.values()) b.reject(error);
+    bakes.clear();
+    waiting?.resolve(null);
+    running?.resolve(null);
+    waiting = null;
+    running = null;
   };
 
   transport.onResponse = (res) => {
@@ -141,11 +177,13 @@ export function createCalibrationEngine(): CalibrationEngine {
   return {
     load: (bytes) =>
       new Promise((resolve, reject) => {
+        if (failure) return reject(failure);
         loading = { resolve, reject };
         transport.send({ type: 'load', bytes });
       }),
     preview: (settings, realSize) =>
       new Promise((resolve) => {
+        if (failure) return resolve(null);
         const job = { settings, realSize };
         if (waiting) waiting.resolve(null);
         if (running) waiting = { job, resolve };
@@ -153,6 +191,7 @@ export function createCalibrationEngine(): CalibrationEngine {
       }),
     bake: (settings, realSize) =>
       new Promise((resolve, reject) => {
+        if (failure) return reject(failure);
         const jobId = nextJob++;
         bakes.set(jobId, { resolve, reject });
         transport.send({ type: 'bake', jobId, settings, realSize });

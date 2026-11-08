@@ -118,6 +118,11 @@ export default function CalibrationDialog({
 
   const imageW = source?.width ?? 1;
   const imageH = source?.height ?? 1;
+  // A saved line decides the size, and that needs the photo's real pixel size: follow it once the
+  // photo is decoded.
+  useEffect(() => {
+    if (source) setDraft((d) => reconcile(d, source.width, source.height));
+  }, [source]);
   const patch = useCallback((p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p })), []);
   const patchSettings = useCallback(
     (p: Partial<CalibrationSettings>) =>
@@ -184,6 +189,7 @@ export default function CalibrationDialog({
     });
 
   const lineActive =
+    !!source &&
     !!settings.scale.line &&
     (tryParseLength(draft.lineLength, 'cm') ?? 0) > 0 &&
     sizeFromDraftLine(draft, imageW, imageH) !== null;
@@ -308,6 +314,7 @@ export default function CalibrationDialog({
               draft={draft}
               mode={mode}
               lineActive={lineActive}
+              photoReady={!!source}
               onMode={setMode}
               onSettings={patchSettings}
               onDraft={patch}
