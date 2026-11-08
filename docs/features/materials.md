@@ -4,13 +4,13 @@ Status: Partial. PRD: [Textures and calibration](../PRD.md#textures-and-calibrat
 
 ## Purpose
 
-A global material library, separate from any project, that holds the user's surface materials. The library starts empty. Today the only kind that can be made is a colour fill (a hex colour plus roughness, for painted walls), through the Materials dialog (toolbar Materials button). Materials can be listed, renamed, recoloured, given a roughness (Matte to Gloss) and deleted.
+A global material library, separate from any project, that holds the user's surface materials. The library starts empty. Today the only kind that can be made is a colour fill (a hex colour plus roughness, for painted walls), through the Materials dialog (toolbar Materials button). Materials can be listed, renamed, recoloured, given a roughness (slider from Matte on the left to Gloss on the right) and deleted.
 
 Differences from the PRD: photo materials and the calibration popup are not built, and materials cannot yet be applied to a wall face, floor, ceiling section, object or part. The 3D view still uses fixed colours. The data model already carries the full photo shape and calibration settings so later work needs no schema change.
 
 ## Data model
 
-- `Material {id, name, source, roughness}` in [types.ts](../../packages/schema/src/types.ts). `source` is `{kind: 'color', hex}` or `{kind: 'photo', originalAssetId, albedoAssetId, normalAssetId?, realSize: {w, h}, tiling, calibration}`. `roughness` follows the three.js convention, 0 glossy to 1 matte. `realSize` is integer mm.
+- `Material {id, name, source, roughness}` in [types.ts](../../packages/schema/src/types.ts). `source` is `{kind: 'color', hex}` or `{kind: 'photo', originalAssetId, albedoAssetId, normalAssetId?, realSize: {w, h}, tiling, calibration}`. `roughness` follows the three.js convention, 0 glossy to 1 matte; the dialog's slider shows `1 - roughness`, so Matte is on the left and Gloss on the right. `realSize` is integer mm.
 - `CalibrationSettings` (same file): `perspective.corners` (four points in image-normalised 0..1 coordinates), `scale.line?` (optional line over a known length in mm), `neutralLight {picked?, gain {r,g,b}, exposure}`, `evenOut` (0..1), `hue` (-180..180), `saturation` (-1..1), `seamless {on, blendWidth}`, `relief` (0..1). Roughness stays on the material.
 - `materialSchema`, `calibrationSettingsSchema`, `parseMaterial` in [zod.ts](../../packages/schema/src/zod.ts). Hex must be `#rrggbb`.
 - `createColorMaterial(id, name, hex, roughness?)`, `createDefaultCalibration`, `DEFAULT_ROUGHNESS` (0.9) in [defaults.ts](../../packages/schema/src/defaults.ts).
