@@ -23,21 +23,20 @@ export function cornerKind(prev: Vec2, next: Vec2, winding: 1 | -1): Corner {
 }
 
 /**
- * The winding an open chain most likely has: the sign of its net turning, with the first turn
- * breaking a tie. 0 while the chain has not turned yet. A closed rectilinear room turns by four
- * quarter turns the same way, so the net turning is right for any room whose turns have been
- * drawn mostly the convex way round.
+ * The winding an open chain most likely has. A closed rectilinear room turns by (right turns minus
+ * left turns) = 4 the same way, so the sign of the running turn count is the winding, and a tie
+ * keeps the previous guess. The first turn is taken as convex. 0 while the chain has not turned.
  */
 export function guessWinding(points: readonly Vec2[]): 1 | -1 | 0 {
   let net = 0;
-  let first = 0;
+  let w = 0;
   for (let i = 1; i + 1 < points.length; i++) {
     const c = sign(cross(unit(points[i - 1]!, points[i]!), unit(points[i]!, points[i + 1]!)));
     if (c === 0) continue;
-    if (first === 0) first = c;
     net += c;
+    if (net !== 0) w = sign(net);
+    else if (w === 0) w = c;
   }
-  const w = net !== 0 ? sign(net) : first;
   return w === 1 ? 1 : w === -1 ? -1 : 0;
 }
 
@@ -125,11 +124,24 @@ export function fitTypedLoop(
     );
   };
 
+  const lens = Array.from({ length: n - 1 }, (_, i) => wanted(i));
+  const unkept = { error: 'The typed lengths cannot all be kept' };
+  // Along the axis the closing wall does not run on, the last untyped wall takes any gap.
+  const closingVertical = dir[n - 1]!.x === 0;
+  const axisOf = (i: number): number => (closingVertical ? dir[i]!.x : dir[i]!.y);
+  let gap = 0;
+  for (let i = 0; i < n - 1; i++) gap += axisOf(i) * lens[i]!;
+  if (gap !== 0) {
+    let j = n - 2;
+    while (j >= 0 && (axisOf(j) === 0 || (typed[j] !== null && typed[j] !== undefined))) j--;
+    if (j < 0) return unkept;
+    lens[j] = lens[j]! - axisOf(j) * gap;
+    if (lens[j]! <= 0) return unkept;
+  }
   const out: Vec2[] = [{ x: points[0]!.x, y: points[0]!.y }];
   for (let i = 0; i < n - 1; i++) {
-    const c = wanted(i);
     const p = out[i]!;
-    out.push({ x: p.x + dir[i]!.x * c, y: p.y + dir[i]!.y * c });
+    out.push({ x: p.x + dir[i]!.x * lens[i]!, y: p.y + dir[i]!.y * lens[i]! });
   }
   // The last wall runs from the last point back to the start and must keep its direction.
   const last = out[n - 1]!;
@@ -137,7 +149,6 @@ export function fitTypedLoop(
   const d = dir[n - 1]!;
   const closes = d.x === 0 ? last.x === home.x : last.y === home.y;
   const closing = d.x === 0 ? (home.y - last.y) * d.y : (home.x - last.x) * d.x;
-  const unkept = { error: 'The typed lengths cannot all be kept' };
   if (!closes || closing <= 0) return unkept;
   const lastTyped = typed[n - 1];
   if (lastTyped !== null && lastTyped !== undefined && closing !== wanted(n - 1)) return unkept;

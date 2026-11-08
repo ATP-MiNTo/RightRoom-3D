@@ -8,13 +8,20 @@ import {
 } from '@rp/geometry';
 import { formatLength, parseLength, tryParseLength } from '@rp/units';
 import type { Vec2 } from '@rp/schema';
-import { drawWall, fitTypedChain } from '../../store/actions';
+import { canRetarget, closeChainLoop, drawWall } from '../../store/actions';
 import { useProjectStore } from '../../store/projectStore';
 import { useUiStore } from '../../store/uiStore';
 import { axisDirection } from '../snapping';
 import { usePlanView } from '../viewStore';
 import type { PlanPointer, PlanTool } from './types';
-import { loopStart, predictedInner, type ChainWall } from './wallLength';
+import {
+  correctedStart,
+  loopStartNear,
+  predictedInner,
+  typedCentre,
+  type ChainWall,
+  type Correction,
+} from './wallLength';
 
 interface WallToolState {
   start: Vec2 | null;
@@ -81,46 +88,93 @@ function refreshSnap(): void {
 }
 
 /**
- * Where a typed length ends, along the axis the pointer is nearest. A room-side length is drawn
- * as the length plus one thickness, which is right when both ends are room corners; once the
- * chain closes a loop the walls are refitted (see `place`). A centre-line length is drawn as is.
+ * Where a typed length puts the next wall: its start (the last wall's end moved to its true place
+ * once this wall turns) and its end along the axis the pointer is nearest. A room-side length is
+ * placed from the corner the turn gives at its start, and its far end is taken as convex until the
+ * next wall turns. A centre-line length is placed as is.
  */
-function typedEnd(start: Vec2, cursor: Vec2, len: number): Vec2 {
-  const dir = axisDirection(start, cursor);
+function typedPlan(start: Vec2, cursor: Vec2, len: number): { corr: Correction; end: Vec2 } {
+  const { chain } = useWallTool.getState();
   const { wallThickness, lengthMode } = useUiStore.getState();
-  const full = lengthMode === 'centre' ? len : len + wallThickness;
-  return { x: start.x + dir.x * full, y: start.y + dir.y * full };
+  const dir = axisDirection(start, cursor);
+  if (lengthMode === 'centre') {
+    return {
+      corr: { start, retarget: null },
+      end: { x: start.x + dir.x * len, y: start.y + dir.y * len },
+    };
+  }
+  const raw = correctedStart(chain, start, dir, wallThickness);
+  const corr = raw.retarget && canRetarget(raw.retarget.from) ? raw : { start, retarget: null };
+  const full = typedCentre(chain, corr.start, dir, len, wallThickness);
+  return { corr, end: { x: corr.start.x + dir.x * full, y: corr.start.y + dir.y * full } };
 }
 
-/**
- * Draws one wall from the chain start to `end`; finishes the chain when it lands on existing
- * geometry. `typed` is the room-side length typed for the wall, if any. When the wall closes a
- * loop of the chain's own walls, the typed lengths are fitted in one more commit.
- */
-function place(end: Vec2, typed: number | null = null): void {
+/** Draws one wall from the chain start to `end`; finishes the chain when it lands on existing geometry. */
+function place(end: Vec2, typed: number | null = null, planned?: Correction): void {
   const { start, chain, set } = useWallTool.getState();
   if (!start) return;
   const thickness = useUiStore.getState().wallThickness;
-  const existed = touchesWalls(useProjectStore.getState().derived.wallSnap, end);
-  if (!drawWall(start, end, thickness)) return;
-  const walls = [
-    ...chain,
-    {
-      from: { x: Math.round(start.x), y: Math.round(start.y) },
-      to: { x: Math.round(end.x), y: Math.round(end.y) },
-      typed,
-      thickness,
-    },
-  ];
+  let corr = planned;
+  let to = end;
+  if (!corr) {
+    // A clicked wall: the last typed wall's end moves to its true place, and the click with it.
+    const raw = correctedStart(chain, start, axisDirection(start, end), thickness);
+    const free =
+      raw.retarget &&
+      canRetarget(raw.retarget.from) &&
+      !touchesWalls(useProjectStore.getState().derived.wallSnap, end);
+    corr = free ? raw : { start, retarget: null };
+    if (free) to = { x: end.x + corr.start.x - start.x, y: end.y + corr.start.y - start.y };
+  }
+  const here = corr.start;
+  const patched = corr.retarget
+    ? chain.map((w, i) => (i === chain.length - 1 ? { ...w, to: here } : w))
+    : chain;
+  const wall = {
+    from: { x: Math.round(here.x), y: Math.round(here.y) },
+    to: { x: Math.round(to.x), y: Math.round(to.y) },
+    typed,
+    thickness,
+  };
+
+  // A loop of the chain's own walls with a typed length in it: solve the whole loop.
+  const anyTyped = typed !== null || chain.some((w) => w.typed !== null);
+  const maxT = Math.max(thickness, ...chain.map((w) => w.thickness));
+  const k = anyTyped ? loopStartNear(patched, wall.to, 2 * maxT) : -1;
+  if (k >= 0) {
+    const home = patched[k]!.from;
+    const vertical =
+      wall.to.x === wall.from.x ||
+      Math.abs(wall.to.x - wall.from.x) < Math.abs(wall.to.y - wall.from.y);
+    const aligned = vertical ? { x: home.x, y: start.y } : { x: start.x, y: home.y };
+    const off = vertical ? Math.abs(start.x - home.x) : Math.abs(start.y - home.y);
+    if (off <= 2 * maxT) {
+      const loop = chain.slice(k);
+      const ok = closeChainLoop(
+        loop,
+        start,
+        aligned,
+        [...loop.map((w) => w.typed), typed],
+        [...loop.map((w) => w.thickness), thickness],
+      );
+      if (ok) {
+        set({ start: null, chain: [], typed: '', error: '', armed: false });
+        refreshSnap();
+      }
+      return;
+    }
+  }
+
+  const existed = touchesWalls(useProjectStore.getState().derived.wallSnap, wall.to);
+  if (!drawWall(here, wall.to, thickness, corr.retarget ?? undefined)) return;
+  const walls = [...patched, wall];
   set({
-    start: existed ? null : end,
+    start: existed ? null : wall.to,
     chain: existed ? [] : walls,
     typed: '',
     error: '',
     armed: false,
   });
-  const k = existed ? loopStart(walls) : -1;
-  if (k >= 0) fitTypedChain(walls.slice(k));
   refreshSnap();
 }
 
@@ -158,7 +212,8 @@ export function commitTypedLength(fromCorner = false): void {
   if (!start) return;
   // Only a room-side length is refitted when the chain closes; a centre-line one is exact as drawn.
   const roomSide = useUiStore.getState().lengthMode === 'inner';
-  place(typedEnd(start, cursor, len), roomSide ? len : null);
+  const plan = typedPlan(start, cursor, len);
+  place(plan.end, roomSide ? len : null, plan.corr);
 }
 
 const MARKER_PX = 7;
@@ -243,12 +298,14 @@ function Overlay() {
   // With a chain, a typed length moves the preview to where Enter would place the point.
   const typedLen = start ? tryParseLength(typed) : null;
   const typedAxis = start && typedLen !== null && typedLen > 0 ? typedLen : null;
-  const end = start && typedAxis !== null ? typedEnd(start, cursor, typedAxis) : snap.point;
+  const plan = start && typedAxis !== null ? typedPlan(start, cursor, typedAxis) : null;
+  const end = plan ? plan.end : snap.point;
+  const from = plan ? plan.corr.start : start;
   const parts: string[] = [];
   if (start) {
     // The length the wall will have in the active mode, so the label matches what typing the same
     // number produces: a typed number is kept exactly, a pointer position is predicted.
-    const centre = Math.round(Math.hypot(end.x - start.x, end.y - start.y));
+    const centre = Math.round(Math.hypot(end.x - from!.x, end.y - from!.y));
     const shown =
       lengthMode === 'centre'
         ? centre
@@ -275,7 +332,7 @@ function Overlay() {
         )}
         {start && (
           <>
-            <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} className="wall-preview" />
+            <line x1={from!.x} y1={from!.y} x2={end.x} y2={end.y} className="wall-preview" />
             <circle cx={start.x} cy={start.y} r={4 / scale} className="snap-dot" />
           </>
         )}

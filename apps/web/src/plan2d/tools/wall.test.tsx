@@ -427,39 +427,73 @@ describe('typed lengths when the chain closes a room', () => {
     // The lower right wall lines up with the upper one.
     const [, right, , , , lowerRight] = wallsInOrder();
     expect(posOf(lowerRight!.startNodeId).x).toBe(posOf(right!.startNodeId).x);
-    expect(labels().filter((l) => l === 'Fit typed lengths')).toHaveLength(1);
+    // Every wall was placed right, so closing it needs no fit.
+    expect(labels()).not.toContain('Fit typed lengths');
     expect(useUiStore.getState().message).toBe('');
   });
 
-  it('draws the chain as before until it closes, then fits in one commit that one undo reverts', () => {
+  it.each([
+    ['clockwise', [390, 190, 200, 200, 190]],
+    ['counter-clockwise', [390, 190, 200, 200, 190]],
+  ])('closes an L typed with its true lengths and a clicked last wall (%s)', (name, cms) => {
+    const dirs: Dir[] = ['right', 'down', 'left', 'down', 'left'];
+    const steps = dirs.map((dir, i) => ({ dir, cm: cms[i]! }));
+    const oriented = name === 'clockwise' ? steps : mirror(steps);
+    typeChain(oriented);
+    // The closing wall is clicked in.
+    expect(wallsInOrder()).toHaveLength(5);
+    closeByClicking();
+    expect(wallsInOrder()).toHaveLength(6);
+    expect(innerLengths()).toEqual([3900, 1900, 2000, 2000, 1900, 3900]);
+    expect(labels()).not.toContain('Fit typed lengths');
+  });
+
+  it('closes an L by typing its last length too', () => {
+    typeChain([
+      { dir: 'right', cm: 390 },
+      { dir: 'down', cm: 190 },
+      { dir: 'left', cm: 200 },
+      { dir: 'down', cm: 200 },
+      { dir: 'left', cm: 190 },
+      { dir: 'up', cm: 390 },
+    ]);
+    expect(useWallTool.getState().start).toBeNull();
+    expect(innerLengths()).toEqual([3900, 1900, 2000, 2000, 1900, 3900]);
+    expect(useUiStore.getState().message).toBe('');
+  });
+
+  it('draws the open notch exactly, and closing it is one commit that one undo removes', () => {
     typeChain(NOTCH);
-    const drawn = (): Record<string, unknown> =>
-      Object.fromEntries(Object.values(project().nodes).map((n) => [n.id, n.pos]));
-    const open = drawn();
     expect(wallsInOrder()).toHaveLength(7);
     expect(Object.keys(project().rooms)).toHaveLength(0);
     closeByClicking();
-    expect(labels().slice(-2)).toEqual(['Draw wall', 'Fit typed lengths']);
-    const fitted = drawn();
-    const roomId = Object.keys(project().rooms)[0]!;
-
-    act(() => void useProjectStore.getState().undo());
-    // The drawn geometry is back, the closing wall and the room are still there.
-    expect(wallsInOrder()).toHaveLength(8);
-    expect(drawn()).toEqual(open);
-    expect(fitted).not.toEqual(open);
-    expect(Object.keys(project().rooms)).toEqual([roomId]);
-    expect(innerLengths()).toEqual([4500, 3500, 700, 1230, 700, 2350, 4500, 6880 + 200]);
-
+    expect(labels().slice(-1)).toEqual(['Draw wall']);
+    expect(Object.keys(project().rooms)).toHaveLength(1);
     act(() => void useProjectStore.getState().undo());
     expect(wallsInOrder()).toHaveLength(7);
     expect(Object.keys(project().rooms)).toHaveLength(0);
-
-    act(() => {
-      useProjectStore.getState().redo();
-      useProjectStore.getState().redo();
-    });
+    act(() => void useProjectStore.getState().redo());
     expect(innerLengths()).toEqual([4500, 3500, 600, 1030, 600, 2350, 4500, 6880]);
+  });
+
+  it('fits a loop whose corners were mispredicted, in the closing commit', () => {
+    // Starting inside the notch makes the first turn a reflex one, so the winding is guessed wrong
+    // until the later turns outvote it.
+    typeChain([
+      { dir: 'down', cm: 103 },
+      { dir: 'right', cm: 60 },
+      { dir: 'down', cm: 235 },
+      { dir: 'left', cm: 450 },
+      { dir: 'up', cm: 688 },
+      { dir: 'right', cm: 450 },
+      { dir: 'down', cm: 350 },
+    ]);
+    closeByClicking();
+    expect(wallsInOrder()).toHaveLength(8);
+    expect(innerLengths()).toEqual([1030, 600, 2350, 4500, 6880, 4500, 3500, 600]);
+    expect(labels().slice(-1)).toEqual(['Fit typed lengths']);
+    act(() => void useProjectStore.getState().undo());
+    expect(wallsInOrder()).toHaveLength(7);
   });
 
   it('adds no commit for a rectangle, which was already exact', () => {
@@ -484,9 +518,8 @@ describe('typed lengths when the chain closes a room', () => {
     expect(useWallTool.getState().start).toBeNull();
   });
 
-  it('keeps a typed closing wall only when it agrees, and says so when it cannot', () => {
-    // 390, 190, 190, 190, 190, 390 closes as drawn, but the step really measures 200 once the
-    // 390 and the 190s are exact, so the typed lengths contradict each other.
+  it('refuses to close a loop whose typed lengths contradict each other', () => {
+    // 390, 190, 190, 190, 190, 390: with a 390 top and a 190 bottom the real step is 200.
     typeChain([
       { dir: 'right', cm: 390 },
       { dir: 'down', cm: 190 },
@@ -495,8 +528,8 @@ describe('typed lengths when the chain closes a room', () => {
       { dir: 'left', cm: 190 },
       { dir: 'up', cm: 390 },
     ]);
-    expect(wallsInOrder()).toHaveLength(6);
-    expect(labels()).not.toContain('Fit typed lengths');
+    expect(wallsInOrder()).toHaveLength(5);
+    expect(Object.keys(project().rooms)).toHaveLength(0);
     expect(useUiStore.getState().message).toBe(
       'The typed lengths could not all be kept, so the walls stay as drawn',
     );

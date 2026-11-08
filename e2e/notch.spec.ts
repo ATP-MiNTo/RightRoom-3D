@@ -40,9 +40,28 @@ test('a notch drawn with typed room-side lengths measures exactly what was typed
   const x = (i: number) => p.nodes[ws[i]!.startNodeId]!.pos.x;
   expect(x(5)).toBe(x(1));
 
-  // One undo gives back the drawn walls, the second takes the closing wall away.
-  await page.getByTestId('undo').click();
-  await expect.poll(async () => Object.keys((await project(page)).walls).length).toBe(8);
+  // Closing was one commit: one undo takes the closing wall away, and the room with it.
   await page.getByTestId('undo').click();
   await expect.poll(async () => Object.keys((await project(page)).walls).length).toBe(7);
+  expect(Object.keys((await project(page)).rooms)).toHaveLength(0);
+});
+
+test('an L room typed with its true lengths closes with those exact lengths', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => window.__RP_TEST__.setPlanScale(0.05));
+  await drawChain(page, START, [
+    { dir: 'right', cm: 390 },
+    { dir: 'down', cm: 190 },
+    { dir: 'left', cm: 200 },
+    { dir: 'down', cm: 200 },
+    { dir: 'left', cm: 190 },
+  ]);
+  await clickAt(page, ...START);
+  await expect.poll(async () => Object.keys((await project(page)).rooms).length).toBe(1);
+  await expect
+    .poll(async () => (await page.locator('[data-testid^="dim-"]').allTextContents()).sort())
+    .toEqual(['190 cm', '190 cm', '200 cm', '200 cm', '390 cm', '390 cm']);
+  const inner = await page.evaluate(() => window.__RP_TEST__.getInnerLengths());
+  const ws = Object.values((await project(page)).walls);
+  expect(ws.map((w) => inner[w.id])).toEqual([3900, 1900, 2000, 2000, 1900, 3900]);
 });

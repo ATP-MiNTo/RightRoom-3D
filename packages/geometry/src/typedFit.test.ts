@@ -42,7 +42,8 @@ function drawn(start: Vec2, steps: Step[], thickness: number[]): Vec2[] {
   return points;
 }
 
-const mirrorY = (points: Vec2[]): Vec2[] => points.map((p) => ({ x: p.x, y: -p.y }));
+const mirrorY = (points: Vec2[]): Vec2[] =>
+  points.map((p) => ({ x: p.x, y: p.y === 0 ? 0 : -p.y }));
 
 /** The real room-side length of every wall of the loop, measured with the room detection. */
 function innerLengths(points: Vec2[], thickness: number[]): (number | null)[] {
@@ -111,6 +112,77 @@ describe('corner helpers', () => {
     expect(guessWinding(mirrorY(cw))).toBe(-1);
     // Right, down, then a left turn: the net turning is still clockwise (the first turn breaks the tie).
     expect(guessWinding([...cw, { x: 5, y: 10 }, { x: 5, y: 20 }])).toBe(1);
+  });
+});
+
+/** The chain end moved onto the closing wall's line through the start, as the wall tool does when it closes. */
+function aligned(points: Vec2[], closing: 'vertical' | 'horizontal'): Vec2[] {
+  const last = points[points.length - 1]!;
+  const home = points[0]!;
+  return [
+    ...points.slice(0, -1),
+    closing === 'vertical' ? { x: home.x, y: last.y } : { x: last.x, y: home.y },
+  ];
+}
+
+describe('fitTypedLoop on chains typed in order, every wall but the closing one', () => {
+  const t = (n: number) => same(n, 10);
+  const orientations = [
+    ['clockwise', (p: Vec2[]) => p],
+    ['counter-clockwise', mirrorY],
+  ] as const;
+  const L: Step[] = [
+    { dir: 'r', inner: 390 },
+    { dir: 'd', inner: 190 },
+    { dir: 'l', inner: 200 },
+    { dir: 'd', inner: 200 },
+    { dir: 'l', inner: 190 },
+  ];
+
+  it.each(orientations)('fits an L with its true lengths (%s)', (_n, orient) => {
+    const before = orient(aligned(drawn({ x: 0, y: 0 }, L, t(6)), 'vertical'));
+    const out = points(fitTypedLoop(before, [...L.map((s) => s.inner), null], t(6)));
+    expect(innerLengths(out, t(6))).toEqual([390, 190, 200, 200, 190, 390]);
+    expect(out[0]).toEqual(before[0]);
+  });
+
+  it.each(orientations)('fits a U with its true lengths (%s)', (_n, orient) => {
+    const steps: Step[] = [
+      { dir: 'u', inner: 400 },
+      { dir: 'r', inner: 100 },
+      { dir: 'd', inner: 200 },
+      { dir: 'r', inner: 100 },
+      { dir: 'u', inner: 200 },
+      { dir: 'r', inner: 100 },
+      { dir: 'd', inner: 400 },
+    ];
+    const before = orient(aligned(drawn({ x: 0, y: 500 }, steps, t(8)), 'horizontal'));
+    const out = points(fitTypedLoop(before, [...steps.map((s) => s.inner), null], t(8)));
+    expect(innerLengths(out, t(8))).toEqual([400, 100, 200, 100, 200, 100, 400, 300]);
+  });
+
+  it.each(orientations)('fits the notch (%s)', (_n, orient) => {
+    const before = orient(aligned(drawn({ x: 0, y: 0 }, NOTCH, t(8)), 'vertical'));
+    const out = points(fitTypedLoop(before, [...NOTCH.map((s) => s.inner), null], t(8)));
+    expect(innerLengths(out, t(8))).toEqual(NOTCH_INNER);
+  });
+
+  it.each(orientations)('leaves a rectangle alone (%s)', (_n, orient) => {
+    const steps: Step[] = [
+      { dir: 'r', inner: 450 },
+      { dir: 'd', inner: 350 },
+      { dir: 'l', inner: 450 },
+    ];
+    const before = orient(aligned(drawn({ x: 0, y: 0 }, steps, t(4)), 'vertical'));
+    expect(points(fitTypedLoop(before, [450, 350, 450, null], t(4)))).toEqual(before);
+  });
+
+  it('lets an untyped wall on the other axis take a gap the closing wall cannot', () => {
+    // The L with its step clicked in rather than typed: the step takes the 10 mm difference.
+    const steps = L.map((s, i) => (i === 2 ? { dir: s.dir, inner: null, centre: 190 } : s));
+    const before = aligned(drawn({ x: 0, y: 0 }, steps, t(6)), 'vertical');
+    const out = points(fitTypedLoop(before, [390, 190, null, 200, 190, null], t(6)));
+    expect(innerLengths(out, t(6))).toEqual([390, 190, 200, 200, 190, 390]);
   });
 });
 

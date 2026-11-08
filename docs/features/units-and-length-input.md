@@ -38,7 +38,7 @@ Metre conversion (three.js boundary only): [mesh.ts](../../packages/geometry/src
 ## Key flows
 
 1. `LengthField` commit (Enter or blur): `tryParseLength` -> invalid sets an inline error; otherwise `onCommit(mm)` when the value changed (or `clearOnCommit` is set).
-2. Wall tool typed length: `parseLength` -> `place` at start + direction * (length + thickness), remembering the typed room-side length; when the chain closes a loop the walls are refitted so the typed length is exact (`fitTypedLoop`). In centre-line mode it is `place` at start + direction * length and nothing is refitted. See [walls.md](walls.md).
+2. Wall tool typed length: `parseLength` -> `typedPlan` -> `place`, placing the wall by its corners so the typed room-side length is exact, and remembering it; when the chain closes a loop the whole loop is solved (`fitTypedLoop`). In centre-line mode it is `place` at start + direction * length and nothing is refitted. See [walls.md](walls.md).
 3. Wall panel length: room face mode edits the inner length of the wall in each room it encloses (`setWallInnerLength`); centre-line mode edits the one centre-line length (`setWallCentreLength`).
 
 ## Rules and invariants
