@@ -8,7 +8,16 @@ export interface SceneSlice {
   faces: Record<Id, { left: FaceTrim; right: FaceTrim }>;
   /** Openings grouped by wall, only for the walls being rebuilt. */
   openings: Record<Id, OpeningIn[]>;
-  sections: { id: Id; polygon: Vec2[]; height: number }[];
+  sections: { id: Id; polygon: Vec2[]; height: number; materialId?: Id }[];
+  /**
+   * Material ids on wall faces, only for the walls being rebuilt. A face with no entry has none.
+   */
+  faceMaterials?: Record<Id, { left?: Id; right?: Id }>;
+  /**
+   * Floor material ids by room key (the room's sorted wall ids joined by `|`, the same key
+   * `detectRooms` gives). A room with no entry has none.
+   */
+  floorMaterials?: Record<string, Id>;
   /** Every swing door and double door in the level, for the floor swing sectors. */
   swings: SwingIn[];
 }
@@ -33,9 +42,12 @@ export interface CeilingReport {
   overlapCount: number;
 }
 
+/** Meshes grouped by material id; `NO_MATERIAL` ('none') holds the unassigned surfaces. */
+export type MaterialMeshes = Record<string, MeshData>;
+
 export interface LevelMeshes {
-  floors: MeshData;
-  ceilings: MeshData;
+  floors: MaterialMeshes;
+  ceilings: MaterialMeshes;
   bulkheads: MeshData;
   report: CeilingReport;
 }

@@ -1,5 +1,8 @@
 import type { Id } from '@rp/schema';
 import { HintGroup } from '../app/InfoHint';
+import { MaterialPicker } from '../app/MaterialPicker';
+import { useProjectStore } from '../store/projectStore';
+import { objectMaterialOf, setObjectMaterial } from '../store/surfaceMaterials';
 import { useUiStore } from '../store/uiStore';
 import {
   alignObjects,
@@ -14,6 +17,7 @@ import {
 export function MultiSelectPanel({ ids }: { ids: readonly Id[] }) {
   const step = useUiStore((s) => s.rotationStep);
   const select = useUiStore((s) => s.select);
+  const material = useProjectStore((s) => objectMaterialOf(s.project, ids));
   return (
     <section aria-label="Multiple objects" data-testid="multi-panel">
       <h3>{ids.length} objects</h3>
@@ -46,6 +50,12 @@ export function MultiSelectPanel({ ids }: { ids: readonly Id[] }) {
           Delete
         </button>
       </div>
+      <MaterialPicker
+        id="multi-material"
+        label="Material"
+        value={material}
+        onChange={(m) => setObjectMaterial(ids, m)}
+      />
       <HintGroup title="Align" hint="multi-align">
         {(['x', 'z'] as const).map((axis) => (
           <div className="row" key={axis}>

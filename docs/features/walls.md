@@ -9,7 +9,7 @@ A wall is an axis-aligned segment between two nodes of one shared graph, with an
 Differences from the PRD:
 
 - The PRD says thickness grows outward from the inner face. In the code the stored reference is the wall centre line, and both faces are offset by half the thickness. The Grow picker decides which face moves outward when the thickness changes (the opposite face stays put; Both sides keeps the centre line): by default an outer wall grows outward, so a room keeps its inner size; a wall between two rooms grows on both sides.
-- The PRD wants a material per wall face. `WallFace` has no `materialId`.
+- The PRD wants a material per wall face. It is built, but stored on the room variant, not on `WallFace` (see Data model). A face that looks into no room cannot take a material yet.
 - Walls cannot be dragged with the pointer. "Move sideways" is typed only.
 
 ## Data model
@@ -18,6 +18,7 @@ Differences from the PRD:
 - `GrowSide` (`'both' | 'left' | 'right'`) and `Wall.grow` in [types.ts](../../packages/schema/src/types.ts), `wallSchema` in [zod.ts](../../packages/schema/src/zod.ts). `grow` names the face that moves outward; it is optional and stored only when the user picks a side, and absent means the automatic default (the picker's Automatic option). No schema version bump. `setWallGrow(id, null)` deletes the field.
 - `wallSchema` (thickness even, at least 20), `nodeSchema`, `wallFace` (trim sizes are whole mm of at least 1) in [zod.ts](../../packages/schema/src/zod.ts). Orientation is not checked by the schema.
 - `GraphWall` and `GraphIn` in [types.ts](../../packages/geometry/src/types.ts): the geometry view of the graph (no levels, faces or materials). Built by `graphOf` in [graph.ts](../../apps/web/src/store/graph.ts), memoised per map identity.
+- Face materials: `RoomVariant.faceMaterials["<wallId>:<left|right>"]` of the active variant of the room the face looks into, written by `setFaceMaterial` and read by `faceMaterialOf` in [surfaceMaterials.ts](../../apps/web/src/store/surfaceMaterials.ts). `nodeAt` copies them to the new piece when it splits a wall. `WallFace` is unchanged.
 - `Derived.footprints` in [derived.ts](../../apps/web/src/store/derived.ts).
 - Constants: `MIN_WALL_LENGTH` (10 mm) in [constants.ts](../../packages/geometry/src/constants.ts); `DEFAULT_SKIRTING` (80 x 15), `DEFAULT_CROWN` (60 x 20) and `TRIM_RANGES` (skirting height 10 to 300 and depth 1 to 50 mm, crown height 10 to 300 and depth 1 to 100 mm) in [actions.ts](../../apps/web/src/store/actions.ts); the tool's default thickness (100) is `wallThickness` in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
 
@@ -53,12 +54,12 @@ Web UI:
 - [wallSnap.ts](../../packages/geometry/src/wallSnap.ts) - `snapWallPoint`, `pointAtWallDistance`, `touchesWalls`: the wall tool's snapping.
 - [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - `axisDirection`, used for typed lengths.
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `WallShape`.
-- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `WallPanel`, `confirmLoss`.
+- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `WallPanel`, `FaceMaterial` (a `MaterialPicker` in each face group, disabled for a face outside every room), `confirmLoss`.
 - [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - Delete and Backspace.
 
 Workers:
 
-- [geometryCore.ts](../../apps/web/src/workers/geometryCore.ts) - `buildScene` calls `buildWallChunk` per requested wall.
+- [geometryCore.ts](../../apps/web/src/workers/geometryCore.ts) - `buildScene` calls `buildWallChunk` per requested wall, passing the wall's face materials. [wallMesh.ts](../../packages/geometry/src/wallMesh.ts) emits the wall's two large faces into separate meshes keyed by material id; the ends, top, bottom and opening reveals go to the unassigned group.
 
 ## Key flows
 
@@ -98,11 +99,12 @@ Workers:
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - 400 x 350 cm inner faces; dimension labels.
 - [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts) - move a shared wall 20 cm, both rooms resize.
 - [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts) - edit to 3D within 100 ms.
+- Face materials: [walls.test.ts](../../packages/geometry/src/walls.test.ts) ("wall faces by material"), [surfaceMaterials.test.ts](../../apps/web/src/store/surfaceMaterials.test.ts), [MaterialPicker.test.tsx](../../apps/web/src/app/MaterialPicker.test.tsx) (wall panel), [materials-apply.spec.ts](../../e2e/materials-apply.spec.ts).
 
 ## Known gaps and decisions
 
 - Thickness: outer walls grow outward by default and every wall has a Grow picker, as the PRD asks. A wall with no room on either face defaults to Both sides. With one-sided growth, perpendicular end walls at the ends of the line get longer or shorter (known gap, not guarded), and every wall on the straight line changes thickness together. Typed inner lengths are not re-applied after a "Both sides" change, which moves the inner faces. Labels (Grow picker, face group headings, door "Towards ..." options) name the room on a face, "Outside" for the empty face of a wall with a room on the other, and compass names for a free-standing wall (Top side and Bottom side for a horizontal one). The picker has no hint text yet.
-- No `materialId` on `WallFace`; no skirting or crown material.
+- No `materialId` on `WallFace`; face materials live on the room variant. No skirting or crown material. Exterior faces cannot take a material, and a material on a face is lost if the wall stops bounding the room (see [materials.md](materials.md)).
 - The `graphOps.ts` helpers duplicate `nodeAt` in the store and are used by tests only.
 - Deleting a wall warns only when objects would be lost. A room without objects vanishes silently. Moves and thickness changes that remove rooms never warn.
 - No pointer drag of walls.

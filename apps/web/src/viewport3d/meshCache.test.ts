@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MeshData } from '@rp/geometry';
+import type { MeshData, WallChunk } from '@rp/geometry';
 import type { BuildResponse, LevelMeshes } from '../workers/geometryProtocol';
 import { MeshCache } from './meshCache';
 
@@ -10,8 +10,8 @@ const mesh = (): MeshData => ({
   indices: new Uint32Array([0, 1, 2]),
 });
 const level = (): LevelMeshes => ({
-  floors: mesh(),
-  ceilings: mesh(),
+  floors: { none: mesh() },
+  ceilings: { none: mesh() },
   bulkheads: mesh(),
   report: {
     bulkheadCount: 0,
@@ -50,5 +50,45 @@ describe('MeshCache swings', () => {
     cache.reset();
     expect(cache.level).toBeNull();
     expect(cache.swings).toBeNull();
+  });
+});
+
+const chunk = (wallId: string, groups: string[]): WallChunk => ({
+  wallId,
+  wall: Object.fromEntries(groups.map((g) => [g, mesh()])),
+  trim: mesh(),
+  glass: mesh(),
+  pieces: [],
+});
+
+describe('MeshCache walls by material', () => {
+  it('merges the chunks of all walls into one mesh per material id', () => {
+    const cache = new MeshCache();
+    cache.apply(
+      res({ walls: [chunk('a', ['none', 'paint']), chunk('b', ['none']), chunk('c', ['paint'])] }),
+      [],
+    );
+    const merged = cache.mergedWalls();
+    expect(Object.keys(merged).sort()).toEqual(['none', 'paint']);
+    expect(merged['none']!.indices).toHaveLength(6);
+    expect(merged['paint']!.indices).toHaveLength(6);
+    // cached until the next apply
+    expect(cache.mergedWalls()).toBe(merged);
+  });
+
+  it('drops a group when the last wall using it is rebuilt without it', () => {
+    const cache = new MeshCache();
+    cache.apply(res({ walls: [chunk('a', ['none', 'paint']), chunk('b', ['none'])] }), []);
+    cache.apply(res({ walls: [chunk('a', ['none'])] }), []);
+    expect(Object.keys(cache.mergedWalls())).toEqual(['none']);
+  });
+
+  it('forgets removed walls and clears on reset', () => {
+    const cache = new MeshCache();
+    cache.apply(res({ walls: [chunk('a', ['paint']), chunk('b', ['none'])] }), []);
+    cache.apply(res({}), ['a']);
+    expect(Object.keys(cache.mergedWalls())).toEqual(['none']);
+    cache.reset();
+    expect(cache.mergedWalls()).toEqual({});
   });
 });
