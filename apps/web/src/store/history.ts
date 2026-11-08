@@ -1,9 +1,9 @@
 import type { Patch } from 'immer';
-import { detectRooms, innerLength, orthoIntersectionArea } from '@rp/geometry';
+import { orthoIntersectionArea } from '@rp/geometry';
 import type { HistoryEntry, HistoryTargetKind, Id, Opening, Part, Project, Wall } from '@rp/schema';
 import { objectSize } from '../objects/partBox';
 import type { Derived } from './derived';
-import { graphOf } from './graph';
+import { graphOf, topologyFor } from './graph';
 import { OPENING_KIND_LABEL } from './openingKinds';
 import { roomNamesOnFaces } from './wallRooms';
 
@@ -199,30 +199,19 @@ function movedWallTarget(patches: Patch[], c: DescribeContext): Target | null {
     idsAt(patches, 'nodes').filter((id) => c.before.nodes[id] && c.after.nodes[id]),
   );
   if (moved.size === 0) return null;
-  const walls = Object.values(c.after.walls).filter(
-    (w) =>
-      (moved.has(w.startNodeId) || moved.has(w.endNodeId)) &&
-      c.before.walls[w.id] &&
-      c.before.nodes[w.startNodeId] &&
-      c.before.nodes[w.endNodeId],
-  );
+  // Walls on the moved nodes, from the memoised topology rather than a scan of every wall.
+  const topo = topologyFor(graphOf(c.after));
+  const wallIds = new Set([...moved].flatMap((n) => topo.get(n) ?? []));
+  const walls = [...wallIds].filter((id) => c.before.walls[id]).map((id) => c.after.walls[id]!);
   if (walls.length === 0) return null;
-  const gBefore = graphOf(c.before);
-  const gAfter = graphOf(c.after);
-  let detected: ReturnType<typeof detectRooms> | undefined;
-  // The panel shows and takes the inner-face length of the wall in a room, so report that one.
+  // The panel shows and takes the inner-face length of the wall in a room. Derived already holds
+  // each room's inner edges, so read them from there instead of detecting rooms again.
   const lengths = (w: Wall): [number, number] => {
-    const room = Object.values(c.before.rooms)
-      .filter((r) => r.wallIds.includes(w.id))
-      .sort((x, y) => (x.id < y.id ? -1 : 1))[0];
-    if (room) {
-      const key = [...room.wallIds].sort().join('|');
-      detected ??= detectRooms(gBefore);
-      const det = detected.find((d) => d.key === key);
-      const was = det && innerLength(gBefore, det, w.id);
-      const now = det && innerLength(gAfter, det, w.id);
-      if (was != null && now != null) return [was, now];
-    }
+    const faces = c.derivedBefore?.faceRooms.get(w.id);
+    const roomId = [faces?.left, faces?.right].filter((r): r is Id => !!r).sort()[0];
+    const was = roomId ? innerEdgeLength(c.derivedBefore, roomId, w.id) : null;
+    const now = roomId ? innerEdgeLength(c.derivedAfter, roomId, w.id) : null;
+    if (was !== null && now !== null) return [was, now];
     return [
       Math.round(centre(c.before, c.before.walls[w.id]!).len),
       Math.round(centre(c.after, w).len),
@@ -247,6 +236,11 @@ function movedWallTarget(patches: Patch[], c: DescribeContext): Target | null {
     before: roundPoint(centre(c.before, c.before.walls[first.id]!).mid),
     after: roundPoint(centre(c.after, first).mid),
   };
+}
+
+function innerEdgeLength(d: Derived | undefined, roomId: Id, wallId: Id): number | null {
+  const edge = d?.rooms[roomId]?.edges.find((e) => e.wallId === wallId);
+  return edge ? Math.round(Math.hypot(edge.to.x - edge.from.x, edge.to.y - edge.from.y)) : null;
 }
 
 const roundPoint = (v: { x: number; y: number }) => ({ x: Math.round(v.x), y: Math.round(v.y) });

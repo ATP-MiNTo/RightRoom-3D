@@ -54,7 +54,7 @@ Persistence:
 - Project changes happen only through `commit`, `jump` (undo, redo and `jumpTo`) and `loadProject`.
 - A recipe that changes nothing is not recorded.
 - `seq` = cursor + 1. The log is linear, and `lastSeq` marks the tip.
-- `describeEntry` diffs the project before and after the commit. Wall lengths are inner-face lengths, as typed in the panel; when several walls changed, the one whose length changed most is the target. An object rotation is checked before its position. The fallback takes `before` from the inverse patch at the same path and `after` from the forward patch value; a missing value becomes `null`.
+- `describeEntry` diffs the project before and after the commit. Wall lengths are inner-face lengths, as typed in the panel, read from the room edges in `derived` (no room detection per commit) for the walls on the moved nodes (found through the memoised topology); when several walls changed, the one whose length changed most is the target. An object rotation is checked before its position. The fallback takes `before` from the inverse patch at the same path and `after` from the forward patch value; a missing value becomes `null`.
 - A row never prints raw values or ids. A value the formatter does not understand, or a missing one, shows the action label instead.
 - A row shows the target's current name while it exists (walls by the rooms on their faces, objects, rooms, and openings by kind) and the recorded `targetName` after it is gone.
 - Rows are computed from the entry and a name map only; derived state is not recomputed per row.

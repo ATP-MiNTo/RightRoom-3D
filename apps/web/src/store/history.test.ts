@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as geometry from '@rp/geometry';
 import { createEmptyProject, type Id } from '@rp/schema';
 import {
   addCeilingRect,
@@ -72,6 +73,26 @@ describe('describeEntry on walls', () => {
     expect(e).toMatchObject({ targetKind: 'wall', field: 'length', before: 4000, after: 4500 });
     expect(e.targetId).toBeTruthy();
     expect(e.targetName).toBe(`Wall (${room.name})`);
+  });
+
+  it('reads inner lengths from derived without detecting rooms again', () => {
+    drawRect(4100, 3600);
+    const id = topWall();
+    const room = Object.values(store().project.rooms)[0]!;
+    const before = store().project;
+    const derivedBefore = store().derived;
+    setWallInnerLength(id, room.id, 4500);
+    const e = last();
+    const spy = vi.spyOn(geometry, 'detectRooms');
+    const again = describeEntry(before.id, 9, e.label, e.patches, e.inverse, {
+      before,
+      after: store().project,
+      derivedBefore,
+      derivedAfter: store().derived,
+    });
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(again).toMatchObject({ field: 'length', before: 4000, after: 4500 });
   });
 
   it('records thickness', () => {
