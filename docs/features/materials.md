@@ -142,6 +142,7 @@ Applying:
 - Known gap: the eyedropper, line and corners are pointer-driven; only the corner handles have keyboard control.
 - Known gap: the sample surface shows relief with one fixed light, in the preview image; the real normal map is only seen in the 3D view.
 - Known gap: only the first file of several is opened per upload.
+- Known gap: `preparePhoto` decodes the whole image before the 4096 px cap is applied, so a photo with extreme pixel dimensions can use a lot of memory during decoding. Decoding with a target size would bound it.
 - Known gap: exterior wall faces (faces that look into no room) cannot take a material. Their picker is disabled. Faces are stored per room variant, so a face needs a room.
 - Known gap: imported GLB mesh parts keep their embedded materials. Applying to an object skips them, the part picker is disabled for them, and "Imported models keep their own materials" is shown.
 - Known gap: skirting, crown, door and window frames, glass, bulkheads and the top and ends of a wall use fixed colours. Only the two large faces of a wall take the face material.
