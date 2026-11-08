@@ -55,6 +55,6 @@ Web UI:
 ## Known gaps and decisions
 
 - Only the 3D background follows the theme. Walls, floors, ceilings, objects and the lights are the same in both themes (a decision, see [environment-lighting.md](environment-lighting.md)).
-- Hard-coded colours remain in the 3D scene on purpose: the surface colours in `LevelGeometry.tsx` and `ObjectMesh.tsx`, and the light colours in `Lights.tsx`.
+- Hard-coded colours remain in the 3D scene on purpose: the surface colours (defaults, used when no library material is applied) in `LevelGeometry.tsx` and `ObjectMesh.tsx`, and the light colours in `Lights.tsx`.
 - The inline script in `index.html` repeats the resolve logic of `theme.ts` in plain JavaScript. Keep the two in step by hand; the unit test guards the logic.
 - The Theme buttons have no hint icon and no shortcut. The theme is not exported or shared between devices.

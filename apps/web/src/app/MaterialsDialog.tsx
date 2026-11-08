@@ -104,7 +104,9 @@ const MaterialRow = memo(function MaterialRow({ id }: { id: string }) {
   const [name, setName] = useState<string | null>(null);
   const [roughness, setRoughness] = useState<number | null>(null);
   const roughSave = useTrailingSave((value: number) => {
-    void updateMaterial(id, { roughness: value }).then(() => setRoughness(null));
+    void updateMaterial(id, { roughness: value }).then(() =>
+      setRoughness((cur) => (cur === value ? null : cur)),
+    );
   });
   const hexSave = useTrailingSave((hex: string) => {
     const current = useMaterials.getState().items[id];
@@ -152,6 +154,7 @@ const MaterialRow = memo(function MaterialRow({ id }: { id: string }) {
           aria-label="Roughness"
           data-testid={`material-roughness-${id}`}
           value={1 - (roughness ?? material.roughness)}
+          onBlur={roughSave.flush}
           onChange={(e) => {
             const value = 1 - Number(e.target.value);
             setRoughness(value);
