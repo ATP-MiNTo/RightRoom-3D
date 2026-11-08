@@ -84,7 +84,13 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
       return true;
     }
     const seq = s.history.cursor + 1;
-    const entry = describeEntry(next.id, seq, label, patches, inverse);
+    const derived = derive(next, s.derived, dirty);
+    const entry = describeEntry(next.id, seq, label, patches, inverse, {
+      before: s.project,
+      after: next,
+      derivedBefore: s.derived,
+      derivedAfter: derived,
+    });
     // Drop the redo branch, then the oldest entries beyond the cap.
     let entries =
       s.history.cursor < s.history.lastSeq
@@ -95,7 +101,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
     if (entries.length > HISTORY_CAP) entries = entries.slice(entries.length - HISTORY_CAP);
     set({
       project: next,
-      derived: derive(next, s.derived, dirty),
+      derived,
       history: { entries, cursor: seq, lastSeq: seq },
       journal: mergeJournal(s.journal, {
         puts: [entry],

@@ -358,6 +358,9 @@ describe('other parsers', () => {
       inverse: [],
     };
     expect(parseHistoryEntry(entry).seq).toBe(1);
+    expect('targetName' in parseHistoryEntry(entry)).toBe(false);
+    expect(parseHistoryEntry({ ...entry, targetName: 'Sofa' }).targetName).toBe('Sofa');
+    expect(() => parseHistoryEntry({ ...entry, targetName: 3 })).toThrow();
     expect(() => parseHistoryEntry({ ...entry, seq: -1 })).toThrow();
   });
 

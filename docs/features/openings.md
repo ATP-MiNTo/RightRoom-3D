@@ -48,7 +48,7 @@ Web UI:
 - [objectDrag.ts](../../apps/web/src/plan2d/objectDrag.ts) - `swingZones`: one zone per swing door and casement window, and one per leaf of a double door.
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - openings are click targets and, in Select mode, drag handles.
 - [openingDrag.ts](../../apps/web/src/plan2d/openingDrag.ts) - `beginOpeningDrag`; the preview lives in `openingOffsets` in [dragStore.ts](../../apps/web/src/store/dragStore.ts).
-- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `OpeningPanel`, `KINDS`, the gap fields.
+- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `OpeningPanel`, the gap fields. The kind labels are shared with the Toolbar and the History menu in [openingKinds.ts](../../apps/web/src/store/openingKinds.ts).
 - [Shell.tsx](../../apps/web/src/app/Shell.tsx) - the Door swings toggle (`door-swings-toggle`) over the 3D pane.
 - [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - opening-type select. [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - D key, Delete.
 

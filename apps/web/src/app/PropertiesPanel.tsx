@@ -41,6 +41,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useCeiling, useOpening, useWall } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
 import { gapsOf } from '../store/graph';
+import { OPENING_KINDS } from '../store/openingKinds';
 import { endLabels, faceLabels } from '../store/wallRooms';
 import { LengthField } from './fields';
 import type { HintKey } from './hints';
@@ -52,15 +53,6 @@ const FACE_HINTS: Record<'left' | 'right', HintKey> = {
   left: 'wall-face-left',
   right: 'wall-face-right',
 };
-
-const KINDS: [OpeningKind, string][] = [
-  ['swingDoor', 'Swing door'],
-  ['slidingDoor', 'Sliding door'],
-  ['doubleDoor', 'Double door'],
-  ['fixedWindow', 'Fixed window'],
-  ['casementWindow', 'Casement window'],
-  ['slidingWindow', 'Sliding window'],
-];
 
 function confirmLoss(ids: readonly Id[]): boolean {
   const lost = previewDeleteWalls(ids);
@@ -302,7 +294,7 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
           value={o.kind}
           onChange={(e) => set({ kind: e.target.value as OpeningKind })}
         >
-          {KINDS.map(([k, label]) => (
+          {OPENING_KINDS.map(([k, label]) => (
             <option key={k} value={k}>
               {label}
             </option>

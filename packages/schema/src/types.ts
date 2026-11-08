@@ -223,6 +223,8 @@ export interface HistoryEntry {
   label: string;
   targetKind: HistoryTargetKind;
   targetId: Id | null;
+  /** The target's name when the entry was recorded; absent on older entries. */
+  targetName?: string;
   field: string | null;
   before: unknown;
   after: unknown;

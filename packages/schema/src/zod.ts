@@ -197,6 +197,7 @@ export const historyEntrySchema = z.object({
   label: z.string(),
   targetKind: z.enum(['object', 'part', 'wall', 'opening', 'ceiling', 'room', 'node', 'project']),
   targetId: id.nullable(),
+  targetName: z.string().optional(),
   field: z.string().nullable(),
   before: z.unknown(),
   after: z.unknown(),

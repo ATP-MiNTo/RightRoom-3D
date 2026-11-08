@@ -12,6 +12,7 @@ import { MODES, MODE_NAMES, type LayoutMode } from './layout';
 import { useLayoutStore } from './layoutStore';
 import { escapeKey } from './shortcuts';
 import { canUndoAt } from '../store/history';
+import { OPENING_KINDS } from '../store/openingKinds';
 import { HoverMenu } from './HoverMenu';
 import { HistoryMenu } from './HistoryMenu';
 import type { ThemePref } from '../store/theme';
@@ -39,15 +40,6 @@ const HELPERS: {
   { key: 'gridSnap', label: 'Grid snap', hint: 'helper-grid-snap' },
   { key: 'clearance', label: 'Clearance zones', hint: 'helper-clearance' },
   { key: 'collision', label: 'Collision warning', hint: 'helper-collision' },
-];
-
-const OPENING_KINDS: [OpeningKind, string][] = [
-  ['swingDoor', 'Swing door'],
-  ['slidingDoor', 'Sliding door'],
-  ['doubleDoor', 'Double door'],
-  ['fixedWindow', 'Fixed window'],
-  ['casementWindow', 'Casement window'],
-  ['slidingWindow', 'Sliding window'],
 ];
 
 const SUN = (

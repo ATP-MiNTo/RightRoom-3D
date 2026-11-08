@@ -1,3 +1,12 @@
+import { Fragment } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import {
+  dayHeading,
+  dayKey,
+  formatHistoryRow,
+  formatTime,
+  liveNamesOf,
+} from '../store/historyFormat';
 import { useProjectStore } from '../store/projectStore';
 import { HoverMenu, useCloseMenu } from './HoverMenu';
 
@@ -15,23 +24,52 @@ function Rows() {
     useProjectStore.getState().jumpTo(seq);
     close();
   };
-  const row = (seq: number, label: string) => (
-    <li key={seq}>
-      <button
-        type="button"
-        data-testid={`history-row-${seq}`}
-        data-redo={seq > cursor}
-        aria-current={seq === cursor ? 'step' : undefined}
-        onClick={() => go(seq)}
-      >
-        {label}
-      </button>
-    </li>
-  );
+  // Names are read for the listed rows only, as one shallow-compared map of the ids they need.
+  const live = useProjectStore(useShallow((s) => liveNamesOf(rows, s.project, s.derived)));
+  const now = new Date();
   return (
     <ul className="history-list">
-      {rows.map((e) => row(e.seq, e.label))}
-      {startReachable && row(0, 'Start')}
+      {rows.map((e, i) => {
+        const header = i === 0 || dayKey(e.at) !== dayKey(rows[i - 1]!.at);
+        const { text, title } = formatHistoryRow(e, live);
+        return (
+          <Fragment key={e.seq}>
+            {header && (
+              <li className="history-day" data-testid="history-day">
+                {dayHeading(e.at, now)}
+              </li>
+            )}
+            <li>
+              <button
+                type="button"
+                data-testid={`history-row-${e.seq}`}
+                data-redo={e.seq > cursor}
+                aria-current={e.seq === cursor ? 'step' : undefined}
+                title={title}
+                onClick={() => go(e.seq)}
+              >
+                <span className="history-text">{text}</span>
+                <time className="history-time" dateTime={e.at}>
+                  {formatTime(e.at)}
+                </time>
+              </button>
+            </li>
+          </Fragment>
+        );
+      })}
+      {startReachable && (
+        <li>
+          <button
+            type="button"
+            data-testid="history-row-0"
+            data-redo={0 > cursor}
+            aria-current={cursor === 0 ? 'step' : undefined}
+            onClick={() => go(0)}
+          >
+            Start
+          </button>
+        </li>
+      )}
     </ul>
   );
 }
