@@ -7,6 +7,7 @@ import { growSideOf } from './growSide';
 import { polyArea, type GraphIn } from './types';
 import { chain } from './testUtils';
 import {
+  checkMove,
   collinearWallIds,
   lineBlocker,
   moveNodeOrtho,
@@ -157,6 +158,27 @@ describe('moveNodeOrtho', () => {
   it('errors on unknown ids', () => {
     expect(moveNodeOrtho(square(), 'nope', { x: 1, y: 1 })).toHaveProperty('error');
     expect(moveWallPerpendicular(square(), 'nope', 1)).toHaveProperty('error');
+  });
+});
+
+describe('checkMove', () => {
+  it('accepts moves that keep every wall straight, long enough and uncrossed', () => {
+    const g = square();
+    const moves = { n1: { x: 4200, y: 0 }, n2: { x: 4200, y: 3600 } };
+    expect(checkMove(g, moves)).toEqual({ moved: moves });
+    expect(checkMove(g, {})).toEqual({ moved: {} });
+  });
+
+  it('refuses a move that leaves a wall diagonal', () => {
+    expect(checkMove(square(), { n1: { x: 4100, y: 100 } })).toEqual({
+      error: 'wall w0 would stop being straight',
+    });
+  });
+
+  it('refuses a move that shortens a wall too far or crosses another', () => {
+    expect(checkMove(square(), { n1: { x: 5, y: 0 } })).toHaveProperty('error');
+    const g = twoRooms();
+    expect(checkMove(g, { M: { x: 2000, y: 0 }, D: { x: 4500, y: 3000 } })).toHaveProperty('error');
   });
 });
 

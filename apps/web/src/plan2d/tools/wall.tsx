@@ -8,15 +8,21 @@ import {
 } from '@rp/geometry';
 import { formatLength, parseLength, tryParseLength } from '@rp/units';
 import type { Vec2 } from '@rp/schema';
-import { drawWall } from '../../store/actions';
+import { drawWall, fitTypedChain } from '../../store/actions';
 import { useProjectStore } from '../../store/projectStore';
 import { useUiStore } from '../../store/uiStore';
 import { axisDirection } from '../snapping';
 import { usePlanView } from '../viewStore';
 import type { PlanPointer, PlanTool } from './types';
+import { loopStart, predictedInner, type ChainWall } from './wallLength';
 
 interface WallToolState {
   start: Vec2 | null;
+  /**
+   * The walls drawn in the current chain, with the length typed for each. Tool state only: it
+   * lets the chain be refitted when it closes a loop. Empty whenever `start` is not a chain.
+   */
+  chain: ChainWall[];
   cursor: Vec2;
   alt: boolean;
   snap: WallSnapResult | null;
@@ -29,6 +35,7 @@ interface WallToolState {
 
 export const useWallTool = create<WallToolState>()((set) => ({
   start: null,
+  chain: [],
   cursor: { x: 0, y: 0 },
   alt: false,
   snap: null,
@@ -73,21 +80,46 @@ function refreshSnap(): void {
   else set({ snap });
 }
 
-/** Where a typed inner-face length ends, along the axis the pointer is nearest. */
+/**
+ * Where a typed room-side length ends, along the axis the pointer is nearest. It is drawn as the
+ * length plus one thickness, which is right when both ends are room corners; once the chain
+ * closes a loop the walls are refitted (see `place`).
+ */
 function typedEnd(start: Vec2, cursor: Vec2, len: number): Vec2 {
   const dir = axisDirection(start, cursor);
   const full = len + useUiStore.getState().wallThickness;
   return { x: start.x + dir.x * full, y: start.y + dir.y * full };
 }
 
-/** Draws one wall from the chain start to `end`; finishes the chain when it lands on existing geometry. */
-function place(end: Vec2): void {
-  const { start, set } = useWallTool.getState();
+/**
+ * Draws one wall from the chain start to `end`; finishes the chain when it lands on existing
+ * geometry. `typed` is the room-side length typed for the wall, if any. When the wall closes a
+ * loop of the chain's own walls, the typed lengths are fitted in one more commit.
+ */
+function place(end: Vec2, typed: number | null = null): void {
+  const { start, chain, set } = useWallTool.getState();
   if (!start) return;
   const thickness = useUiStore.getState().wallThickness;
   const existed = touchesWalls(useProjectStore.getState().derived.wallSnap, end);
   if (!drawWall(start, end, thickness)) return;
-  set({ start: existed ? null : end, typed: '', error: '', armed: false });
+  const walls = [
+    ...chain,
+    {
+      from: { x: Math.round(start.x), y: Math.round(start.y) },
+      to: { x: Math.round(end.x), y: Math.round(end.y) },
+      typed,
+      thickness,
+    },
+  ];
+  set({
+    start: existed ? null : end,
+    chain: existed ? [] : walls,
+    typed: '',
+    error: '',
+    armed: false,
+  });
+  const k = existed ? loopStart(walls) : -1;
+  if (k >= 0) fitTypedChain(walls.slice(k));
   refreshSnap();
 }
 
@@ -117,14 +149,13 @@ export function commitTypedLength(fromCorner = false): void {
     }
     if (start) place(at);
     else {
-      set({ start: at, typed: '', error: '', armed: false });
+      set({ start: at, chain: [], typed: '', error: '', armed: false });
       refreshSnap();
     }
     return;
   }
   if (!start) return;
-  // The typed value is the room-side face; a wall in a closed chain is that plus one thickness.
-  place(typedEnd(start, cursor, len));
+  place(typedEnd(start, cursor, len), len);
 }
 
 const MARKER_PX = 7;
@@ -161,6 +192,7 @@ function Overlay() {
   const error = useWallTool((s) => s.error);
   const scale = usePlanView((s) => s.scale);
   const thickness = useUiStore((s) => s.wallThickness);
+  const chain = useWallTool((s) => s.chain);
   const armed = useWallTool((s) => s.armed);
   const cursor = useWallTool((s) => s.cursor);
   const input = useRef<HTMLInputElement>(null);
@@ -210,9 +242,10 @@ function Overlay() {
   const end = start && typedAxis !== null ? typedEnd(start, cursor, typedAxis) : snap.point;
   const parts: string[] = [];
   if (start) {
-    // Inner-face length, so the label matches what typing the same number produces.
-    const len = Math.hypot(end.x - start.x, end.y - start.y);
-    parts.push(formatLength(Math.max(0, Math.round(len) - thickness)));
+    // The length the wall will have, so the label matches what typing the same number produces:
+    // a typed number is kept exactly, a pointer position is predicted.
+    const shown = typedAxis !== null ? typedAxis : predictedInner(chain, start, end, thickness);
+    parts.push(formatLength(Math.max(0, shown)));
   }
   if (typedAxis !== null) {
     if (onWall) parts.push(`Shift+Enter: ${formatLength(typedAxis)} from corner`);
@@ -270,7 +303,7 @@ function Overlay() {
                   commitTypedLength(e.shiftKey);
                 } else if (e.key === 'Escape') {
                   e.stopPropagation();
-                  set({ start: null, typed: '', error: '', armed: false });
+                  set({ start: null, chain: [], typed: '', error: '', armed: false });
                   e.currentTarget.blur();
                   refreshSnap();
                 }
@@ -289,14 +322,14 @@ export const wallTool: PlanTool = {
   down: (p: PlanPointer) => {
     const { start, set } = useWallTool.getState();
     if (p.button === 2) {
-      set({ start: null, typed: '', error: '', armed: false });
+      set({ start: null, chain: [], typed: '', error: '', armed: false });
       refreshSnap();
       return;
     }
     set({ cursor: p.mm, alt: p.alt });
     const snap = computeSnap(p.mm, p.alt);
     if (start) return place(snap.point);
-    set({ start: snap.point, typed: '', error: '', armed: false });
+    set({ start: snap.point, chain: [], typed: '', error: '', armed: false });
     refreshSnap();
   },
   move: (p) => {
@@ -310,7 +343,9 @@ export const wallTool: PlanTool = {
   },
   cancel: () => {
     const { start, typed, armed } = useWallTool.getState();
-    useWallTool.getState().set({ start: null, snap: null, typed: '', error: '', armed: false });
+    useWallTool
+      .getState()
+      .set({ start: null, chain: [], snap: null, typed: '', error: '', armed: false });
     return start !== null || typed !== '' || armed;
   },
 };

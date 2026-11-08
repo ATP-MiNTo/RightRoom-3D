@@ -24,6 +24,16 @@ export function installTestHooks(): void {
       return { cursor, lastSeq };
     },
     getUi: () => useUiStore.getState(),
+    /** Room-side length in mm of every wall that faces a room, from the derived state. */
+    getInnerLengths: () => {
+      const lengths: Record<string, number> = {};
+      for (const room of Object.values(useProjectStore.getState().derived.rooms)) {
+        for (const e of room.edges) {
+          lengths[e.wallId] = Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y));
+        }
+      }
+      return lengths;
+    },
     get lastMeshUpdateMs() {
       return useSceneVersion.getState().lastMeshUpdateMs;
     },

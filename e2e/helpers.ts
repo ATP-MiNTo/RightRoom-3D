@@ -56,6 +56,7 @@ interface RpHooks {
     armedObject: string | null;
     selection: { kind: string; ids: string[] };
   };
+  getInnerLengths: () => Record<string, number>;
   objectClientPoint: (id: string) => { x: number; y: number } | null;
   getHistory: () => { cursor: number; lastSeq: number };
   lastMeshUpdateMs: number;

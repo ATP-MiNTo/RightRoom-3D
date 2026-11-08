@@ -28,6 +28,7 @@ Web UI:
 - [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField`; the unit label is always "cm". Each field takes an optional `hint` (and `LengthField` a `hintLabel`) that adds an info icon beside the label; see [property-hints.md](property-hints.md).
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx), [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx) - field use.
 - [wall.tsx](../../apps/web/src/plan2d/tools/wall.tsx) - `commitTypedLength`.
+- [typedFit.ts](../../packages/geometry/src/typedFit.ts) - `fitTypedLoop` and the corner arithmetic that turns a typed room-side length into a centre-line one.
 - [ImportGlb.tsx](../../apps/web/src/objects/ImportGlb.tsx) - `tryParseLength`, `formatLengthValue`.
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx), [PartsTree.tsx](../../apps/web/src/objects/PartsTree.tsx) - `formatLength` for labels.
 
@@ -36,7 +37,7 @@ Metre conversion (three.js boundary only): [mesh.ts](../../packages/geometry/src
 ## Key flows
 
 1. `LengthField` commit (Enter or blur): `tryParseLength` -> invalid sets an inline error; otherwise `onCommit(mm)` when the value changed (or `clearOnCommit` is set).
-2. Wall tool typed length: `parseLength` -> `place` at start + direction * (length + thickness). See [walls.md](walls.md).
+2. Wall tool typed length: `parseLength` -> `place` at start + direction * (length + thickness), remembering the typed room-side length; when the chain closes a loop the walls are refitted so the typed length is exact (`fitTypedLoop`). See [walls.md](walls.md).
 
 ## Rules and invariants
 

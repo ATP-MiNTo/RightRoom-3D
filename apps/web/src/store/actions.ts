@@ -2,6 +2,8 @@ import { current, produce, type Draft } from 'immer';
 import {
   MIN_WALL_LENGTH,
   applyNewSection,
+  checkMove,
+  fitTypedLoop,
   orthoIntersectAll,
   totalArea,
   detectRooms,
@@ -226,6 +228,69 @@ export function setWallInnerLength(wallId: Id, roomId: Id, innerLen: number): bo
   const detected = detectRooms(g).find((d) => d.key === key);
   if (!detected) return fail('That room is not closed any more');
   return applyMove('Change wall length', setInnerLength(g, detected, wallId, roundMm(innerLen)));
+}
+
+/** One wall of a chain just drawn: where it ran, and the room-side length typed for it, if any. */
+export interface TypedChainWall {
+  from: Vec2;
+  to: Vec2;
+  typed: number | null;
+}
+
+const UNKEPT = 'The typed lengths could not all be kept, so the walls stay as drawn';
+
+/**
+ * Called when a chain of walls closes into a loop. A typed length is the room-side face, but a
+ * wall is drawn before its corners are known, so once the loop exists this moves the nodes until
+ * every typed wall measures exactly what was typed. One commit, so one undo gives the drawn
+ * geometry back. Returns false (with a message when the lengths cannot all be kept) if nothing
+ * moved.
+ */
+export function fitTypedChain(chain: readonly TypedChainWall[]): boolean {
+  if (chain.length < 3 || chain.every((w) => w.typed === null)) return false;
+  const joined = chain.every((w, i) => {
+    const next = chain[(i + 1) % chain.length]!.from;
+    return w.to.x === next.x && w.to.y === next.y;
+  });
+  if (!joined) return false;
+  const p = state().project;
+  const g = graphOf(p);
+  const nodeAtPos = new Map<string, Id>();
+  for (const [id, pos] of Object.entries(g.nodes)) nodeAtPos.set(`${pos.x},${pos.y}`, id);
+  const topology = topologyFor(g);
+  const nodeIds: Id[] = [];
+  const thickness: number[] = [];
+  for (const w of chain) {
+    const a = nodeAtPos.get(`${w.from.x},${w.from.y}`);
+    const b = nodeAtPos.get(`${w.to.x},${w.to.y}`);
+    // The chain may predate an undo or an edit; only fit walls that are still there.
+    const wallId =
+      a && b
+        ? (topology.get(a) ?? []).find((id) => {
+            const wall = g.walls[id]!;
+            return (wall.a === a && wall.b === b) || (wall.a === b && wall.b === a);
+          })
+        : undefined;
+    if (!a || !wallId) return false;
+    nodeIds.push(a);
+    thickness.push(g.walls[wallId]!.thickness);
+  }
+  const fit = fitTypedLoop(
+    chain.map((w) => w.from),
+    chain.map((w) => w.typed),
+    thickness,
+  );
+  if ('error' in fit) return fail(UNKEPT);
+  const moved: Record<Id, Vec2> = {};
+  nodeIds.forEach((id, i) => {
+    const to = fit.points[i]!;
+    const was = g.nodes[id]!;
+    if (to.x !== was.x || to.y !== was.y) moved[id] = to;
+  });
+  if (Object.keys(moved).length === 0) return false;
+  const checked = checkMove(g, moved);
+  if ('error' in checked) return fail(UNKEPT);
+  return applyMove('Fit typed lengths', checked);
 }
 
 /** Moves a wall sideways; both rooms on either side resize. */

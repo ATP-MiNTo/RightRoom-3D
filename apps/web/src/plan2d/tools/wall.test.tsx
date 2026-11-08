@@ -355,3 +355,225 @@ describe('typed number while a chain is active', () => {
     );
   });
 });
+
+describe('typed lengths when the chain closes a room', () => {
+  type Dir = 'right' | 'down' | 'left' | 'up';
+  const DIRS: Record<Dir, [number, number]> = {
+    right: [1, 0],
+    down: [0, 1],
+    left: [-1, 0],
+    up: [0, -1],
+  };
+  const START: [number, number] = [1000, 1000];
+  /** The user's notch, clockwise: 450, 350, 60, 103, 60, 235, 450, then the left wall by clicking. */
+  const NOTCH: { dir: Dir; cm: number }[] = [
+    { dir: 'right', cm: 450 },
+    { dir: 'down', cm: 350 },
+    { dir: 'left', cm: 60 },
+    { dir: 'down', cm: 103 },
+    { dir: 'right', cm: 60 },
+    { dir: 'down', cm: 235 },
+    { dir: 'left', cm: 450 },
+  ];
+  const mirror = (steps: { dir: Dir; cm: number }[]): { dir: Dir; cm: number }[] =>
+    steps.map((s) => ({ ...s, dir: s.dir === 'down' ? 'up' : s.dir === 'up' ? 'down' : s.dir }));
+
+  const project = () => useProjectStore.getState().project;
+  const wallsInOrder = () => Object.values(project().walls);
+  const labels = () => useProjectStore.getState().history.entries.map((e) => e.label);
+  const input = () => screen.getByTestId('wall-length-input');
+  const roomSide = (wallId: string): number | null => {
+    const room = Object.values(useProjectStore.getState().derived.rooms)[0];
+    const e = room?.edges.find((x) => x.wallId === wallId);
+    return e ? Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y)) : null;
+  };
+  const innerLengths = () => wallsInOrder().map((w) => roomSide(w.id));
+  const posOf = (nodeId: string) => project().nodes[nodeId]!.pos;
+
+  /** Clicks the start, then types each length towards its direction, the way a person would. */
+  function typeChain(steps: { dir: Dir; cm: number }[]): void {
+    act(() => wallTool.down(pointer(...START)));
+    let [x, y] = START;
+    for (const s of steps) {
+      const [dx, dy] = DIRS[s.dir];
+      act(() => wallTool.move(pointer(x + dx * 600, y + dy * 600)));
+      fireEvent.change(input(), { target: { value: String(s.cm) } });
+      fireEvent.keyDown(input(), { key: 'Enter' });
+      const len = s.cm * 10 + 100;
+      x += dx * len;
+      y += dy * len;
+    }
+  }
+  const closeByClicking = () => {
+    act(() => wallTool.move(pointer(...START)));
+    act(() => wallTool.down(pointer(...START)));
+  };
+
+  beforeEach(() => {
+    useProjectStore.getState().loadProject(createEmptyProject('Test'));
+    useUiStore.getState().setMessage('');
+    wallTool.cancel();
+    mount();
+  });
+
+  it.each([
+    ['clockwise', NOTCH],
+    ['counter-clockwise', mirror(NOTCH)],
+  ])('keeps every typed length of the notch exact (%s)', (_name, steps) => {
+    typeChain(steps);
+    closeByClicking();
+    expect(wallsInOrder()).toHaveLength(8);
+    expect(innerLengths()).toEqual([4500, 3500, 600, 1030, 600, 2350, 4500, 6880]);
+    // The lower right wall lines up with the upper one.
+    const [, right, , , , lowerRight] = wallsInOrder();
+    expect(posOf(lowerRight!.startNodeId).x).toBe(posOf(right!.startNodeId).x);
+    expect(labels().filter((l) => l === 'Fit typed lengths')).toHaveLength(1);
+    expect(useUiStore.getState().message).toBe('');
+  });
+
+  it('draws the chain as before until it closes, then fits in one commit that one undo reverts', () => {
+    typeChain(NOTCH);
+    const drawn = (): Record<string, unknown> =>
+      Object.fromEntries(Object.values(project().nodes).map((n) => [n.id, n.pos]));
+    const open = drawn();
+    expect(wallsInOrder()).toHaveLength(7);
+    expect(Object.keys(project().rooms)).toHaveLength(0);
+    closeByClicking();
+    expect(labels().slice(-2)).toEqual(['Draw wall', 'Fit typed lengths']);
+    const fitted = drawn();
+    const roomId = Object.keys(project().rooms)[0]!;
+
+    act(() => void useProjectStore.getState().undo());
+    // The drawn geometry is back, the closing wall and the room are still there.
+    expect(wallsInOrder()).toHaveLength(8);
+    expect(drawn()).toEqual(open);
+    expect(fitted).not.toEqual(open);
+    expect(Object.keys(project().rooms)).toEqual([roomId]);
+    expect(innerLengths()).toEqual([4500, 3500, 700, 1230, 700, 2350, 4500, 6880 + 200]);
+
+    act(() => void useProjectStore.getState().undo());
+    expect(wallsInOrder()).toHaveLength(7);
+    expect(Object.keys(project().rooms)).toHaveLength(0);
+
+    act(() => {
+      useProjectStore.getState().redo();
+      useProjectStore.getState().redo();
+    });
+    expect(innerLengths()).toEqual([4500, 3500, 600, 1030, 600, 2350, 4500, 6880]);
+  });
+
+  it('adds no commit for a rectangle, which was already exact', () => {
+    typeChain([
+      { dir: 'right', cm: 450 },
+      { dir: 'down', cm: 350 },
+      { dir: 'left', cm: 450 },
+    ]);
+    closeByClicking();
+    expect(innerLengths()).toEqual([4500, 3500, 4500, 3500]);
+    expect(labels()).not.toContain('Fit typed lengths');
+  });
+
+  it('closes by typing the last wall too', () => {
+    typeChain([
+      { dir: 'right', cm: 450 },
+      { dir: 'down', cm: 350 },
+      { dir: 'left', cm: 450 },
+      { dir: 'up', cm: 350 },
+    ]);
+    expect(innerLengths()).toEqual([4500, 3500, 4500, 3500]);
+    expect(useWallTool.getState().start).toBeNull();
+  });
+
+  it('keeps a typed closing wall only when it agrees, and says so when it cannot', () => {
+    // 390, 190, 190, 190, 190, 390 closes as drawn, but the step really measures 200 once the
+    // 390 and the 190s are exact, so the typed lengths contradict each other.
+    typeChain([
+      { dir: 'right', cm: 390 },
+      { dir: 'down', cm: 190 },
+      { dir: 'left', cm: 190 },
+      { dir: 'down', cm: 190 },
+      { dir: 'left', cm: 190 },
+      { dir: 'up', cm: 390 },
+    ]);
+    expect(wallsInOrder()).toHaveLength(6);
+    expect(labels()).not.toContain('Fit typed lengths');
+    expect(useUiStore.getState().message).toBe(
+      'The typed lengths could not all be kept, so the walls stay as drawn',
+    );
+  });
+
+  it('leaves an open chain alone', () => {
+    typeChain(NOTCH);
+    expect(labels()).not.toContain('Fit typed lengths');
+    expect(wallsInOrder()).toHaveLength(7);
+  });
+
+  it('does not fit a chain that was only clicked', () => {
+    act(() => wallTool.down(pointer(1000, 1000)));
+    for (const [x, y] of [
+      [5100, 1000],
+      [5100, 4600],
+      [1000, 4600],
+      [1000, 1000],
+    ] as const) {
+      act(() => wallTool.move(pointer(x, y)));
+      act(() => wallTool.down(pointer(x, y)));
+    }
+    expect(Object.keys(project().rooms)).toHaveLength(1);
+    expect(labels()).not.toContain('Fit typed lengths');
+  });
+
+  it('forgets the chain when a new one starts', () => {
+    typeChain(NOTCH.slice(0, 2));
+    expect(useWallTool.getState().chain).toHaveLength(2);
+    act(() => wallTool.down({ ...pointer(1000, 1000), button: 2 }));
+    expect(useWallTool.getState().chain).toHaveLength(0);
+    expect(useWallTool.getState().start).toBeNull();
+  });
+
+  describe('the live label', () => {
+    const label = () => screen.getByTestId('wall-snap-label').textContent;
+
+    it("keeps today's inner length while the winding is unknown", () => {
+      act(() => wallTool.down(pointer(...START)));
+      act(() => wallTool.move(pointer(2100, 1000)));
+      expect(label()).toBe('100 cm');
+      typeChain([]);
+      // One wall in, nothing has turned yet: still centre minus a thickness.
+      fireEvent.change(input(), { target: { value: '300' } });
+      fireEvent.keyDown(input(), { key: 'Enter' });
+      act(() => wallTool.move(pointer(4100, 2100)));
+      expect(label()).toBe('100 cm');
+    });
+
+    it('shows a typed number as typed, even at a notch corner', () => {
+      typeChain(NOTCH.slice(0, 4));
+      act(() => wallTool.move(pointer(...START)));
+      fireEvent.change(input(), { target: { value: '60' } });
+      expect(label()).toBe('60 cm');
+    });
+
+    it.each([
+      ['clockwise', NOTCH],
+      ['counter-clockwise', mirror(NOTCH)],
+    ])('adds the reflex corner it knows about to a pointer length (%s)', (_name, steps) => {
+      // After right, down, left the next wall turns the other way: a reflex start corner.
+      typeChain(steps.slice(0, 3));
+      const start = useWallTool.getState().start!;
+      const down = steps[3]!.dir === 'down' ? 1 : -1;
+      act(() => wallTool.move(pointer(start.x, start.y + down * 1130)));
+      // 1130 centre, a reflex start and a convex end assumed: 113 cm, not 103 cm.
+      expect(label()).toBe('113 cm');
+    });
+
+    it.each([
+      ['clockwise', NOTCH],
+      ['counter-clockwise', mirror(NOTCH)],
+    ])('keeps centre minus a thickness at a convex start corner (%s)', (_name, steps) => {
+      typeChain(steps.slice(0, 2));
+      const start = useWallTool.getState().start!;
+      act(() => wallTool.move(pointer(start.x - 1000, start.y)));
+      expect(label()).toBe('90 cm');
+    });
+  });
+});

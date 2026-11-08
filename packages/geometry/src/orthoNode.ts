@@ -75,6 +75,15 @@ export function moveNodeOrtho(g: GraphIn, nodeId: Id, delta: Vec2): MoveResult {
     const dy = delta.y !== 0 && y.find(id) === ry ? delta.y : 0;
     if (dx !== 0 || dy !== 0) moved[id] = { x: p.x + dx, y: p.y + dy };
   }
+  return checkMove(g, moved);
+}
+
+/**
+ * Validates moving the given nodes to new positions: no wall touching a moved node may become
+ * shorter than the minimum, flip direction, stop being axis-aligned (if it was) or cross another
+ * wall. Returns the moves unchanged when they are fine.
+ */
+export function checkMove(g: GraphIn, moved: Record<Id, Vec2>): MoveResult {
   const pos = (id: Id): Vec2 => moved[id] ?? g.nodes[id]!;
 
   const touched = Object.values(g.walls).filter((w) => w.a in moved || w.b in moved);
@@ -85,6 +94,12 @@ export function moveNodeOrtho(g: GraphIn, nodeId: Id, delta: Vec2): MoveResult {
     const flipped =
       Math.sign(b.x - a.x) !== Math.sign(g.nodes[w.b]!.x - g.nodes[w.a]!.x) ||
       Math.sign(b.y - a.y) !== Math.sign(g.nodes[w.b]!.y - g.nodes[w.a]!.y);
+    const was = g.nodes[w.a]!;
+    const wasEnd = g.nodes[w.b]!;
+    const axisAligned = (p: Vec2, q: Vec2) => p.x === q.x || p.y === q.y;
+    if (axisAligned(was, wasEnd) && !axisAligned(a, b)) {
+      return { error: `wall ${w.id} would stop being straight` };
+    }
     if (len < MIN_WALL_LENGTH || flipped) {
       return { error: `wall ${w.id} would be shorter than ${MIN_WALL_LENGTH} mm` };
     }
