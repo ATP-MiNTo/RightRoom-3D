@@ -40,6 +40,25 @@ describe('PartsTree', () => {
   });
 });
 
+describe('Toolbar length mode', () => {
+  it('offers Room face and Centre line, defaults to the room face and stores the choice', () => {
+    render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);
+    const select = screen.getByLabelText('Lengths');
+    expect(select).toHaveValue('inner');
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'Room face',
+      'Centre line',
+    ]);
+    expect(select).toHaveAccessibleDescription(/room face measures a wall/i);
+    fireEvent.change(select, { target: { value: 'centre' } });
+    expect(useUiStore.getState().lengthMode).toBe('centre');
+    expect(select).toHaveValue('centre');
+    expect(localStorage.getItem('rp.lengthMode')).toBe('centre');
+    fireEvent.change(select, { target: { value: 'inner' } });
+    expect(useUiStore.getState().lengthMode).toBe('inner');
+  });
+});
+
 describe('Toolbar placement helpers', () => {
   const renderBar = () =>
     render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);

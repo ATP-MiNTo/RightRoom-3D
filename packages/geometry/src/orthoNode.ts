@@ -231,3 +231,27 @@ export function setInnerLength(
   }
   return result;
 }
+
+/**
+ * Makes the centre line of `wallId` exactly `centreLen` long by sliding the far end node along
+ * the wall. Like `setInnerLength`, the nodes joined to that node by perpendicular walls move with
+ * it, so every wall keeps its direction.
+ */
+export function setCentreLength(g: GraphIn, wallId: Id, centreLen: number): MoveResult {
+  const w = g.walls[wallId];
+  if (!w) return { error: `unknown wall ${wallId}` };
+  const a = g.nodes[w.a]!;
+  const b = g.nodes[w.b]!;
+  const grow = centreLen - (Math.abs(b.x - a.x) + Math.abs(b.y - a.y));
+  if (grow === 0) return { moved: {} };
+  const { d } = wallAxis(g, w);
+  const result = moveNodeOrtho(g, w.b, { x: d.x * grow, y: d.y * grow });
+  if ('error' in result) return result;
+  const after = { ...g.nodes, ...result.moved };
+  const p = after[w.a]!;
+  const q = after[w.b]!;
+  if (Math.abs(q.x - p.x) + Math.abs(q.y - p.y) !== centreLen) {
+    return { error: 'a joint along this wall changed, so the exact length cannot be reached' };
+  }
+  return result;
+}

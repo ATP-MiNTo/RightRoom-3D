@@ -81,13 +81,14 @@ function refreshSnap(): void {
 }
 
 /**
- * Where a typed room-side length ends, along the axis the pointer is nearest. It is drawn as the
- * length plus one thickness, which is right when both ends are room corners; once the chain
- * closes a loop the walls are refitted (see `place`).
+ * Where a typed length ends, along the axis the pointer is nearest. A room-side length is drawn
+ * as the length plus one thickness, which is right when both ends are room corners; once the
+ * chain closes a loop the walls are refitted (see `place`). A centre-line length is drawn as is.
  */
 function typedEnd(start: Vec2, cursor: Vec2, len: number): Vec2 {
   const dir = axisDirection(start, cursor);
-  const full = len + useUiStore.getState().wallThickness;
+  const { wallThickness, lengthMode } = useUiStore.getState();
+  const full = lengthMode === 'centre' ? len : len + wallThickness;
   return { x: start.x + dir.x * full, y: start.y + dir.y * full };
 }
 
@@ -155,7 +156,9 @@ export function commitTypedLength(fromCorner = false): void {
     return;
   }
   if (!start) return;
-  place(typedEnd(start, cursor, len), len);
+  // Only a room-side length is refitted when the chain closes; a centre-line one is exact as drawn.
+  const roomSide = useUiStore.getState().lengthMode === 'inner';
+  place(typedEnd(start, cursor, len), roomSide ? len : null);
 }
 
 const MARKER_PX = 7;
@@ -192,6 +195,7 @@ function Overlay() {
   const error = useWallTool((s) => s.error);
   const scale = usePlanView((s) => s.scale);
   const thickness = useUiStore((s) => s.wallThickness);
+  const lengthMode = useUiStore((s) => s.lengthMode);
   const chain = useWallTool((s) => s.chain);
   const armed = useWallTool((s) => s.armed);
   const cursor = useWallTool((s) => s.cursor);
@@ -242,9 +246,15 @@ function Overlay() {
   const end = start && typedAxis !== null ? typedEnd(start, cursor, typedAxis) : snap.point;
   const parts: string[] = [];
   if (start) {
-    // The length the wall will have, so the label matches what typing the same number produces:
-    // a typed number is kept exactly, a pointer position is predicted.
-    const shown = typedAxis !== null ? typedAxis : predictedInner(chain, start, end, thickness);
+    // The length the wall will have in the active mode, so the label matches what typing the same
+    // number produces: a typed number is kept exactly, a pointer position is predicted.
+    const centre = Math.round(Math.hypot(end.x - start.x, end.y - start.y));
+    const shown =
+      lengthMode === 'centre'
+        ? centre
+        : typedAxis !== null
+          ? typedAxis
+          : predictedInner(chain, start, end, thickness);
     parts.push(formatLength(Math.max(0, shown)));
   }
   if (typedAxis !== null) {

@@ -4,10 +4,11 @@ Status: Built. PRD: [Room builder](../PRD.md#room-builder), [Non-functional requ
 
 ## Purpose
 
-All lengths are stored as integer millimetres and shown in centimetres with at most one decimal ("355 cm", "35.5 cm"). Typed input accepts an optional `mm`, `cm` or `m` suffix and defaults to cm. Invalid input shows an inline message. This matches the PRD (metric only, 1 mm accuracy, every dimension can be typed).
+All lengths are stored as integer millimetres and shown in centimetres with at most one decimal ("355 cm", "35.5 cm"). Typed input accepts an optional `mm`, `cm` or `m` suffix and defaults to cm. Invalid input shows an inline message. A wall length has two meanings, chosen by the Lengths select in the toolbar. Room face (the default) is the length between the room-side faces, like a tape measure inside the room: this is what the wall panel, the plan labels and the wall tool's typed numbers mean. Centre line is the length from node to node along the wall's centre line, whatever its thickness and corners. This matches the PRD (metric only, 1 mm accuracy, every dimension can be typed).
 
 ## Data model
 
+- `LengthMode` (`'inner' | 'centre'`) and `lengthMode` in [uiStore.ts](../../apps/web/src/store/uiStore.ts): what a wall length means when it is typed and shown. Per device, in `localStorage` under `rp.lengthMode` through `readLocal` and `writeLocal`, `'inner'` by default and after a value it does not know. Nothing about it is saved in the project, except that a history entry for a wall length in centre-line mode carries `lengthMode: 'centre'` (see [history.md](history.md)).
 - `Mm` and `LengthUnit` in [index.ts](../../packages/units/src/index.ts).
 - `mm = z.number().int()` in [zod.ts](../../packages/schema/src/zod.ts) enforces integers on read.
 - `Mm` is re-exported from [types.ts](../../packages/schema/src/types.ts).
@@ -37,7 +38,8 @@ Metre conversion (three.js boundary only): [mesh.ts](../../packages/geometry/src
 ## Key flows
 
 1. `LengthField` commit (Enter or blur): `tryParseLength` -> invalid sets an inline error; otherwise `onCommit(mm)` when the value changed (or `clearOnCommit` is set).
-2. Wall tool typed length: `parseLength` -> `place` at start + direction * (length + thickness), remembering the typed room-side length; when the chain closes a loop the walls are refitted so the typed length is exact (`fitTypedLoop`). See [walls.md](walls.md).
+2. Wall tool typed length: `parseLength` -> `place` at start + direction * (length + thickness), remembering the typed room-side length; when the chain closes a loop the walls are refitted so the typed length is exact (`fitTypedLoop`). In centre-line mode it is `place` at start + direction * length and nothing is refitted. See [walls.md](walls.md).
+3. Wall panel length: room face mode edits the inner length of the wall in each room it encloses (`setWallInnerLength`); centre-line mode edits the one centre-line length (`setWallCentreLength`).
 
 ## Rules and invariants
 

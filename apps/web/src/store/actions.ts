@@ -3,6 +3,7 @@ import {
   MIN_WALL_LENGTH,
   applyNewSection,
   checkMove,
+  setCentreLength,
   fitTypedLoop,
   orthoIntersectAll,
   totalArea,
@@ -291,6 +292,12 @@ export function fitTypedChain(chain: readonly TypedChainWall[]): boolean {
   const checked = checkMove(g, moved);
   if ('error' in checked) return fail(UNKEPT);
   return applyMove('Fit typed lengths', checked);
+}
+
+/** The centre-line length: from node to node, whatever the corners and thicknesses are. */
+export function setWallCentreLength(wallId: Id, centreLen: number): boolean {
+  const g = graphOf(state().project);
+  return applyMove('Change wall length', setCentreLength(g, wallId, roundMm(centreLen)));
 }
 
 /** Moves a wall sideways; both rooms on either side resize. */

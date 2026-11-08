@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
 import { installShortcuts } from '../../app/shortcuts';
@@ -575,5 +575,76 @@ describe('typed lengths when the chain closes a room', () => {
       act(() => wallTool.move(pointer(start.x - 1000, start.y)));
       expect(label()).toBe('90 cm');
     });
+  });
+});
+
+describe('typed lengths in centre-line mode', () => {
+  const project = () => useProjectStore.getState().project;
+  const input = () => screen.getByTestId('wall-length-input');
+  const label = () => screen.getByTestId('wall-snap-label').textContent;
+  const nodes = () => Object.values(project().nodes).map((n) => n.pos);
+
+  beforeEach(() => {
+    useProjectStore.getState().loadProject(createEmptyProject('Test'));
+    useUiStore.getState().setLengthMode('centre');
+    useUiStore.getState().setMessage('');
+    wallTool.cancel();
+    mount();
+  });
+  afterEach(() => useUiStore.getState().setLengthMode('inner'));
+
+  it('places a typed length node to node, with no thickness added', () => {
+    act(() => wallTool.down(pointer(1000, 1000)));
+    act(() => wallTool.move(pointer(5000, 1000)));
+    fireEvent.change(input(), { target: { value: '440' } });
+    expect(label()).toBe('440 cm');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(nodes()).toContainEqual({ x: 5400, y: 1000 });
+  });
+
+  it('draws a room of exact centre lengths and does not fit anything when it closes', () => {
+    act(() => wallTool.down(pointer(1000, 1000)));
+    const steps: [number, number, number][] = [
+      [5000, 1000, 440],
+      [5400, 5000, 350],
+      [1000, 4500, 440],
+    ];
+    for (const [x, y, cm] of steps) {
+      act(() => wallTool.move(pointer(x, y)));
+      fireEvent.change(input(), { target: { value: String(cm) } });
+      fireEvent.keyDown(input(), { key: 'Enter' });
+    }
+    act(() => wallTool.move(pointer(1000, 1000)));
+    act(() => wallTool.down(pointer(1000, 1000)));
+    expect(nodes()).toEqual([
+      { x: 1000, y: 1000 },
+      { x: 5400, y: 1000 },
+      { x: 5400, y: 4500 },
+      { x: 1000, y: 4500 },
+    ]);
+    expect(Object.keys(project().rooms)).toHaveLength(1);
+    expect(useProjectStore.getState().history.entries.map((e) => e.label)).not.toContain(
+      'Fit typed lengths',
+    );
+  });
+
+  it('labels a pointer length by its centre line', () => {
+    act(() => wallTool.down(pointer(3000, 3000)));
+    act(() => wallTool.move(pointer(4100, 3000)));
+    expect(label()).toBe('110 cm');
+  });
+
+  it('remembers which walls were typed room-side when the mode changes mid-chain', () => {
+    useUiStore.getState().setLengthMode('inner');
+    act(() => wallTool.down(pointer(1000, 1000)));
+    act(() => wallTool.move(pointer(5000, 1000)));
+    fireEvent.change(input(), { target: { value: '450' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    useUiStore.getState().setLengthMode('centre');
+    act(() => wallTool.move(pointer(5500, 5000)));
+    fireEvent.change(input(), { target: { value: '350' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(useWallTool.getState().chain.map((w) => w.typed)).toEqual([4500, null]);
+    expect(nodes()).toContainEqual({ x: 5600, y: 4500 });
   });
 });
