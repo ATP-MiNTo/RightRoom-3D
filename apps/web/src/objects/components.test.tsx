@@ -42,7 +42,13 @@ describe('PartsTree', () => {
 
 describe('Toolbar placement helpers', () => {
   const renderBar = () =>
-    render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);
+    render(
+      <Toolbar
+        onProjects={() => undefined}
+        onLibrary={() => undefined}
+        onMaterials={() => undefined}
+      />,
+    );
 
   const openSnap = () => fireEvent.pointerEnter(screen.getByRole('button', { name: /^Snap/ }));
   const NAMES = ['surfaceSnap', 'edgeSnap', 'alignGuides', 'gridSnap', 'clearance', 'collision'];

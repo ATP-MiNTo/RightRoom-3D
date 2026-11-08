@@ -90,7 +90,7 @@ consumed as TypeScript source. `packages/geometry` depends on schema types, unit
 
 ## Persistence boundary
 
-- Projects, history rows, library items, assets and small meta values live in one IndexedDB
+- Projects, history rows, library items, materials, assets and small meta values live in one IndexedDB
   database through Dexie. Only `apps/web/src/persistence` talks to it.
 - Batch reads and writes in one transaction. No per-item loops against the database.
 - Validate with zod on every read and on import. There is no validation on write.
@@ -134,6 +134,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Object snapping           | [object-snapping.md](features/object-snapping.md)                     | Built   | Drag-time helpers: surface, edge, guides, grid, collision, clearance.                    |
 | Items panel               | [items-panel.md](features/items-panel.md)                             | Built   | Properties and Items tabs; every object as a row, with range selection.                 |
 | Library                   | [library.md](features/library.md)                                     | Partial | Custom items shared across projects, linked or detached copies.                          |
+| Materials                 | [materials.md](features/materials.md)                                 | Partial | Global material library with colour fills and roughness. No photos, calibration or applying. |
 | GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                          |
 | 3D maker                  | [maker.md](features/maker.md)                                         | Built   | Boxes, cylinders and spheres with subtract, baked to a GLB library item.                |
 | 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with fixed colours.                    |
@@ -145,7 +146,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | App shell                 | [app-shell.md](features/app-shell.md)                                 | Built   | Toolbar, panels, shortcuts, save status, fixed layout.                                   |
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 
-Not built yet, with no doc until work starts: textures and material calibration, lighting sources
+Not built yet, with no doc until work starts: lighting sources
 and moods, render quality levels, walk and top-down cameras, variants UI and compare, history
 panel, project zip export and import, PNG and PDF export, storage warnings, offline install, and
 the phase 2 converter.

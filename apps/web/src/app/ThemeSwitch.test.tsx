@@ -6,7 +6,13 @@ import { systemPrefersDark, THEME_KEY } from '../store/theme';
 import { startThemeSync } from './themeSync';
 
 function Harness() {
-  return <Toolbar onProjects={() => undefined} onLibrary={() => undefined} />;
+  return (
+    <Toolbar
+      onProjects={() => undefined}
+      onLibrary={() => undefined}
+      onMaterials={() => undefined}
+    />
+  );
 }
 
 let stop: (() => void) | undefined;
