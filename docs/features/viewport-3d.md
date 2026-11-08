@@ -4,7 +4,7 @@ Status: Partial. PRD: [Lighting](../PRD.md#lighting), [Room builder](../PRD.md#r
 
 ## Purpose
 
-The 3D pane is lazy-loaded by the shell. It renders the level as one mesh per surface type (walls, trim, glass, floors, ceilings, bulkheads, door swings) plus every visible object's parts, with orbit controls and on-demand rendering (`frameloop="demand"`). The camera frames the plan when a project loads. Object drags show a transient preview position. An object can be moved in this view: a double-click arms it, a drag moves it over the floor and a Shift-drag changes its height. Lights and tone mapping are described in [environment-lighting.md](environment-lighting.md).
+The 3D pane is lazy-loaded by the shell. It renders the level as one mesh per material id for walls, floors and ceilings, and one mesh per surface type for trim, glass, bulkheads and door swings, plus every visible object's parts, with orbit controls and on-demand rendering (`frameloop="demand"`). The camera frames the plan when a project loads. Object drags show a transient preview position. An object can be moved in this view: a double-click arms it, a drag moves it over the floor and a Shift-drag changes its height. Lights and tone mapping are described in [environment-lighting.md](environment-lighting.md).
 
 Library colour materials are drawn on wall faces, floors, ceiling sections and object parts (see [materials.md](materials.md)). Not built (PRD): textures (photo materials draw as flat grey), walk and top-down cameras, render quality levels, compare overlay, ceiling height gauge. The canvas background follows the app theme (see [app-theme.md](app-theme.md)).
 
