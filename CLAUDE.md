@@ -81,7 +81,7 @@ zod on every read and on import.
 
 Unit tests for `geometry`, `units` and `schema` (coverage gate 90% lines). Component tests for key
 UI with Testing Library. Playwright e2e for the acceptance checks; test hooks exist only when built
-with `VITE_E2E=1`.
+with `pnpm build:e2e` (Vite mode `e2e`).
 
 ## Commits and pull requests
 

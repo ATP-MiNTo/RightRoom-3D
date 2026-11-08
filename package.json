@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "build": "pnpm -F web build",
-    "build:e2e": "VITE_E2E=1 pnpm -F web build",
+    "build:e2e": "pnpm -F web build:e2e",
     "bundle-check": "node scripts/check-bundle.mjs",
     "e2e": "playwright test -c e2e/playwright.config.ts --trace off",
     "docs-check": "node scripts/check-docs.mjs",

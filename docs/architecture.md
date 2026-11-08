@@ -106,7 +106,7 @@ See [projects-and-persistence.md](features/projects-and-persistence.md).
 
 - Unit tests for `geometry`, `units` and `schema`, with a 90% line coverage gate.
 - Component tests with Testing Library for key UI. Web code is not in the coverage gate.
-- Playwright e2e for acceptance checks. Test hooks exist only in builds made with `VITE_E2E=1`.
+- Playwright e2e for acceptance checks. Test hooks exist only in builds made with `pnpm build:e2e` (Vite mode `e2e`).
 - `pnpm check` runs docs-check, typecheck, lint, format check, coverage tests, build, bundle check
   and e2e.
 
