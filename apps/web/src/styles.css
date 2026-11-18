@@ -1084,3 +1084,215 @@ fieldset {
   grid-column: 1 / -1;
   margin: 0;
 }
+
+.material-upload {
+  display: block;
+  margin: 8px 0;
+}
+.material-upload .hint {
+  margin: 4px 0 0;
+}
+.materials-dialog[data-dragging] {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+
+.calibration-dialog {
+  z-index: 40;
+  top: 24px;
+  width: min(1100px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+.cal-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.cal-name input {
+  flex: 1;
+  max-width: 320px;
+}
+.cal-body {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.cal-left {
+  position: sticky;
+  top: 0;
+}
+.photo-view {
+  position: relative;
+  user-select: none;
+  touch-action: none;
+}
+.photo-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.photo-view svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.photo-mode-line,
+.photo-mode-pick {
+  cursor: crosshair;
+}
+.photo-quad {
+  fill: rgba(255, 255, 255, 0.12);
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.photo-line {
+  stroke: #ffd400;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.corner-handle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  cursor: grab;
+}
+.corner-handle:focus-visible {
+  outline: 3px solid #ffd400;
+}
+.photo-mode-line .corner-handle,
+.photo-mode-pick .corner-handle {
+  pointer-events: none;
+  opacity: 0.6;
+}
+.photo-pick {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #ffd400;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.sample-frame {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+}
+.sample-frame canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.sample-tag {
+  position: absolute;
+  top: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  pointer-events: none;
+}
+.sample-before {
+  left: 6px;
+}
+.sample-after {
+  right: 6px;
+}
+.sample-status {
+  position: absolute;
+  inset: auto 0 6px 0;
+  text-align: center;
+  font-size: 12px;
+  color: #fff;
+  text-shadow: 0 0 3px #000;
+}
+.sample-split {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+.sample-split input {
+  flex: 1;
+  max-width: 360px;
+}
+.cal-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cal-section {
+  margin: 0;
+  padding: 4px 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.cal-section legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cal-section .hint {
+  margin: 2px 0 4px;
+}
+.cal-slider {
+  display: grid;
+  grid-template-columns: 9em 4.5em 1fr 4.5em;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+.cal-slider-end {
+  opacity: 0.7;
+}
+.cal-size,
+.cal-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  font-size: 12px;
+}
+.cal-size input,
+.cal-line input[type='text'] {
+  display: block;
+  width: 6em;
+}
+.cal-check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+.cal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.link-button.active,
+.cal-section button.active {
+  outline: 2px solid var(--accent);
+}
+@media (max-width: 900px) {
+  .cal-body {
+    grid-template-columns: 1fr;
+  }
+}

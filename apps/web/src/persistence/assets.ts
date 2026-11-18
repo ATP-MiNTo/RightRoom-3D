@@ -24,6 +24,31 @@ export async function putAsset(
   return hash;
 }
 
+/**
+ * `putAsset` for several blobs in one read-write transaction: a keys-only existence check (stored
+ * blobs are not loaded) and one `bulkPut`. Returns the hashes in input order.
+ * Identical bytes (also within the batch) are stored once.
+ */
+export async function putAssets(
+  db: RoomPlannerDb,
+  items: readonly { data: ArrayBuffer; mime: string }[],
+): Promise<string[]> {
+  const hashes = await Promise.all(items.map((i) => sha256Hex(i.data)));
+  const unique = [...new Set(hashes)];
+  for (let i = 0; i < items.length; i++) cacheAsset(hashes[i]!, items[i]!.data);
+  const rows = new Map<string, { hash: string; mime: string; bytes: number; data: ArrayBuffer }>();
+  await db.transaction('rw', db.assets, async () => {
+    const have = new Set<string>(await db.assets.where(':id').anyOf(unique).primaryKeys());
+    items.forEach((item, i) => {
+      const hash = hashes[i]!;
+      if (!have.has(hash) && !rows.has(hash))
+        rows.set(hash, { hash, mime: item.mime, bytes: item.data.byteLength, data: item.data });
+    });
+    if (rows.size) await db.assets.bulkPut([...rows.values()]);
+  });
+  return hashes;
+}
+
 /** One bulkGet for every hash a project needs. */
 export async function loadAssets(db: RoomPlannerDb, hashes: readonly string[]): Promise<void> {
   const missing = hashes.filter((h) => !memory.has(h));

@@ -15,6 +15,7 @@ import { useAppView } from './appViewStore';
 const Viewport = lazy(() => import('../viewport3d/Viewport'));
 const MakerView = lazy(() => import('../maker/MakerView'));
 const MaterialsDialog = lazy(() => import('./MaterialsDialog'));
+const CalibrationDialog = lazy(() => import('../materials/CalibrationDialog'));
 
 /**
  * Tells the on-demand canvas when a layout change may have shown it again. It subscribes here, not
@@ -58,6 +59,8 @@ export function Shell() {
   const [library, setLibrary] = useState(false);
   const materials = useUiStore((s) => s.materialsOpen);
   const setMaterials = useUiStore((s) => s.setMaterialsOpen);
+  const calibration = useUiStore((s) => s.calibration);
+  const closeCalibration = useUiStore((s) => s.closeCalibration);
   const view = useAppView((s) => s.view);
   useEffect(() => installShortcuts(), []);
 
@@ -107,6 +110,18 @@ export function Shell() {
       {materials && (
         <Suspense fallback={null}>
           <MaterialsDialog onClose={() => setMaterials(false)} />
+        </Suspense>
+      )}
+      {calibration && (
+        <Suspense fallback={null}>
+          <CalibrationDialog
+            // a new photo or material starts a fresh popup instead of reusing the old one's state
+            key={`${calibration.originalAssetId}:${calibration.materialId ?? ''}`}
+            originalAssetId={calibration.originalAssetId}
+            {...(calibration.materialId ? { materialId: calibration.materialId } : {})}
+            {...(calibration.name ? { name: calibration.name } : {})}
+            onClose={closeCalibration}
+          />
         </Suspense>
       )}
     </div>

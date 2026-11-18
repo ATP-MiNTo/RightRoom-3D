@@ -77,6 +77,11 @@ export interface UiState {
   wallThickness: number;
   /** Whether the Materials dialog is open. UI only, never saved. */
   materialsOpen: boolean;
+  /**
+   * The open calibration popup: the stored original photo to calibrate and, when calibrating an
+   * existing photo material again, that material's id. UI only, never saved.
+   */
+  calibration: { originalAssetId: string; materialId?: Id; name?: string } | null;
   message: string;
   /** App colour preference (per device) and the system scheme. The theme is `selectTheme`. */
   themePref: ThemePref;
@@ -101,6 +106,8 @@ export interface UiState {
   setCeilingScope: (roomId: Id | null) => void;
   setCeilingSectionsOpen: (roomId: Id, open: boolean) => void;
   setMaterialsOpen: (open: boolean) => void;
+  openCalibration: (target: { originalAssetId: string; materialId?: Id; name?: string }) => void;
+  closeCalibration: () => void;
   setMessage: (m: string) => void;
   setThemePref: (p: ThemePref) => void;
   setSystemDark: (dark: boolean) => void;
@@ -133,6 +140,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   ceilingSectionsOpen: {},
   wallThickness: 100,
   materialsOpen: false,
+  calibration: null,
   message: '',
   themePref: loadThemePref(),
   systemDark: systemPrefersDark(),
@@ -185,6 +193,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setCeilingSectionsOpen: (roomId, open) =>
     set((s) => ({ ceilingSectionsOpen: { ...s.ceilingSectionsOpen, [roomId]: open } })),
   setMaterialsOpen: (materialsOpen) => set({ materialsOpen }),
+  openCalibration: (calibration) => set({ calibration }),
+  closeCalibration: () => set({ calibration: null }),
   setMessage: (message) => set({ message }),
   setThemePref: (themePref) => {
     saveThemePref(themePref);

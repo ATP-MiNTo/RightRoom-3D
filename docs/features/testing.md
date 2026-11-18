@@ -6,7 +6,7 @@ Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requi
 
 How the code is checked. Three layers plus build gates, all run by `pnpm check` and by CI on every pull request.
 
-- Unit tests (Vitest, node) for `packages/geometry`, `packages/units` and `packages/schema`, with a 90% line coverage gate. `scripts/*.test.mjs` (the docs checker) also runs in the Vitest `packages` project.
+- Unit tests (Vitest, node) for `packages/geometry`, `packages/units`, `packages/schema` and `packages/calibration`, with a 90% line coverage gate. `scripts/*.test.mjs` (the docs checker) also runs in the Vitest `packages` project.
 - Component and store tests (Vitest, jsdom, Testing Library) in `apps/web/src`. Web code is not in the coverage gate.
 - Playwright e2e for the acceptance checks in the PRD.
 - A docs check and a bundle size gate.
@@ -19,7 +19,7 @@ None persisted. Test hooks expose app state to Playwright (see Code map).
 
 Config:
 
-- [vitest.config.ts](../../vitest.config.ts) - two projects, `packages` (node, `packages/*/src/**/*.test.ts` and `scripts/*.test.mjs`) and `web` (jsdom, `apps/web/src/**/*.test.{ts,tsx}`, setup file); coverage over geometry, units and schema with a 90% line threshold.
+- [vitest.config.ts](../../vitest.config.ts) - two projects, `packages` (node, `packages/*/src/**/*.test.ts` and `scripts/*.test.mjs`) and `web` (jsdom, `apps/web/src/**/*.test.{ts,tsx}`, setup file); coverage over geometry, units, schema and calibration with a 90% line threshold.
 - [setup.ts](../../apps/web/src/test/setup.ts) - jsdom setup. [package.json](../../package.json) - root scripts.
 - [eslint.config.js](../../eslint.config.js) - lint, including the package-boundary rule.
 - [ci.yml](../../.github/workflows/ci.yml) - the pipeline.
@@ -34,7 +34,7 @@ E2E:
 
 - [playwright.config.ts](../../e2e/playwright.config.ts) - Chromium, 1600 x 900, SwiftShader flags, web server `pnpm -F web preview` on port 4173.
 - [helpers.ts](../../e2e/helpers.ts) - `RpHooks`, `openApp`, `reloadApp`, `clickAt`, `dragMm`, `drawChain`, `drawStandardRoom`, `waitSaved`.
-- Specs: [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts), [helpers-off.spec.ts](../../e2e/helpers-off.spec.ts), [history-menu.spec.ts](../../e2e/history-menu.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts), [layout-modes.spec.ts](../../e2e/layout-modes.spec.ts), [layout-resize.spec.ts](../../e2e/layout-resize.spec.ts), [length-mode.spec.ts](../../e2e/length-mode.spec.ts), [linked-library.spec.ts](../../e2e/linked-library.spec.ts), [materials-apply.spec.ts](../../e2e/materials-apply.spec.ts), [materials.spec.ts](../../e2e/materials.spec.ts), [notch.spec.ts](../../e2e/notch.spec.ts), [persistence.spec.ts](../../e2e/persistence.spec.ts), [plan-cursor.spec.ts](../../e2e/plan-cursor.spec.ts), [plan-footprints.spec.ts](../../e2e/plan-footprints.spec.ts), [property-hints.spec.ts](../../e2e/property-hints.spec.ts), [room-shell.spec.ts](../../e2e/room-shell.spec.ts), [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts), [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts), [theme.spec.ts](../../e2e/theme.spec.ts), [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [wall-snapping.spec.ts](../../e2e/wall-snapping.spec.ts).
+- Specs: [cabinet-resize.spec.ts](../../e2e/cabinet-resize.spec.ts), [helpers-off.spec.ts](../../e2e/helpers-off.spec.ts), [history-menu.spec.ts](../../e2e/history-menu.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts), [layout-modes.spec.ts](../../e2e/layout-modes.spec.ts), [layout-resize.spec.ts](../../e2e/layout-resize.spec.ts), [length-mode.spec.ts](../../e2e/length-mode.spec.ts), [linked-library.spec.ts](../../e2e/linked-library.spec.ts), [materials-apply.spec.ts](../../e2e/materials-apply.spec.ts), [materials-photo.spec.ts](../../e2e/materials-photo.spec.ts), [materials.spec.ts](../../e2e/materials.spec.ts), [notch.spec.ts](../../e2e/notch.spec.ts), [persistence.spec.ts](../../e2e/persistence.spec.ts), [plan-cursor.spec.ts](../../e2e/plan-cursor.spec.ts), [plan-footprints.spec.ts](../../e2e/plan-footprints.spec.ts), [property-hints.spec.ts](../../e2e/property-hints.spec.ts), [room-shell.spec.ts](../../e2e/room-shell.spec.ts), [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts), [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts), [theme.spec.ts](../../e2e/theme.spec.ts), [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [wall-snapping.spec.ts](../../e2e/wall-snapping.spec.ts).
 - Fixtures: [make-sofa-glb.mjs](../../e2e/fixtures/make-sofa-glb.mjs) builds `sofa.glb`. [make-compressed-glbs.mjs](../../e2e/fixtures/make-compressed-glbs.mjs) compresses it into `sofa-draco.glb` and `sofa-meshopt.glb` (run by hand with `node e2e/fixtures/make-compressed-glbs.mjs`; it needs the `@gltf-transform/*`, `draco3dgltf` and `meshoptimizer` devDependencies, and the outputs are committed). Only fixtures we generated are committed, never third-party models. Real Draco decoding needs a Worker, which jsdom lacks, so it is covered by [sofa-import.spec.ts](../../e2e/sofa-import.spec.ts) and not by Vitest.
 
 Scripts:
@@ -53,7 +53,7 @@ Scripts:
 ## Rules and invariants
 
 - Test hooks exist only in builds made with Vite mode `e2e` (`vite build --mode e2e`), which only `pnpm build:e2e` uses. [vite.config.ts](../../apps/web/vite.config.ts) maps that mode to `import.meta.env.VITE_E2E = '1'` through `define`, so no `.env` file (git-ignored) and no shell variable syntax are needed and the script works on Windows, macOS and Linux. Other modes use `process.env.VITE_E2E` if set, else empty. `pnpm build` is the production build and drops them. `scripts/check-bundle.mjs` (`pnpm bundle-check`) fails if `__RP_TEST__` appears in any `dist/assets/*.js`, so run it right after `pnpm build`; CI and `pnpm check` build the e2e variant only afterwards.
-- Unit tests for `geometry`, `units` and `schema` keep 90% line coverage.
+- Unit tests for `geometry`, `units`, `schema` and `calibration` keep 90% line coverage.
 - Component tests cover key UI; e2e tests cover the PRD acceptance checks.
 - E2E port note: Playwright serves the preview on port 4173 and reuses a server that is already listening there when not in CI. A stale preview from an older build, or another project on that port, makes specs run against the wrong build. Stop it before running `pnpm e2e` if results look wrong.
 - After any reload, use `reloadApp` before sending keys. A bare `page.reload()` can return while the store already holds the project but the shortcut listener is not attached yet.

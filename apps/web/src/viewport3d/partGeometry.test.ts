@@ -53,3 +53,54 @@ describe('partGeometry', () => {
     expect(partGeometry({ kind: 'mesh', assetId: 'a', size: { x: 1, y: 1, z: 1 } })).toBeNull();
   });
 });
+
+describe('part UVs are metres', () => {
+  const range = (g: BufferGeometry, axis: 0 | 1): number => {
+    const uv = g.getAttribute('uv');
+    const values = Array.from({ length: uv.count }, (_, i) =>
+      axis === 0 ? uv.getX(i) : uv.getY(i),
+    );
+    return Math.max(...values) - Math.min(...values);
+  };
+
+  it('spans each box face by its real size', () => {
+    const g = partGeometry({ kind: 'box', size: { x: 1200, y: 800, z: 600 } })!;
+    const uv = g.getAttribute('uv');
+    const index = g.getIndex()!;
+    // the +x face (group 0) spans depth by height, +y (group 2) width by depth, +z (group 4) width by height
+    const spans = g.groups.map((grp) => {
+      const us: number[] = [];
+      const vs: number[] = [];
+      for (let i = grp.start; i < grp.start + grp.count; i++) {
+        us.push(uv.getX(index.getX(i)));
+        vs.push(uv.getY(index.getX(i)));
+      }
+      return [Math.max(...us) - Math.min(...us), Math.max(...vs) - Math.min(...vs)];
+    });
+    expect(spans[0]).toEqual([expect.closeTo(0.6), expect.closeTo(0.8)]);
+    expect(spans[2]).toEqual([expect.closeTo(1.2), expect.closeTo(0.6)]);
+    expect(spans[4]).toEqual([expect.closeTo(1.2), expect.closeTo(0.8)]);
+    expect(spans[5]).toEqual(spans[4]);
+  });
+
+  it('wraps a cylinder side by its circumference and its caps by the diameter', () => {
+    const g = partGeometry({ kind: 'cylinder', radius: 250, height: 700 })!;
+    const uv = g.getAttribute('uv');
+    const index = g.getIndex()!;
+    const side = g.groups[0]!;
+    const us: number[] = [];
+    for (let i = side.start; i < side.start + side.count; i++) us.push(uv.getX(index.getX(i)));
+    expect(Math.max(...us) - Math.min(...us)).toBeCloseTo(2 * Math.PI * 0.25, 5);
+    expect(range(g, 1)).toBeCloseTo(0.7, 5);
+    const cap = g.groups[1]!;
+    const capU: number[] = [];
+    for (let i = cap.start; i < cap.start + cap.count; i++) capU.push(uv.getX(index.getX(i)));
+    expect(Math.max(...capU) - Math.min(...capU)).toBeLessThanOrEqual(0.5 + 1e-6);
+  });
+
+  it('keeps extruded shapes in metres already', () => {
+    const g = partGeometry(lshape)!;
+    expect(range(g, 0)).toBeLessThanOrEqual(0.8 + 1e-6);
+    expect(range(g, 0)).toBeGreaterThan(0.5);
+  });
+});

@@ -1,5 +1,9 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { DEFAULT_ROUGHNESS } from '@rp/schema';
+import { PHOTO_ACCEPT } from '../materials/photoImport';
+import { useSwatchBackground } from '../materials/thumbnails';
+import { uploadPhoto } from '../materials/uploadPhoto';
+import { useUiStore } from '../store/uiStore';
 import {
   addColorMaterial,
   materialColorHex,
@@ -109,8 +113,10 @@ const MaterialRow = memo(function MaterialRow({ id }: { id: string }) {
     if (current?.source.kind !== 'color' || current.source.hex === hex) return;
     void updateMaterial(id, { source: { kind: 'color', hex } });
   });
+  const swatchBackground = useSwatchBackground(material);
   if (!material) return null;
   const hex = materialColorHex(material);
+  const swatch = swatchBackground ?? hex;
   const isColour = material.source.kind === 'color';
   const shownName = name ?? material.name;
   const commitName = () => {
@@ -120,7 +126,11 @@ const MaterialRow = memo(function MaterialRow({ id }: { id: string }) {
   };
   return (
     <li className="material-row" data-testid="material-row" data-material-id={id}>
-      <span className="swatch" style={{ background: hex }} data-testid={`material-swatch-${id}`} />
+      <span
+        className="swatch"
+        style={{ background: swatch }}
+        data-testid={`material-swatch-${id}`}
+      />
       <input
         type="text"
         className="material-name"
@@ -162,7 +172,22 @@ const MaterialRow = memo(function MaterialRow({ id }: { id: string }) {
           onCommit={hexSave.flush}
         />
       ) : (
-        <span className="hint">Photo</span>
+        <>
+          <span className="hint">Photo</span>
+          <button
+            type="button"
+            data-testid={`material-calibrate-${id}`}
+            onClick={() => {
+              if (material.source.kind === 'photo')
+                useUiStore.getState().openCalibration({
+                  originalAssetId: material.source.originalAssetId,
+                  materialId: id,
+                });
+            }}
+          >
+            Calibrate again
+          </button>
+        </>
       )}
       <button
         type="button"
@@ -183,6 +208,35 @@ export default function MaterialsDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [hex, setHex] = useState(DEFAULT_HEX);
   const canAdd = name.trim() !== '' && HEX.test(hex);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  /** Stores the photo and opens the calibration popup; only the first file is used. */
+  const upload = async (files: FileList | File[] | null) => {
+    const list = files ? Array.from(files) : [];
+    const file = list[0];
+    if (!file || busy) return;
+    setBusy(true);
+    setUploadError(null);
+    const result = await uploadPhoto(file);
+    setBusy(false);
+    if (!result.ok) {
+      setUploadError(result.error);
+      return;
+    }
+    if (list.length > 1)
+      setUploadError('Only the first photo was opened. Upload the others one at a time.');
+    useUiStore.getState().openCalibration({
+      originalAssetId: result.originalAssetId,
+      name: result.name,
+    });
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    void upload(e.dataTransfer.files);
+  };
 
   return (
     <div
@@ -190,6 +244,17 @@ export default function MaterialsDialog({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-label="Materials"
       data-testid="materials-dialog"
+      data-dragging={dragging || undefined}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={onDrop}
     >
       <h3>Materials</h3>
       {ids.length === 0 ? (
@@ -203,6 +268,30 @@ export default function MaterialsDialog({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       )}
+      <div className="field material-upload">
+        <label htmlFor="photo-upload">New photo material</label>
+        <input
+          id="photo-upload"
+          type="file"
+          accept={PHOTO_ACCEPT}
+          data-testid="photo-upload"
+          disabled={busy}
+          onChange={(e) => {
+            void upload(e.target.files);
+            e.target.value = '';
+          }}
+        />
+        <p className="hint">
+          {busy
+            ? 'Reading the photo…'
+            : 'JPG, PNG, WebP or HEIC. Choose a file, or drop one on this window.'}
+        </p>
+        {uploadError && (
+          <p className="warn" role="alert" data-testid="upload-error">
+            {uploadError}
+          </p>
+        )}
+      </div>
       <form
         className="field material-add"
         onSubmit={(e) => {

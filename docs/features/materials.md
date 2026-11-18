@@ -1,14 +1,23 @@
 # Materials
 
-Status: Partial. PRD: [Textures and calibration](../PRD.md#textures-and-calibration). Related: [library.md](library.md), [projects-and-persistence.md](projects-and-persistence.md), [app-shell.md](app-shell.md), [viewport-3d.md](viewport-3d.md), [rooms.md](rooms.md), [walls.md](walls.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md), [objects.md](objects.md), [derived-state-and-workers.md](derived-state-and-workers.md), [history.md](history.md).
+Status: Built. PRD: [Textures and calibration](../PRD.md#textures-and-calibration). Related: [library.md](library.md), [projects-and-persistence.md](projects-and-persistence.md), [app-shell.md](app-shell.md), [viewport-3d.md](viewport-3d.md), [rooms.md](rooms.md), [walls.md](walls.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md), [objects.md](objects.md), [derived-state-and-workers.md](derived-state-and-workers.md), [history.md](history.md), [calibration pipeline](../TECH_SPEC.md#texture-calibration).
 
 ## Purpose
 
-A global material library, separate from any project, that holds the user's surface materials. The library starts empty. Today the only kind that can be made is a colour fill (a hex colour plus roughness, for painted walls), through the Materials dialog (toolbar Materials button). Materials can be listed, renamed, recoloured, given a roughness (slider from Matte on the left to Gloss on the right) and deleted.
+A global material library, separate from any project, that holds the user's surface materials. The library starts empty. Two kinds can be made, through the Materials dialog (toolbar Materials button):
 
-A library material can be applied to a wall face, a floor, a ceiling section, a whole object or a single part, with a `MaterialPicker` (a select of the library by name with a swatch, "None / default", and a "Manage materials" link that opens the dialog). The 3D view draws colour fills with the material's colour and roughness. Applying is a project commit (undoable); editing a material in the library is not.
+- A colour fill: a hex colour plus roughness, for painted walls.
+- A photo material: an uploaded photo (JPG, PNG, WebP or HEIC) that the calibration popup turns into a real-scale texture. The popup opens on every upload and again from "Calibrate again" on a photo row. Materials can be listed, renamed, given a roughness (slider from Matte on the left to Gloss on the right), recoloured (colour fills), recalibrated (photo materials) and deleted.
 
-Differences from the PRD: photo materials and the calibration popup are not built, so a photo material (which cannot be created yet) would draw as the flat grey fallback. The data model already carries the full photo shape and calibration settings so later work needs no schema change.
+A library material can be applied to a wall face, a floor, a ceiling section, a whole object or a single part, with a `MaterialPicker` (a select of the library by name with a swatch, "None / default", and a "Manage materials" link that opens the dialog). The 3D view draws colour fills with the material's colour and roughness, and photo materials with their albedo and normal textures at the real size (1 UV unit is 1 m, so a 60 x 60 cm tile shows exactly 6 tiles across 360 cm). Applying is a project commit (undoable); editing a material in the library is not.
+
+Differences from the PRD and TECH_SPEC:
+
+- Albedo and normal outputs are stored as WebP blobs, not KTX2; GPU size selection by quality level comes with M4 and M5. See Known gaps.
+- Quality levels do not exist yet, so the relief normal map is always generated when relief is above 0.
+- The calibration is a pure CPU pipeline in a Web Worker, not GPU shader passes. The result is the same sequence of steps.
+- There is no AI de-lighting. Neutral light is manual: the eyedropper and an exposure slider. The albedo is stored without scene light baked in.
+- Calibration is not blocked on small screens (the PRD calls it desktop-only); like the rest of the app it just wants a wide window.
 
 ## Data model
 
@@ -23,9 +32,21 @@ Differences from the PRD: photo materials and the calibration popup are not buil
   - object or part: `Part.materialId` (applying to an object sets it on every part).
 - A missing key means "none / default"; the field is deleted, never set to `undefined`.
 - Dexie table `materials` (key `id`), added in database version 2 in [db.ts](../../apps/web/src/persistence/db.ts).
+- A photo material references three assets in the `assets` table by content hash (see [projects-and-persistence.md](projects-and-persistence.md)): `originalAssetId` (the uploaded photo, downscaled so its long side is at most 4096 px, kept so calibration can be redone), `albedoAssetId` (the baked colour texture, WebP, sRGB) and optional `normalAssetId` (the baked relief normal map, WebP, absent when relief is 0). The albedo has the neutral-light correction applied but no scene light: nothing about the lamp the photo was taken under is in it, so the lights of the scene decide how it looks.
+- `PhotoMaterialInput` in [materialStore.ts](../../apps/web/src/store/materialStore.ts): what the popup passes to `addPhotoMaterial` and `updatePhotoMaterial`.
+- `useUiStore.calibration {originalAssetId, materialId?, name?}`: the open popup. UI only, never saved.
 - `useMaterials {items: Record<Id, Material>, loaded, set}` in [materialStore.ts](../../apps/web/src/store/materialStore.ts).
 
 ## Code map
+
+Calibration package (pure pixel math on RGBA buffers; no DOM, canvas or three.js), `packages/calibration`:
+
+- [homography.ts](../../packages/calibration/src/homography.ts) - `solveHomography` (3x3 from four point pairs), `applyHomography`, `isValidQuad`, `quadAspect`, `sizeFromLine` (line over a known length to `realSize`, using the aspect of the flattened quad).
+- [resample.ts](../../packages/calibration/src/resample.ts) - `flatten`: bilinear resampling of the quad into a rectangle.
+- [light.ts](../../packages/calibration/src/light.ts) - `neutralGain` (eyedropper area to per-channel gain, in linear light) and `applyLight` (gain and exposure).
+- [evenOut.ts](../../packages/calibration/src/evenOut.ts) - `boxBlur` (separable running sums, O(n)) and `evenOut`.
+- [colour.ts](../../packages/calibration/src/colour.ts) - `adjustHueSaturation`. [seamless.ts](../../packages/calibration/src/seamless.ts) - `makeSeamless` (offset by half, cross-fade the seams, offset back). [relief.ts](../../packages/calibration/src/relief.ts) - `normalMap` (Sobel on luminance) and `shadeRelief` (the preview's fixed light).
+- [pipeline.ts](../../packages/calibration/src/pipeline.ts) - `calibrate` runs the steps in the tech spec's order; `outputSize`, `PREVIEW_SIDE` (1024), `MAX_TEXTURE_SIDE` (4096). [image.ts](../../packages/calibration/src/image.ts) - `RgbaImage`, sRGB tables, `downscale`. [scale.ts](../../packages/calibration/src/scale.ts) - `textureRepeat`, `tilesAcross`.
 
 Schema:
 
@@ -33,25 +54,30 @@ Schema:
 
 Web persistence:
 
+- [assets.ts](../../apps/web/src/persistence/assets.ts) - `putAssets` (one read-write transaction: a keys-only existence check, so stored blobs are not loaded, and one `bulkPut`) stores the photo and the baked textures; `loadAssets` reads a batch.
 - [materials.ts](../../apps/web/src/persistence/materials.ts) - `listMaterials` (one bulk read, invalid rows skipped), `putMaterial`, `putMaterials`, `deleteMaterial` (variadic, one bulk transaction).
 - [db.ts](../../apps/web/src/persistence/db.ts) - Dexie version 2.
 
 Web store:
 
-- [materialStore.ts](../../apps/web/src/store/materialStore.ts) - `loadMaterials`, `addColorMaterial`, `updateMaterial`, `renameMaterial`, `removeMaterial`, the per-entity selector `useMaterial(id)`, `selectMaterialIds`, and `materialColorHex(material | undefined)`, the flat colour later renderers use (grey `#cccccc` for photo or missing materials).
+- [materialStore.ts](../../apps/web/src/store/materialStore.ts) - `loadMaterials`, `addColorMaterial`, `updateMaterial`, `renameMaterial`, `removeMaterial`, `addPhotoMaterial` and `updatePhotoMaterial` (build and validate a photo material with `materialSchema`, then write through the same queue), the per-entity selector `useMaterial(id)`, `selectMaterialIds`, and `materialColorHex(material | undefined)`, the flat colour used for swatches and as the fallback while textures load (grey `#cccccc` for photo or missing materials).
 
 Web UI:
 
-- [MaterialsDialog.tsx](../../apps/web/src/app/MaterialsDialog.tsx) - the dialog (default export, lazy-loaded): `MaterialRow` per material, add form.
+- [MaterialsDialog.tsx](../../apps/web/src/app/MaterialsDialog.tsx) - the dialog (default export, lazy-loaded): `MaterialRow` per material (thumbnail swatch, "Calibrate again" on photo rows), the colour add form, the photo file input and drag and drop onto the dialog.
+- [CalibrationDialog.tsx](../../apps/web/src/materials/CalibrationDialog.tsx) - the calibration popup (default export, lazy-loaded, `role="dialog"` named "Calibrate material"); owns the draft, the worker engine, the debounced preview and Save. [PhotoView.tsx](../../apps/web/src/materials/PhotoView.tsx) (photo, four draggable and keyboard-nudgeable corner handles, draw-line and eyedropper modes), [SamplePreview.tsx](../../apps/web/src/materials/SamplePreview.tsx) (the before and after on a sample surface, tiled at the real size, with a compare slider), [CalibrationControls.tsx](../../apps/web/src/materials/CalibrationControls.tsx) (one section per row of the PRD table, plus Tiling), [calibrationDraft.ts](../../apps/web/src/materials/calibrationDraft.ts) (draft defaults, typed size parsing, size from a line).
+- [photoImport.ts](../../apps/web/src/materials/photoImport.ts) - `preparePhoto`: type check, lazy HEIC conversion (`heic2any`, imported only for HEIC files), downscale to 4096 px, friendly `PhotoError`s. [uploadPhoto.ts](../../apps/web/src/materials/uploadPhoto.ts) - `uploadPhoto` prepares and stores the original. [imageCodec.ts](../../apps/web/src/materials/imageCodec.ts) and [photoCanvas.ts](../../apps/web/src/materials/photoCanvas.ts) - decode and encode helpers (OffscreenCanvas where it exists).
+- [thumbnails.ts](../../apps/web/src/materials/thumbnails.ts) - `useSwatchBackground`: a 48 px thumbnail of the albedo, decoded straight to that size, with batched asset reads and a cache per asset.
+- [calibrationClient.ts](../../apps/web/src/materials/calibrationClient.ts) - `createCalibrationEngine`: the page side of the worker (see [derived-state-and-workers.md](derived-state-and-workers.md)).
 - [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - the `open-materials` button. [Shell.tsx](../../apps/web/src/app/Shell.tsx) - toggle state and `Suspense`-wrapped lazy mount.
-- [bootstrap.ts](../../apps/web/src/app/bootstrap.ts) - `bootstrap` calls `loadMaterials` before opening a project.
+- [bootstrap.ts](../../apps/web/src/app/bootstrap.ts) - `bootstrap` calls `loadMaterials` before opening a project. [Shell.tsx](../../apps/web/src/app/Shell.tsx) also mounts the lazy `CalibrationDialog` while `uiStore.calibration` is set.
 
 Applying:
 
 - [surfaceMaterials.ts](../../apps/web/src/store/surfaceMaterials.ts) - the apply actions `setFaceMaterial`, `setRoomWallsMaterial`, `setFloorMaterial`, `setCeilingMaterial`, `setObjectMaterial`, `setPartMaterial` (one `commit` each, `null` clears), and the read selectors `faceMaterialOf`, `faceHasRoom`, `floorMaterialOf`, `roomWallsMaterialOf`, `objectMaterialOf` (returns `MIXED_MATERIAL` when parts differ), `hasPaintableParts`.
 - [MaterialPicker.tsx](../../apps/web/src/app/MaterialPicker.tsx) - the reusable picker. Used in `WallPanel` (per face) and `CeilingPanel` in [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx), `RoomPanel` (floor, and "All walls of this room"), `ObjectInspector` (whole object, and the part view), and `MultiSelectPanel` (all selected objects).
-- [uiStore.ts](../../apps/web/src/store/uiStore.ts) - `materialsOpen`, `setMaterialsOpen`: whether the dialog is open, shared by the toolbar button and the picker's link.
-- 3D: [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) (`syncGroups`, `restyleGroups`, `materialGroupsInfo`), [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) (`PartMesh`), and the worker path described in [derived-state-and-workers.md](derived-state-and-workers.md).
+- [uiStore.ts](../../apps/web/src/store/uiStore.ts) - `materialsOpen`, `setMaterialsOpen`: whether the dialog is open, shared by the toolbar button and the picker's link; `calibration`, `openCalibration`, `closeCalibration`: the popup.
+- 3D: [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) (`syncGroups`, `restyleGroups`, `materialGroupsInfo`), [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) (`PartMesh`), [textureCache.ts](../../apps/web/src/viewport3d/textureCache.ts) (`textureCache`: GPU textures per photo material), [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) (metre UVs), and the worker path described in [derived-state-and-workers.md](derived-state-and-workers.md).
 
 ## Key flows
 
@@ -74,32 +100,56 @@ Applying:
 - Every apply is exactly one commit, also "All walls of this room" and applying to several selected objects. Setting the value a surface already has commits nothing.
 - Geometry stays merged per material: draw calls are the number of distinct material ids in use per surface type (walls, floors, ceilings), not the number of faces or rooms.
 - Lengths in a material (`realSize`, scale line) are integer mm.
-- The dialog is a lazy chunk and must stay out of the start-up bundle.
+- The dialogs, the calibration worker and the HEIC decoder are lazy chunks and must stay out of the start-up bundle. `heic2any` is imported only when a HEIC file arrives.
+- The calibration steps run in the order of the tech spec: perspective, scale (the real size sets the flattened aspect), neutral light, even out, hue and saturation, seamless, relief. Roughness is a scalar on the material and plays no part.
+- 1 UV unit is 1 m on walls, floors, ceilings and on every parametric part, so `texture.repeat = 1000 / realSize` (mm) per axis gives the real size everywhere.
+- The albedo never contains scene light: only the neutral-light gain and exposure the user set. Which light a render uses is decided by the scene.
+- If the calibration worker crashes, fails to load or sends an unreadable message, `calibrationClient` terminates it, rejects the pending load and every pending bake, resolves running and waiting previews to null, and fails later requests at once. The popup then shows its load error ("This photo could not be opened...") or its save error ("Calibration failed..."), and Cancel, Reset and Escape work again. There is no fallback to the main thread after such a failure.
+- The line tools (the "Draw a line" mode and the "Line length" field) stay disabled until the photo is decoded, because the size from a line depends on the photo's pixel size. When the photo arrives, a saved line decides the size again.
+- No per-pixel work runs on the main thread. The preview and the bake run in the calibration worker (the page only draws a frame), the original is decoded at most once per bake, and the full-size pixels are released when the bake ends. The page keeps only the 1024 px display canvas.
+- Textures: one batched `loadAssets` for all materials that need them, one set of GPU textures per photo material, disposed when the material is deleted or its photo or tiling changes, never recreated for a repeat change. Tiling `repeat` and `mirror` wrap that way; `stretch` clamps, so the texture is placed once at its real size.
+- Assets are content addressed and shared, so calibrating again never deletes the previous albedo or normal asset (see Known gaps).
+- The material's original photo is kept at its stored size (at most 4096 px) in the `assets` table, so Calibrate again re-runs the whole pipeline from it.
 
 ## Tests
 
 - [materials.test.ts](../../packages/schema/src/materials.test.ts) - schema, factory, calibration ranges.
 - [materials.test.ts](../../apps/web/src/persistence/materials.test.ts) - list, put, delete, invalid rows, the version 1 to 2 upgrade keeping data.
-- [materialStore.test.ts](../../apps/web/src/store/materialStore.test.ts) - actions, storage failure, no history entries, overlapping updates, fallback colour.
+- [materialStore.test.ts](../../apps/web/src/store/materialStore.test.ts) - actions, photo materials (add, update, validation), storage failure, no history entries, overlapping updates, fallback colour.
 - [surfaceMaterials.test.ts](../../apps/web/src/store/surfaceMaterials.test.ts) - every apply action (labels, one commit, undo, clearing, locked and mesh parts), face materials following splits and room changes, `computeDirty` for each surface, `sliceOf`.
 - [faces.test.ts](../../packages/schema/src/faces.test.ts) - face keys, document round trip, the new integrity checks.
 - [MaterialPicker.test.tsx](../../apps/web/src/app/MaterialPicker.test.tsx) - the picker and its use in the wall, room, ceiling, object, part and multi-selection panels.
 - [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - one mesh per material id, fallback colours, disposal, restyle without touching geometry. Grouping in the worker is tested in [geometryCore.test.ts](../../apps/web/src/workers/geometryCore.test.ts), [meshCache.test.ts](../../apps/web/src/viewport3d/meshCache.test.ts) and [walls.test.ts](../../packages/geometry/src/walls.test.ts).
 - [MaterialsDialog.test.tsx](../../apps/web/src/app/MaterialsDialog.test.tsx) - empty state, add, rename, roughness and colour edits, delete.
+- [calibration.test.ts](../../packages/calibration/src/calibration.test.ts) - homography, flatten, scale from a line, the 60 cm tile on a 360 cm floor (6 tiles), neutral gain (the picked area ends up grey), even out, hue and saturation, seamless (opposite edges match), Sobel normal map, relief preview shading, downscale, the whole pipeline (a yellow cast removed at the picked point).
+- [calibrationCore.test.ts](../../apps/web/src/workers/calibrationCore.test.ts) - the worker core with a fake codec: load, 1024 px preview, full-resolution bake, no normal map without relief, error responses. [calibrationClient.test.ts](../../apps/web/src/materials/calibrationClient.test.ts) - the engine with and without `Worker`: one preview in flight, stale answers dropped, bake, errors, a worker that crashes or sends an unreadable message, dispose.
+- [photoImport.test.ts](../../apps/web/src/materials/photoImport.test.ts), [uploadPhoto.test.ts](../../apps/web/src/materials/uploadPhoto.test.ts) - accepted types, downscale to 4096 px, lazy HEIC, friendly errors, content-addressed storage.
+- [CalibrationDialog.test.tsx](../../apps/web/src/materials/CalibrationDialog.test.tsx), [SamplePreview.test.tsx](../../apps/web/src/materials/SamplePreview.test.tsx), [calibrationDraft.test.ts](../../apps/web/src/materials/calibrationDraft.test.ts), [thumbnails.test.ts](../../apps/web/src/materials/thumbnails.test.ts), [MaterialsDialog.photo.test.tsx](../../apps/web/src/app/MaterialsDialog.photo.test.tsx) - the popup's states (loading, load error, controls, size errors, keyboard and pointer corners, line, eyedropper, save, calibrate again, reset, cancel, failures), line tools off until the photo is decoded, the sample surface (tiling, and every quadrant of the mirrored tile), the upload UI and Calibrate again.
+- [textureCache.test.ts](../../apps/web/src/viewport3d/textureCache.test.ts) - batched loading, repeat from the real size, disposal on removal and change, fallback while loading or for a missing asset, photo groups in the level. [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts) - metre UVs on parts.
 - [materials.spec.ts](../../e2e/materials.spec.ts) - add a colour material, reload, still listed.
+- [materials-photo.spec.ts](../../e2e/materials-photo.spec.ts) - upload a generated PNG, calibrate at 60 x 60 cm, save, apply to a 360 cm floor and see 6 tiles across through the test hook (`uvSpan` times `repeat`), reload and still see it, Calibrate again at 30 cm; an unreadable file shows a message.
 - [materials-apply.spec.ts](../../e2e/materials-apply.spec.ts) - apply a colour to a floor, a wall face, the ceiling, an object and a part, check the 3D material groups and colours, reload; a colour edit repaints with no geometry rebuild; undo, and a deleted material falling back to the default colour.
 
 ## Known gaps and decisions
 
-- Not built: photo upload (JPG, PNG, WebP, HEIC, 4096 px cap), the calibration popup and its shader pipeline, reopening calibration, relief and normal maps.
+- Decision: KTX2 is deferred. Albedo and normal are stored as WebP blobs and uploaded to the GPU at their baked size (up to 4096 px, never larger than the photo allows). TECH_SPEC's GPU size by quality level (512 to 4096, normal maps skipped at levels 1 and 2) comes with M4 and M5.
+- Decision: there are no quality levels yet, so the relief normal map is always generated when relief is above 0. The popup defaults relief to 0.5; relief 0 stores no normal map.
+- Decision: no AI de-lighting. Hard shadows and glare in the photo stay in the albedo; the popup tells people to shoot in even, indirect light.
+- Decision: the pipeline is CPU code in a worker (a 1024 px preview and one full-size bake), not GPU shader passes. The even-out step measures brightness on a coarse grid (about 128 px on the long side) and reads it back bilinearly.
+- Decision: the "Stretch" tiling clamps at the edge, so the texture is placed once at its real size; UVs are metres, not 0..1 per surface, so a texture cannot be fitted to a whole surface.
+- Known gap: the second PRD acceptance check (a yellow-lit photo looks white under Day and warm under Warm) cannot be run end to end, because light presets do not exist yet (see [environment-lighting.md](environment-lighting.md)). What is tested is the cause: after the eyedropper the picked area of the baked albedo is neutral grey, with no scene light in it ([calibration.test.ts](../../packages/calibration/src/calibration.test.ts)).
+- Known gap: Calibrate again leaves the previous albedo and normal assets in the `assets` table, and deleting a photo material leaves all three. Assets are content addressed and may be shared, nothing collects them yet (see [projects-and-persistence.md](projects-and-persistence.md)).
+- Known gap: the eyedropper, line and corners are pointer-driven; only the corner handles have keyboard control.
+- Known gap: the sample surface shows relief with one fixed light, in the preview image; the real normal map is only seen in the 3D view.
+- Known gap: only the first file of several is opened per upload.
+- Known gap: `preparePhoto` decodes the whole image before the 4096 px cap is applied, so a photo with extreme pixel dimensions can use a lot of memory during decoding. Decoding with a target size would bound it.
 - Known gap: exterior wall faces (faces that look into no room) cannot take a material. Their picker is disabled. Faces are stored per room variant, so a face needs a room.
 - Known gap: imported GLB mesh parts keep their embedded materials. Applying to an object skips them, the part picker is disabled for them, and "Imported models keep their own materials" is shown.
 - Known gap: skirting, crown, door and window frames, glass, bulkheads and the top and ends of a wall use fixed colours. Only the two large faces of a wall take the face material.
 - Known gap: no "apply to selected walls" for several walls at once; the wall panel handles one wall, and "All walls of this room" is the bulk route.
-- Photo materials render as the flat grey fallback (`materialColorHex`) until textures are built. A colour fill draws with its colour and roughness.
+- Photo materials render as the flat grey fallback (`materialColorHex`) while their textures load or if an asset is missing. A colour fill draws with its colour and roughness. Swatches show the albedo thumbnail once it is decoded.
 - Library items reference materials by id, because `PartTemplate` carries `materialId` (it is in `TEMPLATE_KEYS`). The material library is global, so a copy placed in the same browser keeps its look; in another browser the id is missing and the part draws in its default colour. Nothing is copied.
-- Not built: material export or import (`library.json` in the `.roomplan` zip), and thumbnails.
-- Decision: KTX2 compression of albedo and normal outputs is deferred to M4/M5; earlier work may store plain image assets.
+- Not built: material export or import (`library.json` in the `.roomplan` zip).
 - Decision: materials live in their own table and store, not in `library` or `Project`, so the project schema version does not change.
 - Deleting a material is not blocked by use. Dangling ids are kept in the project and draw in the default colour (see Rules and invariants); they are not cleaned up.
 - Applying is a project commit, so it is undoable and labelled; library edits are still not.
