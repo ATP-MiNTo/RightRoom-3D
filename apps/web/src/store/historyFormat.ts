@@ -24,7 +24,7 @@ type Kind =
   | 'boolean'
   | 'count'
   | 'percent'
-  | 'fraction'
+  | 'lumens'
   | 'kelvin'
   | { enum: Words };
 type Words = Readonly<Record<string, string>>;
@@ -58,7 +58,8 @@ const FIELDS: Record<string, [label: string, kind: Kind]> = {
   on: ['Power', 'boolean'],
   preset: ['Colour', { enum: LIGHT_PRESET_LABEL }],
   kelvin: ['Temperature', 'kelvin'],
-  brightness: ['Brightness', 'fraction'],
+  lumens: ['Brightness', 'lumens'],
+  tilt: ['Tilt', 'angle'],
   beamAngle: ['Beam angle', 'angle'],
 };
 
@@ -84,8 +85,8 @@ function formatValue(kind: Kind, v: unknown): string | null {
       return num(v) ? `${Math.round(v * 10) / 10}°` : null;
     case 'percent':
       return num(v) ? `${v}%` : null;
-    case 'fraction':
-      return num(v) ? `${Math.round(v * 100)}%` : null;
+    case 'lumens':
+      return num(v) ? `${Math.round(v)} lm` : null;
     case 'kelvin':
       return num(v) ? `${Math.round(v)} K` : null;
     case 'count':

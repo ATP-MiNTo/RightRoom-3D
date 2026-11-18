@@ -9,6 +9,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useObjectIds } from '../store/selectors';
 import { LevelGeometry } from './LevelGeometry';
 import { Lights } from './Lights';
+import { MoveLamp3d } from './MoveLamp3d';
 import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
 import { startGeometry } from './geometryClient';
@@ -55,6 +56,7 @@ function Scene({ redrawKey }: { redrawKey: string }) {
       <LayoutRedraw redrawKey={redrawKey} />
       <Lights />
       <MoveObject3d />
+      <MoveLamp3d />
       <LevelGeometry />
       {ids.map((id) => (
         <ObjectMesh key={id} id={id} />

@@ -6,7 +6,7 @@ Status: Partial. PRD: [Ceiling sections](../PRD.md#room-builder). Related: [room
 
 The ceiling tool (S) draws rectangular flat sections at the height set in the toolbar (default 2400 mm). A new section cuts whatever it overlaps (newest wins). After any structural edit sections are clipped to room polygons, and uncovered room area gets a 2700 mm section. Where two sections of different height share an edge, the step is a vertical bulkhead. Walls are split at section edges and take the taller side's height. The plan labels each section with its height, and the Ceiling panel edits the height (1500 to 6000 mm). A selected room's panel edits the room's ceiling height, lists the sections that overlap it and draws new ones inside it.
 
-Differences from the PRD: sections are rectangles (L shapes come only from clipping), there is no 3D height gauge, and no way to delete a section. A section can take a library material. Sloped sections are schema only.
+Differences from the PRD: sections are rectangles (L shapes come only from clipping), there is no 3D height gauge, and no way to delete a section. A section can take a library material. Sloped sections are schema only; the only runtime reader is lamp placement, which evaluates the plane (`planeHeightAt`) to hang a lamp under it (see [environment-lighting.md](environment-lighting.md)).
 
 ## Data model
 

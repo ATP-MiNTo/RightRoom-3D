@@ -72,7 +72,11 @@ interface RpHooks {
         on: boolean;
         preset: string;
         kelvin: number;
-        brightness: number;
+        lumens: number;
+        tilt?: number;
+        length?: number;
+        yaw?: number;
+        beamAngle?: number;
         position: { x: number; y: number; z: number };
       }
     >;
@@ -89,17 +93,33 @@ interface RpHooks {
     moonElevation: number | null;
     lamps: Record<
       string,
-      { type: string; visible: boolean; intensity: number; castShadow: boolean; color: number[] }
+      {
+        type: string;
+        visible: boolean;
+        intensity: number;
+        castShadow: boolean;
+        color: number[];
+        at: number[];
+        aim: number[] | null;
+        width: number | null;
+      }
     >;
   };
+  topDownProbe: (
+    box: { minX: number; minY: number; maxX: number; maxY: number },
+    points: [number, number][],
+    withImage?: boolean,
+  ) => { lum: number[]; image: string | null } | null;
   getUi: () => {
     select: (kind: string, ids: string[]) => void;
     armedObject: string | null;
+    armedLight: string | null;
     selection: { kind: string; ids: string[] };
     lengthMode: 'inner' | 'centre';
   };
   getInnerLengths: () => Record<string, number>;
   objectClientPoint: (id: string) => { x: number; y: number } | null;
+  lampClientPoint: (id: string) => { x: number; y: number } | null;
   getHistory: () => { cursor: number; lastSeq: number };
   lastMeshUpdateMs: number;
   sceneVersion: number;

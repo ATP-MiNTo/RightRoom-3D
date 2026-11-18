@@ -339,14 +339,16 @@ function objectTarget(patches: Patch[], inverse: Patch[], c: DescribeContext): T
 const LIGHT_KEYS: [string, (l: LightSource) => unknown][] = [
   ['position.y', (l) => l.position.y],
   ['rotation.y', (l) => l.yaw],
+  ['length', (l) => l.length],
   ['on', (l) => l.on],
   ['preset', (l) => l.preset],
   ['kelvin', (l) => l.kelvin],
-  ['brightness', (l) => l.brightness],
+  ['lumens', (l) => l.lumens],
   ['beamAngle', (l) => l.beamAngle],
+  ['tilt', (l) => l.tilt],
 ];
 
-/** A lamp edit: a move first, then the first of height, swivel, power, colour, brightness, beam. */
+/** A lamp edit: a move first, then the first of height, swivel, strip length, power, colour, brightness, beam, tilt. */
 function lightTarget(patches: Patch[], inverse: Patch[], c: DescribeContext): Target | null {
   for (const id of idsAt(patches, 'lights')) {
     const op = wholeChange(patches, 'lights', id);

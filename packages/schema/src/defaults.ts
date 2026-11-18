@@ -7,7 +7,7 @@ export const DEFAULT_CEILING_HEIGHT = 2700;
 export function createEmptyProject(name: string, id: string = newId()): Project {
   const levelId = newId();
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id,
     name,
     units: 'metric',

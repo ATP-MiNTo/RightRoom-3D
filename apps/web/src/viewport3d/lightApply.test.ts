@@ -14,7 +14,16 @@ import { describe, expect, it } from 'vitest';
 import { LAMP_SHADOW_MAX, QUALITY_LEVELS } from '../lights/quality';
 import { shadowFit, type DirectionalRig } from '../lights/rig';
 import { FIXTURES, fixtureGeometry } from './lampFixtures';
-import { applyDirectional, applyLamp, applyShadowType, disposeShadow } from './lightApply';
+import {
+  CONE_VERTICES,
+  aimSpot,
+  applyDirectional,
+  applyLamp,
+  applyShadowType,
+  disposeShadow,
+  makeLampLight,
+  writeCone,
+} from './lightApply';
 
 const WHITE = { r: 1, g: 1, b: 1 };
 
@@ -61,6 +70,15 @@ describe('applyLamp', () => {
     const s = new SpotLight();
     applyLamp(s, WHITE, 5, 60, true, QUALITY_LEVELS[3]);
     expect(s.angle).toBeCloseTo(Math.PI / 6, 12);
+  });
+
+  it('resizes a strip in place to its length', () => {
+    const r = new RectAreaLight(0xffffff, 1, 1, 0.04);
+    applyLamp(r, WHITE, 10, 0, false, QUALITY_LEVELS[3], 2.5);
+    expect(r.width).toBe(2.5);
+    applyLamp(r, WHITE, 10, 0, false, QUALITY_LEVELS[3]);
+    expect(r.width).toBe(1);
+    expect(r.height).toBe(0.04);
   });
 
   it('leaves an area light without shadows', () => {
@@ -173,5 +191,87 @@ describe('lamp fixtures', () => {
     expect(fixtureGeometry({ geo: 'cylinder', size: [0.1, 0.2], pos: [0, 0, 0] }).type).toBe(
       'CylinderGeometry',
     );
+  });
+});
+
+describe('makeLampLight', () => {
+  it('makes the light type of each kind', () => {
+    expect(makeLampLight('strip')).toBeInstanceOf(RectAreaLight);
+    expect(makeLampLight('spot')).toBeInstanceOf(SpotLight);
+    expect(makeLampLight('pendant')).toBeInstanceOf(SpotLight);
+    for (const k of ['ceiling', 'wall', 'floor', 'table'] as const)
+      expect(makeLampLight(k)).toBeInstanceOf(PointLight);
+  });
+
+  it('puts every light at the origin of the lamp, a spot too (three starts it at y = 1)', () => {
+    // the regression behind "the pendant gives no light": a spot a metre above its anchor sat
+    // above the ceiling, whose shadow blacked out the beam
+    for (const k of ['ceiling', 'pendant', 'wall', 'floor', 'table', 'spot', 'strip'] as const) {
+      const l = makeLampLight(k);
+      expect([l.position.x, l.position.y, l.position.z], k).toEqual([0, 0, 0]);
+    }
+  });
+
+  it('starts a strip one metre long and 4 cm wide', () => {
+    const r = makeLampLight('strip') as RectAreaLight;
+    expect([r.width, r.height]).toEqual([1, 0.04]);
+  });
+});
+
+describe('aimSpot', () => {
+  it('points straight down at tilt 0 and leans towards +z as the tilt grows', () => {
+    const s = new SpotLight();
+    aimSpot(s, 0);
+    expect(s.target.position.x).toBeCloseTo(0, 9);
+    expect(s.target.position.y).toBeCloseTo(-1, 9);
+    expect(s.target.position.z).toBeCloseTo(0, 9);
+    aimSpot(s, 30);
+    expect(s.target.position.y).toBeCloseTo(-Math.cos(Math.PI / 6), 9);
+    expect(s.target.position.z).toBeCloseTo(Math.sin(Math.PI / 6), 9);
+    aimSpot(s, 80);
+    expect(s.target.position.length()).toBeCloseTo(1, 9);
+  });
+});
+
+describe('writeCone', () => {
+  const out = () => new Float32Array(CONE_VERTICES * 3);
+  const vertex = (a: Float32Array, i: number) => [a[i * 3]!, a[i * 3 + 1]!, a[i * 3 + 2]!];
+
+  it('draws a rim of the beam half-angle around the aim, and spokes from the apex', () => {
+    const a = out();
+    writeCone(a, 90, 0, 2);
+    // straight down, 90 degrees wide: rim radius = 2 * tan(45) = 2 at 2 m below
+    for (let i = 0; i < 48; i += 2) {
+      const [x, y, z] = vertex(a, i);
+      expect(Math.hypot(x!, z!)).toBeCloseTo(2, 5);
+      expect(y).toBeCloseTo(-2, 5);
+    }
+    // the last four segments start at the apex
+    for (let k = 0; k < 4; k++) expect(vertex(a, 48 + k * 2)).toEqual([0, 0, 0]);
+    expect(a.length).toBe(CONE_VERTICES * 3);
+  });
+
+  it('tilts the rim with the aim and keeps it a circle', () => {
+    const a = out();
+    writeCone(a, 60, 40, 1);
+    const t = (40 * Math.PI) / 180;
+    const centre = [0, -Math.cos(t), Math.sin(t)];
+    const radius = Math.tan(Math.PI / 6);
+    for (let i = 0; i < 48; i += 2) {
+      const v = vertex(a, i);
+      const d = Math.hypot(v[0]! - centre[0]!, v[1]! - centre[1]!, v[2]! - centre[2]!);
+      expect(d).toBeCloseTo(radius, 5);
+      // every rim point is at the same angle from the aim
+      const along = (v[0]! * 0 + v[1]! * centre[1]! + v[2]! * centre[2]!) / Math.hypot(...v);
+      expect(along).toBeCloseTo(Math.cos(Math.PI / 6), 5);
+    }
+  });
+
+  it('rewrites the same array in place', () => {
+    const a = out();
+    writeCone(a, 30, 0, 1);
+    const first = a.slice();
+    writeCone(a, 90, 0, 1);
+    expect(a).not.toEqual(first);
   });
 });

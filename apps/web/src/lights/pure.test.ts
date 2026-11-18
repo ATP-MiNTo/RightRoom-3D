@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { MOON_TINT, kelvinToLinearRgb, tintRgb } from '@rp/geometry';
-import { createEmptyProject } from '@rp/schema';
+import { LAMP_LUMENS, createEmptyProject } from '@rp/schema';
 import { chooseCasters, sameSet, type CasterCandidate } from './casters';
 import { CITIES, cityAt } from './cities';
 import {
   CANDELA_SCALE,
-  LAMP_LUMENS,
-  STRIP_LUMINANCE,
+  STRIP_LUMINANCE_PER_LM_M,
   isLit,
   lampColour,
   lampIntensity,
+  lampGlow,
+  lampLuxBelow,
+  lumensFromSlider,
+  niceLumens,
+  sliderFromLumens,
 } from './lampLight';
 import { LAMP_SHADOW_MAX, QUALITY_LEVELS } from './quality';
 import {
@@ -112,15 +116,13 @@ describe('lamp light', () => {
   const lamp = (over: Partial<Parameters<typeof lampIntensity>[0]> = {}) => ({
     kind: 'ceiling' as const,
     on: true,
-    brightness: 1,
+    lumens: LAMP_LUMENS.ceiling,
     ...over,
   });
 
-  it('is zero for a lamp that is off or at brightness 0', () => {
+  it('is zero for a lamp that is off', () => {
     expect(lampIntensity(lamp({ on: false }))).toBe(0);
-    expect(lampIntensity(lamp({ brightness: 0 }))).toBe(0);
     expect(isLit(lamp({ on: false }))).toBe(false);
-    expect(isLit(lamp({ brightness: 0 }))).toBe(false);
     expect(isLit(lamp())).toBe(true);
   });
 
@@ -131,8 +133,8 @@ describe('lamp light', () => {
     );
   });
 
-  it('grows linearly with brightness', () => {
-    expect(lampIntensity(lamp({ brightness: 0.5 }))).toBeCloseTo(lampIntensity(lamp()) / 2, 9);
+  it('grows linearly with lumens', () => {
+    expect(lampIntensity(lamp({ lumens: 800 }))).toBeCloseTo(lampIntensity(lamp()) / 2, 9);
   });
 
   it('concentrates a cone: a narrow beam is stronger than a wide one', () => {
@@ -154,9 +156,17 @@ describe('lamp light', () => {
     );
   });
 
-  it('gives an LED strip a luminance, not a candela', () => {
-    expect(lampIntensity(lamp({ kind: 'strip' }))).toBe(STRIP_LUMINANCE);
-    expect(lampIntensity(lamp({ kind: 'strip', brightness: 0.5 }))).toBe(STRIP_LUMINANCE / 2);
+  it('gives an LED strip a luminance per metre of its length, not a candela', () => {
+    const base = lampIntensity(lamp({ kind: 'strip', lumens: 800 }));
+    expect(base).toBeCloseTo(STRIP_LUMINANCE_PER_LM_M * 800, 9);
+    expect(lampIntensity(lamp({ kind: 'strip', lumens: 400 }))).toBeCloseTo(base / 2, 9);
+    // twice as long with the same lumens spreads them: half the luminance
+    expect(lampIntensity(lamp({ kind: 'strip', lumens: 800, length: 2000 }))).toBeCloseTo(
+      base / 2,
+      9,
+    );
+    // lumens per metre kept: same luminance
+    expect(lampIntensity(lamp({ kind: 'strip', lumens: 1600, length: 2000 }))).toBeCloseTo(base, 9);
   });
 
   it('colours a lamp by its temperature, bluer for Moon', () => {
@@ -165,6 +175,91 @@ describe('lamp light', () => {
     expect(lampColour({ preset: 'moon', kelvin: 4100 })).toEqual(
       tintRgb(kelvinToLinearRgb(4100), MOON_TINT),
     );
+  });
+
+  describe('calibration against the ambient', () => {
+    /** Scene irradiance on a floor point straight below a light `h` metres up. */
+    const below = (cd: number, h: number) => cd / (h * h);
+    const day = HEMI_BASE * MOOD_AMBIENT.day;
+    const evening = HEMI_BASE * MOOD_AMBIENT.evening;
+    const night = HEMI_BASE * MOOD_AMBIENT.night;
+
+    it('lets a default ceiling lamp clearly light a room at Evening and dominate at Night', () => {
+      const e = below(lampIntensity(lamp()), 2.65);
+      expect(e).toBeGreaterThan(2 * day);
+      expect(e).toBeGreaterThan(8 * evening);
+      expect(e).toBeGreaterThan(50 * night);
+    });
+
+    it('makes the pool under a default spot and pendant much brighter than Day ambient', () => {
+      const spot = below(lampIntensity(lamp({ kind: 'spot', lumens: LAMP_LUMENS.spot })), 2.6);
+      const pendant = below(
+        lampIntensity(lamp({ kind: 'pendant', lumens: LAMP_LUMENS.pendant, beamAngle: 90 })),
+        2.1,
+      );
+      expect(spot).toBeGreaterThan(5 * day);
+      expect(pendant).toBeGreaterThan(2 * day);
+    });
+  });
+
+  it('makes the glow follow the log of the lumens from 0.5 to 2', () => {
+    expect(lampGlow(50)).toBeCloseTo(0.5, 9);
+    expect(lampGlow(20000)).toBeCloseTo(2, 9);
+    expect(lampGlow(1)).toBeCloseTo(0.5, 9);
+    expect(lampGlow(1e6)).toBeCloseTo(2, 9);
+    expect(lampGlow(1000)).toBeGreaterThan(lampGlow(500));
+  });
+
+  it('maps the brightness slider to lumens on a log scale and back', () => {
+    expect(lumensFromSlider(0)).toBe(50);
+    expect(lumensFromSlider(1000)).toBe(20000);
+    expect(sliderFromLumens(50)).toBe(0);
+    expect(sliderFromLumens(20000)).toBe(1000);
+    // the middle of the track is the geometric middle, not the arithmetic one
+    expect(lumensFromSlider(500)).toBe(1000);
+    for (const lm of [100, 450, 800, 1600, 5000, 12000]) {
+      expect(Math.abs(lumensFromSlider(sliderFromLumens(lm)) - lm) / lm).toBeLessThan(0.02);
+    }
+    expect(sliderFromLumens(1)).toBe(0);
+    expect(sliderFromLumens(1e9)).toBe(1000);
+  });
+
+  it('rounds lumens to figures a person would pick', () => {
+    expect(niceLumens(52)).toBe(50);
+    expect(niceLumens(333)).toBe(330);
+    expect(niceLumens(1234)).toBe(1230);
+    expect(niceLumens(3333)).toBe(3350);
+    expect(niceLumens(1)).toBe(50);
+    expect(niceLumens(99999)).toBe(20000);
+  });
+
+  describe('lux below the lamp', () => {
+    const at = (over: Partial<Parameters<typeof lampLuxBelow>[0]> = {}) =>
+      lampLuxBelow({
+        kind: 'ceiling',
+        lumens: 1600,
+        position: { x: 0, y: 2650, z: 0 },
+        ...over,
+      });
+
+    it('is E = lumens / (4 pi h^2) for a point lamp', () => {
+      expect(at()).toBeCloseTo(1600 / (4 * Math.PI * 2.65 * 2.65), 6);
+    });
+    it('adds the lift of a floor lamp and rises with a tighter beam', () => {
+      expect(at({ kind: 'floor', position: { x: 0, y: 0, z: 0 } })).toBeCloseTo(
+        1600 / (4 * Math.PI * 1.5 * 1.5),
+        6,
+      );
+      expect(
+        at({ kind: 'spot', beamAngle: 30, position: { x: 0, y: 2670, z: 0 } }),
+      ).toBeGreaterThan(at({ kind: 'spot', beamAngle: 90, position: { x: 0, y: 2670, z: 0 } }));
+    });
+    it('uses the area under a strip, which shortens with its length', () => {
+      const short = at({ kind: 'strip', length: 500 });
+      const long = at({ kind: 'strip', length: 4000 });
+      expect(short).toBeGreaterThan(long);
+      expect(at({ kind: 'strip' })).toBeCloseTo(1600 / ((1 + 2 * 2.65) * 2 * 2.65), 6);
+    });
   });
 });
 

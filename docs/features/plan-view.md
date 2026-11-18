@@ -25,12 +25,12 @@ Differences from the PRD: no box selection, no plan PNG or PDF export, no compar
 Web UI:
 
 - [PlanView.tsx](../../apps/web/src/plan2d/PlanView.tsx) - the SVG, `TOOLS` table, `cancelAllTools` (true when any tool had work in progress), `targetOf`, pointer, wheel and double-click wiring, fit on load.
-- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `GridLayer`, `RoomFill`, `WallShape`, `OpeningSymbol`, `CeilingShape`, `DimensionLabels` (with `CentreDimension` for centre-line mode), `ObjectRect`, `GroupOutline`, `LampSymbol` (a `g` with `data-kind="light"` and `data-id`, placed with `translate` and `rotate(-yaw)`, classes `lamp-on`, `lamp-off`, `lamp-selected`).
+- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `GridLayer`, `RoomFill`, `WallShape`, `OpeningSymbol`, `CeilingShape`, `DimensionLabels` (with `CentreDimension` for centre-line mode), `ObjectRect`, `GroupOutline`, `LampSymbol` (a `g` with `data-kind="light"` and `data-id`, placed with `translate` and `rotate(-yaw)`, classes `lamp-on`, `lamp-off`, `lamp-selected`; every kind shows a short tick on its front, a spot an aim arrow that lengthens with its tilt, and a selected strip two end handles with `data-kind` `stripEndA` and `stripEndB`, drawn at the strip's own length).
 - [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts) - `usePlanView`, `screenToMm`, `mmToScreen`.
 - [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - `partAtPoint`: part drill-in only.
 - [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - plan snap helpers: `snapToGrid`, `nearestNode`, `nearestOnWall`, `snapPlanPoint` (used by the opening, column, beam and ceiling tools and the measure tool's grid fallback), `axisDirection`. `axisLock` is unused. The wall tool uses `snapWallPoint` instead; see [wall-snapping.md](wall-snapping.md).
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - `selectTool`, `selectTarget`, drag threshold, the pending room click, guides overlay.
-- [lampDrag.ts](../../apps/web/src/plan2d/lampDrag.ts) - `beginLampDrag`: object-style snapping for lamps, with a drag-store preview; see [environment-lighting.md](environment-lighting.md).
+- [lampDrag.ts](../../apps/web/src/plan2d/lampDrag.ts) - `beginLampDrag`: object-style snapping for lamps, with a drag-store preview (and, for the 3D view, an optional height); `beginStripEndDrag`: stretching a strip by an end handle; see [environment-lighting.md](environment-lighting.md).
 - [openingDrag.ts](../../apps/web/src/plan2d/openingDrag.ts) - dragging a door or window along its wall; see [openings.md](openings.md).
 - [OpeningGaps.tsx](../../apps/web/src/plan2d/OpeningGaps.tsx) - the gap dimensions of a selected or dragged opening; see [openings.md](openings.md).
 - `OpeningSymbol` in [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - one symbol per opening kind (leaves, arcs, panel lines, slide arrows); see [openings.md](openings.md).

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { LIGHT_KINDS, createEmptyProject, type Id } from '@rp/schema';
-import { addLight, setLightOn } from '../lights/actions';
+import { addLight, setLightLength, setLightOn, setLightTilt } from '../lights/actions';
 import { drawWall } from '../store/actions';
 import { useDragStore } from '../store/dragStore';
 import { useProjectStore } from '../store/projectStore';
@@ -78,5 +78,49 @@ describe('LampSymbol', () => {
   it('renders nothing for a lamp that is gone', () => {
     const { container } = draw('nope');
     expect(container.querySelector('[data-kind="light"]')).toBeNull();
+  });
+
+  it('shows an orientation tick for every kind and an aim arrow for a spot', () => {
+    const floor = addLight('floor', 1000, 1000)!;
+    const spot = addLight('spot', 2000, 1000)!;
+    const a = draw(floor);
+    expect(a.container.querySelectorAll('line.lamp').length).toBeGreaterThan(0);
+    expect(a.container.querySelector(`[data-testid="light-aim-${floor}"]`)).toBeNull();
+    a.unmount();
+    const b = draw(spot);
+    const arrow = b.container.querySelector(`[data-testid="light-aim-${spot}"]`)!;
+    const straight = arrow.getAttribute('d')!;
+    b.unmount();
+    act(() => {
+      setLightTilt(spot, 60);
+    });
+    const c = draw(spot);
+    // a tilted spot's arrow reaches further than a straight-down one
+    expect(
+      c.container.querySelector(`[data-testid="light-aim-${spot}"]`)!.getAttribute('d'),
+    ).not.toBe(straight);
+    c.unmount();
+  });
+
+  it('draws a strip at its own length with end handles only while selected', () => {
+    const id = addLight('strip', 2000, 1800)!;
+    act(() => {
+      setLightLength(id, 3000);
+    });
+    const a = draw(id);
+    expect(a.container.querySelector('rect.lamp')!.getAttribute('width')).toBe('3000');
+    expect(a.container.querySelectorAll('.lamp-handle')).toHaveLength(0);
+    a.unmount();
+    act(() => useUiStore.getState().select('light', [id]));
+    const b = draw(id);
+    const handles = b.container.querySelectorAll('.lamp-handle');
+    expect(handles).toHaveLength(2);
+    expect([...handles].map((h) => h.getAttribute('data-kind')).sort()).toEqual([
+      'stripEndA',
+      'stripEndB',
+    ]);
+    // a stretch in progress redraws at the preview length
+    act(() => useDragStore.getState().setLightLive(id, { length: 1500 }));
+    expect(b.container.querySelector('rect.lamp')!.getAttribute('width')).toBe('1500');
   });
 });

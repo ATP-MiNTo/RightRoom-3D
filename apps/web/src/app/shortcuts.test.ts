@@ -94,3 +94,41 @@ describe('escapeKey and the object armed for moving in 3D', () => {
     expect(useUiStore.getState().selection.ids).toEqual([]);
   });
 });
+
+describe('the lamp armed for moving in 3D', () => {
+  it('is armed with its selection, replaces an armed object, and Escape disarms it first', () => {
+    useProjectStore.getState().loadProject(createEmptyProject('Test'));
+    const ui = useUiStore.getState();
+    ui.armObject('o1');
+    ui.armLight('l1');
+    expect(useUiStore.getState()).toMatchObject({
+      armedLight: 'l1',
+      armedObject: null,
+      selection: { kind: 'light', ids: ['l1'] },
+    });
+    escapeKey();
+    expect(useUiStore.getState().armedLight).toBeNull();
+    expect(useUiStore.getState().selection.ids).toEqual(['l1']);
+    escapeKey();
+    expect(useUiStore.getState().selection.ids).toEqual([]);
+  });
+
+  it('is disarmed by selecting anything else, by a tool change and by clearing', () => {
+    const ui = useUiStore.getState();
+    ui.armLight('l1');
+    ui.select('light', ['l1', 'l2']);
+    expect(useUiStore.getState().armedLight).toBeNull();
+    ui.armLight('l1');
+    ui.select('light', ['l1']);
+    expect(useUiStore.getState().armedLight).toBe('l1');
+    ui.setTool('wall');
+    expect(useUiStore.getState().armedLight).toBeNull();
+    ui.armLight('l1');
+    ui.clearSelection();
+    expect(useUiStore.getState().armedLight).toBeNull();
+    ui.armLight('l1');
+    ui.select('object', ['o1']);
+    expect(useUiStore.getState().armedLight).toBeNull();
+    ui.setTool('select');
+  });
+});

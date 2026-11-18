@@ -1,11 +1,20 @@
 import { fromSiteClock, siteClock } from '@rp/geometry';
 import {
+  LAMP_LUMENS,
   MAX_BEAM_ANGLE,
   MAX_KELVIN,
+  MAX_LUMENS,
+  MAX_STRIP_LENGTH,
+  MAX_TILT,
   MIN_BEAM_ANGLE,
   MIN_KELVIN,
+  MIN_LUMENS,
+  MIN_STRIP_LENGTH,
+  MIN_TILT,
   PRESET_KELVIN,
   hasBeamAngle,
+  hasTilt,
+  lightLength,
   newId,
   type Id,
   type LightKind,
@@ -18,16 +27,13 @@ import { hasRooms } from '../objects/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { LIGHT_KIND_LABEL, NEW_BEAM_ANGLE } from './kinds';
-import { buildPlaceEnv, poseFor, type LightPose } from './placement';
+import { buildPlaceEnv, ceilingSnapHeight, poseFor, type LightPose } from './placement';
 
 const state = () => useProjectStore.getState();
 const say = (m: string): false => {
   useUiStore.getState().setMessage(m);
   return false;
 };
-
-/** A new lamp is on, warm and at this brightness. */
-export const DEFAULT_BRIGHTNESS = 0.8;
 
 /** Writes the placement fields; an absent optional field is deleted, never set to undefined. */
 function writePose(l: Draft<LightSource>, pose: LightPose): void {
@@ -60,7 +66,7 @@ export function addLight(kind: LightKind, x: number, z: number): Id | null {
     ...(pose.roomId !== undefined ? { roomId: pose.roomId } : {}),
     ...(pose.variantId !== undefined ? { variantId: pose.variantId } : {}),
     on: true,
-    brightness: DEFAULT_BRIGHTNESS,
+    lumens: LAMP_LUMENS[kind],
     preset: 'warm',
     kelvin: PRESET_KELVIN.warm,
     ...(hasBeamAngle(kind)
@@ -74,11 +80,20 @@ export function addLight(kind: LightKind, x: number, z: number): Id | null {
 }
 
 /** Writes final poses for several lamps in one commit (the end of a drag). */
-export function placeLights(poses: Record<Id, LightPose>, label = 'Move lamps'): boolean {
+export function placeLights(
+  poses: Record<Id, LightPose>,
+  label = 'Move lamps',
+  /** Other fields to write in the same commit, by lamp id (a strip's new length and lumens). */
+  extra: Record<Id, LightPatch> = {},
+): boolean {
   const entries = Object.entries(poses).filter(([id]) => state().project.lights[id]);
   if (entries.length === 0) return false;
   return state().commit(label, (d) => {
-    for (const [id, pose] of entries) writePose(d.lights[id]!, pose);
+    for (const [id, pose] of entries) {
+      writePose(d.lights[id]!, pose);
+      const patch = extra[id];
+      if (patch) assign(d.lights[id]!, patch);
+    }
   });
 }
 
@@ -99,12 +114,10 @@ export function moveLights(
   return placeLights(poses, label);
 }
 
-/** Turns lamps that show an orientation by `deg`; other kinds are left alone. */
+/** Turns lamps about their vertical axis by `deg`. */
 export function rotateLights(ids: readonly Id[], deg: number): boolean {
   const lights = state().project.lights;
-  const doomed = ids.filter(
-    (id) => lights[id] && (lights[id].kind === 'wall' || lights[id].kind === 'strip'),
-  );
+  const doomed = ids.filter((id) => lights[id]);
   if (doomed.length === 0) return false;
   return state().commit('Rotate lamps', (d) => {
     for (const id of doomed) {
@@ -114,8 +127,54 @@ export function rotateLights(ids: readonly Id[], deg: number): boolean {
   });
 }
 
-type LightPatch = Partial<Pick<LightSource, 'on' | 'brightness' | 'preset' | 'kelvin' | 'yaw'>> & {
+/**
+ * Puts one lamp at plan point (x, z), and optionally at a height, in one commit. The lamp is
+ * placed again there like a drag would (snapping to a wall, taking the ceiling or floor height)
+ * unless `y` is given, which then sets the height outright (mm, 0 or more).
+ */
+export function setLightPosition(
+  id: Id,
+  at: { x?: number; z?: number; y?: number },
+  label = 'Move lamp',
+): boolean {
+  const s = state();
+  const l = s.project.lights[id];
+  if (!l) return false;
+  const env = buildPlaceEnv(s.project, s.derived);
+  const pose = poseFor(
+    env,
+    l.kind,
+    at.x ?? l.position.x,
+    at.z ?? l.position.z,
+    l.yaw ?? 0,
+    true,
+    at.y ?? (at.x === undefined && at.z === undefined ? l.position.y : undefined),
+  );
+  return placeLights({ [id]: pose }, label);
+}
+
+/**
+ * Hangs a lamp from the ceiling over its plan point (the height there minus the kind's drop).
+ * A wall lamp is left alone.
+ */
+export function snapLightToCeiling(id: Id): boolean {
+  const s = state();
+  const l = s.project.lights[id];
+  if (!l) return false;
+  const env = buildPlaceEnv(s.project, s.derived);
+  const y = ceilingSnapHeight(env, l.kind, l.position.x, l.position.z);
+  if (y === null) return say('A wall lamp has no ceiling to snap to');
+  if (y === l.position.y) return false;
+  const pose = poseFor(env, l.kind, l.position.x, l.position.z, l.yaw ?? 0, false, y);
+  return placeLights({ [id]: pose }, 'Snap lamp to ceiling');
+}
+
+export type LightPatch = Partial<
+  Pick<LightSource, 'on' | 'lumens' | 'preset' | 'kelvin' | 'yaw'>
+> & {
   beamAngle?: number | undefined;
+  tilt?: number | undefined;
+  length?: number | undefined;
 };
 
 function assign(l: Draft<LightSource>, patch: LightPatch): void {
@@ -135,12 +194,12 @@ export function updateLight(id: Id, patch: LightPatch, label = 'Edit lamp'): boo
 export const setLightOn = (id: Id, on: boolean): boolean =>
   updateLight(id, { on }, on ? 'Switch lamp on' : 'Switch lamp off');
 
-export const setLightBrightness = (id: Id, brightness: number): boolean =>
-  updateLight(
-    id,
-    { brightness: Math.min(1, Math.max(0, Math.round(brightness * 100) / 100)) },
-    'Set lamp brightness',
-  );
+/** The lamp's output in lumens, rounded and kept to 50 to 20000. */
+export const clampLumens = (lm: number): number =>
+  Math.min(MAX_LUMENS, Math.max(MIN_LUMENS, Math.round(lm)));
+
+export const setLightLumens = (id: Id, lumens: number): boolean =>
+  updateLight(id, { lumens: clampLumens(lumens) }, 'Set lamp brightness');
 
 /** A named preset also sets its temperature; Custom keeps the current one. */
 export function setLightPreset(id: Id, preset: LightPreset): boolean {
@@ -161,6 +220,28 @@ export const setLightBeamAngle = (id: Id, deg: number): boolean => {
   if (!l || !hasBeamAngle(l.kind)) return false;
   const angle = Math.min(MAX_BEAM_ANGLE, Math.max(MIN_BEAM_ANGLE, Math.round(deg)));
   return updateLight(id, { beamAngle: angle }, 'Set lamp beam angle');
+};
+
+/** The spot's tilt from straight down, in whole degrees from 0 to 80. A pan is the lamp's yaw. */
+export const setLightTilt = (id: Id, deg: number): boolean => {
+  const l = state().project.lights[id];
+  if (!l || !hasTilt(l.kind)) return false;
+  const tilt = Math.min(MAX_TILT, Math.max(MIN_TILT, Math.round(deg)));
+  // a straight-down spot stores no tilt
+  return updateLight(id, { tilt: tilt === 0 ? undefined : tilt }, 'Set lamp tilt');
+};
+
+/**
+ * Sets a strip's length (mm, 100 to 10000). Its lumens per metre stay the same, so a longer strip
+ * is brighter overall and shines as bright per area; both change in one commit.
+ */
+export const setLightLength = (id: Id, mm: number): boolean => {
+  const l = state().project.lights[id];
+  if (!l || l.kind !== 'strip') return false;
+  const length = Math.min(MAX_STRIP_LENGTH, Math.max(MIN_STRIP_LENGTH, Math.round(mm)));
+  if (length === lightLength(l)) return false;
+  const lumens = clampLumens((l.lumens * length) / lightLength(l));
+  return updateLight(id, { length, lumens }, 'Set strip length');
 };
 
 export const setLightYaw = (id: Id, deg: number): boolean =>

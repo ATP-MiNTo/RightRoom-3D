@@ -16,7 +16,7 @@ import {
 import { useUiStore, type Selection } from '../store/uiStore';
 import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
-import { LIGHT_HALF, STRIP_LENGTH, STRIP_WIDTH } from '../lights/kinds';
+import { lightHalf } from '../lights/kinds';
 import { usePlanView } from './viewStore';
 
 const useSelected = (kind: Selection['kind'], id: Id) =>
@@ -477,6 +477,9 @@ export function GroupOutline({ id }: { id: Id }) {
   );
 }
 
+/** Radius of a selected strip's end handles on the plan, mm. */
+const STRIP_HANDLE = 70;
+
 /**
  * A lamp's plan symbol, drawn in the lamp's own frame (yaw turns it like an object). The faint
  * outer circle is the click target. A lamp being dragged reads its preview pose instead.
@@ -484,6 +487,7 @@ export function GroupOutline({ id }: { id: Id }) {
 export const LampSymbol = memo(function LampSymbol({ id }: { id: Id }) {
   const light = useLight(id);
   const pose = useDragStore((s) => s.lightPoses[id]);
+  const liveLength = useDragStore((s) => s.lightLive[id]?.length);
   const selected = useSelected('light', id);
   if (!light) return null;
   const pos = pose?.position ?? light.position;
@@ -491,8 +495,11 @@ export const LampSymbol = memo(function LampSymbol({ id }: { id: Id }) {
   const cls = ['lamp', light.on ? 'lamp-on' : 'lamp-off', selected ? 'lamp-selected' : ''].join(
     ' ',
   );
-  const [hx, hz] = LIGHT_HALF[light.kind];
+  const [hx, hz] = lightHalf(light.kind, liveLength ?? light.length);
   const reach = Math.max(hx, hz) + 60;
+  const tilt = light.kind === 'spot' ? (light.tilt ?? 0) : 0;
+  // the spot's aim: an arrow along its front (+z, down the symbol at yaw 0), longer as it tilts
+  const aim = hx + 90 + tilt * 5;
   return (
     <g
       transform={`translate(${pos.x} ${pos.z}) rotate(${-yaw})`}
@@ -502,13 +509,30 @@ export const LampSymbol = memo(function LampSymbol({ id }: { id: Id }) {
     >
       <circle r={reach} className="lamp-hit" />
       {light.kind === 'strip' ? (
-        <rect
-          x={-STRIP_LENGTH / 2}
-          y={-STRIP_WIDTH / 2}
-          width={STRIP_LENGTH}
-          height={STRIP_WIDTH}
-          className={cls}
-        />
+        <>
+          <rect x={-hx} y={-hz} width={hx * 2} height={hz * 2} className={cls} />
+          <line x1={0} y1={hz} x2={0} y2={hz + 50} className={cls} />
+          {selected && (
+            <>
+              <circle
+                cx={hx}
+                cy={0}
+                r={STRIP_HANDLE}
+                data-kind="stripEndA"
+                data-id={id}
+                className="lamp-handle"
+              />
+              <circle
+                cx={-hx}
+                cy={0}
+                r={STRIP_HANDLE}
+                data-kind="stripEndB"
+                data-id={id}
+                className="lamp-handle"
+              />
+            </>
+          )}
+        </>
       ) : light.kind === 'wall' ? (
         <>
           <rect x={-hx} y={-hz} width={hx * 2} height={hz * 2} className={cls} />
@@ -523,6 +547,15 @@ export const LampSymbol = memo(function LampSymbol({ id }: { id: Id }) {
               d={`M ${-hx * 0.6} 0 H ${hx * 0.6} M 0 ${-hx * 0.6} V ${hx * 0.6}`}
               className={cls}
             />
+          )}
+          {light.kind === 'spot' ? (
+            <path
+              data-testid={`light-aim-${id}`}
+              d={`M 0 ${hx} V ${aim} M -45 ${aim - 70} L 0 ${aim} L 45 ${aim - 70}`}
+              className={cls}
+            />
+          ) : (
+            <line x1={0} y1={hx} x2={0} y2={hx + 50} className={cls} />
           )}
         </>
       )}

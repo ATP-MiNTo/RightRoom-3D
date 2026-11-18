@@ -184,8 +184,9 @@ interface LightSource {
   id: Id; variantId?: Id;   // window sources belong to the shell, lamps to a variant
   kind: 'window' | 'ceiling' | 'pendant' | 'wall' | 'floor' | 'table' | 'spot' | 'strip';
   roomId: Id; position: Vec3; direction?: Rot3; openingId?: Id;
-  preset: TempPreset | 'custom'; kelvin: number; brightness: number; // 0..1
-  beamAngle?: number; on: boolean;
+  preset: TempPreset | 'custom'; kelvin: number;
+  lumens: number;           // luminous output, whole lm, 50..20000 (schema 2; schema 1 had brightness 0..1)
+  beamAngle?: number; tilt?: number; length?: number; yaw?: number; on: boolean; // tilt: spot only; length: strip only
 }
 
 interface Material {

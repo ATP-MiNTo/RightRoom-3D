@@ -61,11 +61,12 @@ describe('keys with a lamp selected', () => {
     expect(store().project.lights[b]!.yaw).toBe(0);
   });
 
-  it('R leaves a lamp that has no orientation alone', () => {
+  it('R turns a lamp of any kind, one history row', () => {
     useUiStore.getState().select('light', [a]);
     const rows = store().history.entries.length;
     press('r');
-    expect(store().history.entries.length).toBe(rows);
+    expect(store().project.lights[a]!.yaw).toBe(15);
+    expect(store().history.entries.length).toBe(rows + 1);
   });
 
   it('Escape clears the selection', () => {

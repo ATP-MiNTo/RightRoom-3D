@@ -1,5 +1,18 @@
 import { z } from 'zod';
-import { hasBeamAngle, MAX_BEAM_ANGLE, MAX_KELVIN, MIN_BEAM_ANGLE, MIN_KELVIN } from './lights';
+import {
+  hasBeamAngle,
+  hasTilt,
+  MAX_BEAM_ANGLE,
+  MAX_KELVIN,
+  MAX_LUMENS,
+  MAX_STRIP_LENGTH,
+  MAX_TILT,
+  MIN_BEAM_ANGLE,
+  MIN_KELVIN,
+  MIN_LUMENS,
+  MIN_STRIP_LENGTH,
+  MIN_TILT,
+} from './lights';
 import { migrateProject } from './migrate';
 import type { HistoryEntry, LibraryItem, Material, Project } from './types';
 
@@ -123,14 +136,24 @@ export const lightSchema = z
     position: vec3,
     yaw: z.number().gte(0).lt(360).optional(),
     on: z.boolean(),
-    brightness: z.number().min(0).max(1),
+    lumens: z.number().int().min(MIN_LUMENS).max(MAX_LUMENS),
     preset: z.enum(['warm', 'day', 'coolDay', 'moon', 'custom']),
     kelvin: z.number().min(MIN_KELVIN).max(MAX_KELVIN),
     beamAngle: z.number().min(MIN_BEAM_ANGLE).max(MAX_BEAM_ANGLE).optional(),
+    tilt: z.number().min(MIN_TILT).max(MAX_TILT).optional(),
+    length: z.number().int().min(MIN_STRIP_LENGTH).max(MAX_STRIP_LENGTH).optional(),
   })
   .refine((l) => l.beamAngle === undefined || hasBeamAngle(l.kind), {
     message: 'only a spot or a pendant has a beam angle',
     path: ['beamAngle'],
+  })
+  .refine((l) => l.tilt === undefined || hasTilt(l.kind), {
+    message: 'only a spot has a tilt',
+    path: ['tilt'],
+  })
+  .refine((l) => l.length === undefined || l.kind === 'strip', {
+    message: 'only an LED strip has a length',
+    path: ['length'],
   });
 
 const siteSchema = z.object({
@@ -141,7 +164,7 @@ const siteSchema = z.object({
 });
 
 export const projectSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   id,
   name: z.string(),
   units: z.literal('metric'),

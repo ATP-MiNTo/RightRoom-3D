@@ -1,4 +1,4 @@
-import { PRESET_KELVIN, type LightKind, type LightPreset } from '@rp/schema';
+import { DEFAULT_STRIP_LENGTH, PRESET_KELVIN, type LightKind, type LightPreset } from '@rp/schema';
 
 /** The readable name of each lamp kind, in the order the toolbar lists them. */
 export const LIGHT_KIND_LABEL: Record<LightKind, string> = {
@@ -29,6 +29,19 @@ export const LIGHT_PRESET_LIST = Object.entries(LIGHT_PRESET_LABEL) as [LightPre
  * above it. A pendant hangs on a cord; the others sit close to the ceiling.
  */
 export const CEILING_DROP = { ceiling: 50, pendant: 600, spot: 30, strip: 30 } as const;
+/**
+ * How far below the ceiling the anchor goes when "Snap to ceiling" is used. Ceiling kinds use
+ * their own drop. A floor or table lamp is lifted so its light (`LIGHT_LIFT`) and the top of its
+ * shade sit just under the ceiling. A wall lamp is not snapped.
+ */
+export const SNAP_CEILING_DROP: Record<Exclude<LightKind, 'wall'>, number> = {
+  ceiling: CEILING_DROP.ceiling,
+  pendant: CEILING_DROP.pendant,
+  spot: CEILING_DROP.spot,
+  strip: CEILING_DROP.strip,
+  floor: 1500 + 150,
+  table: 400 + 100,
+};
 /** Height of a wall lamp above the floor, mm. */
 export const WALL_LAMP_HEIGHT = 1700;
 /** How far a wall lamp stands out from the wall face, mm (its centre is half of this). */
@@ -45,8 +58,8 @@ export const LIGHT_LIFT: Record<LightKind, number> = {
   floor: 1500,
   table: 400,
 };
-/** Length of an LED strip, mm. */
-export const STRIP_LENGTH = 1000;
+/** Length of a new LED strip, mm. */
+export const STRIP_LENGTH = DEFAULT_STRIP_LENGTH;
 export const STRIP_WIDTH = 40;
 
 /** Half extents of the plan symbol and snap box of each kind, mm: [along local x, along local z]. */
@@ -60,8 +73,9 @@ export const LIGHT_HALF: Record<LightKind, [number, number]> = {
   strip: [STRIP_LENGTH / 2, STRIP_WIDTH / 2],
 };
 
-/** Kinds whose orientation shows: wall lamps face out of the wall, strips run along an axis. */
-export const usesYaw = (kind: LightKind): boolean => kind === 'wall' || kind === 'strip';
+/** Half extents of a lamp's plan symbol: a strip follows its own length. */
+export const lightHalf = (kind: LightKind, length?: number): [number, number] =>
+  kind === 'strip' && length !== undefined ? [length / 2, STRIP_WIDTH / 2] : LIGHT_HALF[kind];
 
 /** The beam angle a new spot or pendant starts with, degrees: a pendant is wider. */
 export const NEW_BEAM_ANGLE = { spot: 45, pendant: 90 } as const;

@@ -5,6 +5,13 @@ import {
   checkIntegrity,
   isDoorKind,
   DEFAULT_BEAM_ANGLE,
+  DEFAULT_STRIP_LENGTH,
+  LAMP_LUMENS,
+  MAX_LUMENS,
+  MIN_LUMENS,
+  hasTilt,
+  lightLength,
+  lightTilt,
   LIGHT_KINDS,
   LIGHT_PRESETS,
   PRESET_KELVIN,
@@ -119,7 +126,7 @@ describe('parseProject', () => {
   });
 
   it('rejects a newer schema version', () => {
-    expect(() => parseProject({ ...sample(), schemaVersion: 2 })).toThrow(NewerSchemaError);
+    expect(() => parseProject({ ...sample(), schemaVersion: 3 })).toThrow(NewerSchemaError);
   });
 });
 
@@ -203,6 +210,69 @@ describe('migrateProject', () => {
     expect(() => migrateProject({})).toThrow(/schemaVersion/);
     expect(() => migrateProject({ schemaVersion: 'x' })).toThrow(/Invalid/);
     expect(() => migrateProject({ schemaVersion: 0 })).toThrow(/Invalid/);
+  });
+});
+
+describe('migration 1 to 2 (brightness to lumens)', () => {
+  const v1 = (lights: Record<string, unknown>) => ({
+    ...(JSON.parse(JSON.stringify(sample())) as Record<string, unknown>),
+    schemaVersion: 1,
+    lights,
+  });
+  const lamp = (kind: string, brightness: unknown, extra: Record<string, unknown> = {}) => ({
+    id: 'l',
+    kind,
+    position: { x: 0, y: 2000, z: 0 },
+    on: true,
+    brightness,
+    preset: 'warm',
+    kelvin: 2700,
+    ...extra,
+  });
+
+  it('turns each lamp brightness into lumens of its kind and drops brightness', () => {
+    const out = migrateProject(
+      v1({
+        a: lamp('ceiling', 0.8),
+        b: lamp('pendant', 1),
+        c: lamp('spot', 1, { beamAngle: 30 }),
+        d: lamp('strip', 0.5),
+        e: lamp('table', 0),
+        f: lamp('floor', 1),
+        g: lamp('wall', 0.5),
+      }),
+    ) as { schemaVersion: number; lights: Record<string, Record<string, unknown>> };
+    expect(out.schemaVersion).toBe(2);
+    const lm = Object.fromEntries(Object.entries(out.lights).map(([k, l]) => [k, l.lumens]));
+    expect(lm).toEqual({ a: 1280, b: 500, c: 250, d: 400, e: 50, f: 1000, g: 300 });
+    for (const l of Object.values(out.lights)) expect('brightness' in l).toBe(false);
+    expect(out.lights.c).toMatchObject({ beamAngle: 30, preset: 'warm', kelvin: 2700 });
+  });
+
+  it('produces a document that parses, and survives odd input', () => {
+    const odd = v1({
+      a: lamp('ceiling', 0.8),
+      b: lamp('ceiling', 'x'),
+      c: lamp('mystery', 0.5),
+      d: lamp('ceiling', 7),
+    });
+    const parsed = migrateProject(odd) as { lights: Record<string, { lumens: number }> };
+    expect(parsed.lights.b!.lumens).toBe(1280);
+    expect(parsed.lights.c!.lumens).toBe(800);
+    expect(parsed.lights.d!.lumens).toBe(11200);
+    expect(() => parseProject(v1({ a: lamp('ceiling', 0.5) }))).not.toThrow();
+    expect(parseProject(v1({ a: lamp('ceiling', 0.5) })).lights.a!.lumens).toBe(800);
+  });
+
+  it('copes with a project with no lights record or a non-object lamp', () => {
+    const none: Record<string, unknown> = {
+      ...(JSON.parse(JSON.stringify(sample())) as Record<string, unknown>),
+      schemaVersion: 1,
+    };
+    delete none.lights;
+    expect((migrateProject(none) as { schemaVersion: number }).schemaVersion).toBe(2);
+    const junk = migrateProject(v1({ a: 5 })) as { lights: Record<string, unknown> };
+    expect(junk.lights.a).toBe(5);
   });
 });
 
@@ -554,7 +624,7 @@ describe('lights and site', () => {
     kind: 'ceiling',
     position: { x: 100, y: 2400, z: 200 },
     on: true,
-    brightness: 0.6,
+    lumens: 1600,
     preset: 'warm',
     kelvin: 2700,
     ...over,
@@ -585,15 +655,47 @@ describe('lights and site', () => {
     expect(() => parseProject(withLight({ preset: 'neon' }))).toThrow();
   });
 
-  it('keeps kelvin from 1800 to 10000 and brightness from 0 to 1', () => {
+  it('keeps kelvin from 1800 to 10000 and lumens whole, from 50 to 20000', () => {
     expect(() => parseProject(withLight({ kelvin: 1800 }))).not.toThrow();
     expect(() => parseProject(withLight({ kelvin: 10000 }))).not.toThrow();
     expect(() => parseProject(withLight({ kelvin: 1799 }))).toThrow();
     expect(() => parseProject(withLight({ kelvin: 10001 }))).toThrow();
-    expect(() => parseProject(withLight({ brightness: 0 }))).not.toThrow();
-    expect(() => parseProject(withLight({ brightness: 1 }))).not.toThrow();
-    expect(() => parseProject(withLight({ brightness: -0.1 }))).toThrow();
-    expect(() => parseProject(withLight({ brightness: 1.1 }))).toThrow();
+    expect(() => parseProject(withLight({ lumens: 50 }))).not.toThrow();
+    expect(() => parseProject(withLight({ lumens: 20000 }))).not.toThrow();
+    expect(() => parseProject(withLight({ lumens: 49 }))).toThrow();
+    expect(() => parseProject(withLight({ lumens: 20001 }))).toThrow();
+    expect(() => parseProject(withLight({ lumens: 800.5 }))).toThrow();
+    expect(() => parseProject(withLight({ lumens: undefined }))).toThrow();
+  });
+
+  it('allows a tilt from 0 to 80 on a spot only', () => {
+    expect(() => parseProject(withLight({ kind: 'spot', tilt: 0 }))).not.toThrow();
+    expect(() => parseProject(withLight({ kind: 'spot', tilt: 80 }))).not.toThrow();
+    expect(() => parseProject(withLight({ kind: 'spot', tilt: 81 }))).toThrow();
+    expect(() => parseProject(withLight({ kind: 'spot', tilt: -1 }))).toThrow();
+    expect(() => parseProject(withLight({ kind: 'pendant', tilt: 10 }))).toThrow(/tilt/);
+  });
+
+  it('allows a whole-mm length from 100 to 10000 on a strip only', () => {
+    expect(() => parseProject(withLight({ kind: 'strip', length: 100 }))).not.toThrow();
+    expect(() => parseProject(withLight({ kind: 'strip', length: 10000 }))).not.toThrow();
+    expect(() => parseProject(withLight({ kind: 'strip', length: 99 }))).toThrow();
+    expect(() => parseProject(withLight({ kind: 'strip', length: 10001 }))).toThrow();
+    expect(() => parseProject(withLight({ kind: 'strip', length: 1000.5 }))).toThrow();
+    expect(() => parseProject(withLight({ kind: 'spot', length: 1000 }))).toThrow(/length/);
+  });
+
+  it('reads the tilt, length and lumens helpers with their defaults', () => {
+    expect(lightTilt({})).toBe(0);
+    expect(lightTilt({ tilt: 30 })).toBe(30);
+    expect(lightLength({})).toBe(DEFAULT_STRIP_LENGTH);
+    expect(lightLength({ length: 2500 })).toBe(2500);
+    expect(hasTilt('spot')).toBe(true);
+    expect(hasTilt('pendant')).toBe(false);
+    for (const kind of LIGHT_KINDS) {
+      expect(LAMP_LUMENS[kind]).toBeGreaterThanOrEqual(MIN_LUMENS);
+      expect(LAMP_LUMENS[kind]).toBeLessThanOrEqual(MAX_LUMENS);
+    }
   });
 
   it('allows a beam angle from 10 to 120 on a spot or pendant only', () => {

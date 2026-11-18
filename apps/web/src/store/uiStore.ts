@@ -77,6 +77,11 @@ export interface UiState {
    * saved. Any other selection, or a different tool, disarms it.
    */
   armedObject: Id | null;
+  /**
+   * The lamp armed for moving in the 3D view by a double-click, like `armedObject`. UI only,
+   * never saved. Any other selection, or a different tool, disarms it.
+   */
+  armedLight: Id | null;
   /** Which tab of the side panel shows. UI only, never saved. */
   propsTab: PropsTab;
   helpers: HelperSettings;
@@ -121,6 +126,9 @@ export interface UiState {
   /** Selects the object and arms it for moving in 3D. */
   armObject: (id: Id) => void;
   disarmObject: () => void;
+  /** Selects the lamp and arms it for moving in 3D. */
+  armLight: (id: Id) => void;
+  disarmLight: () => void;
   setPropsTab: (tab: PropsTab) => void;
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
   setDoorSwings: (on: boolean) => void;
@@ -152,10 +160,20 @@ const armedAfter = (armed: Id | null, selection: Selection): Id | null =>
     ? armed
     : null;
 
+/** The armed lamp stays armed only while it is the one selected lamp. */
+const armedLightAfter = (armed: Id | null, selection: Selection): Id | null =>
+  armed !== null &&
+  selection.kind === 'light' &&
+  selection.ids.length === 1 &&
+  selection.ids[0] === armed
+    ? armed
+    : null;
+
 export const useUiStore = create<UiState>()((set, get) => ({
   tool: 'select',
   selection: none,
   armedObject: null,
+  armedLight: null,
   propsTab: 'properties',
   helpers: loadHelpers(),
   doorSwings: loadDoorSwings(),
@@ -174,29 +192,56 @@ export const useUiStore = create<UiState>()((set, get) => ({
   message: '',
   themePref: loadThemePref(),
   systemDark: systemPrefersDark(),
-  setTool: (tool) => set({ tool, ceilingScope: null, armedObject: null }),
+  setTool: (tool) => set({ tool, ceilingScope: null, armedObject: null, armedLight: null }),
   select: (kind, ids, partId = null) => {
     const selection = ids.length ? { kind, ids, partId } : none;
-    set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+    set({
+      selection,
+      armedObject: armedAfter(get().armedObject, selection),
+      armedLight: armedLightAfter(get().armedLight, selection),
+    });
   },
   selectMany: (kind, ids) => {
     const selection: Selection = ids.length ? { kind, ids: [...ids], partId: null } : none;
-    set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+    set({
+      selection,
+      armedObject: armedAfter(get().armedObject, selection),
+      armedLight: armedLightAfter(get().armedLight, selection),
+    });
   },
   toggleSelect: (kind, id) => {
     const cur = get().selection;
     if (cur.kind !== kind) {
       const selection: Selection = { kind, ids: [id], partId: null };
-      return set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+      return set({
+        selection,
+        armedObject: armedAfter(get().armedObject, selection),
+        armedLight: armedLightAfter(get().armedLight, selection),
+      });
     }
     const ids = cur.ids.includes(id) ? cur.ids.filter((x) => x !== id) : [...cur.ids, id];
     const selection = ids.length ? { kind, ids, partId: null } : none;
-    set({ selection, armedObject: armedAfter(get().armedObject, selection) });
+    set({
+      selection,
+      armedObject: armedAfter(get().armedObject, selection),
+      armedLight: armedLightAfter(get().armedLight, selection),
+    });
   },
-  clearSelection: () => set({ selection: none, armedObject: null }),
+  clearSelection: () => set({ selection: none, armedObject: null, armedLight: null }),
   armObject: (id) =>
-    set({ selection: { kind: 'object', ids: [id], partId: null }, armedObject: id }),
+    set({
+      selection: { kind: 'object', ids: [id], partId: null },
+      armedObject: id,
+      armedLight: null,
+    }),
   disarmObject: () => set({ armedObject: null }),
+  armLight: (id) =>
+    set({
+      selection: { kind: 'light', ids: [id], partId: null },
+      armedObject: null,
+      armedLight: id,
+    }),
+  disarmLight: () => set({ armedLight: null }),
   setPropsTab: (propsTab) => set({ propsTab }),
   setHelper: (key, value) => {
     const helpers = { ...get().helpers, [key]: value };

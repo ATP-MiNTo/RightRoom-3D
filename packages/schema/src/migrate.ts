@@ -7,10 +7,44 @@ export class NewerSchemaError extends Error {
   }
 }
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
+
+/** What each kind put out at the old brightness 1, in lumens (schema 1 stored brightness 0 to 1). */
+const V1_LUMENS: Record<string, number> = {
+  ceiling: 1600,
+  pendant: 500,
+  wall: 600,
+  floor: 1000,
+  table: 450,
+  spot: 250,
+  strip: 800,
+};
+
+/**
+ * 1 to 2: a lamp's `brightness` (0 to 1, a share of the kind's output) becomes `lumens`, the
+ * output itself: `round(brightness * kind output)`, kept within 50 to 20000.
+ */
+function lightsToLumens(doc: unknown): unknown {
+  const d: Record<string, unknown> = { ...(doc as Record<string, unknown>), schemaVersion: 2 };
+  const lights = d.lights;
+  if (typeof lights !== 'object' || lights === null) return d;
+  const out: Record<string, unknown> = {};
+  for (const [id, raw] of Object.entries(lights)) {
+    if (typeof raw !== 'object' || raw === null) {
+      out[id] = raw;
+      continue;
+    }
+    const { brightness, ...rest } = raw as Record<string, unknown>;
+    const base = V1_LUMENS[String(rest.kind)] ?? V1_LUMENS.ceiling!;
+    const share = typeof brightness === 'number' && Number.isFinite(brightness) ? brightness : 0.8;
+    out[id] = { ...rest, lumens: Math.min(20000, Math.max(50, Math.round(share * base))) };
+  }
+  d.lights = out;
+  return d;
+}
 
 /** Keyed by the version a migration upgrades from. */
-export const migrations: Record<number, (doc: unknown) => unknown> = {};
+export const migrations: Record<number, (doc: unknown) => unknown> = { 1: lightsToLumens };
 
 export function migrateProject(
   raw: unknown,

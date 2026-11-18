@@ -673,6 +673,12 @@ footer {
   stroke: var(--accent);
   stroke-width: calc(var(--px) * 2.5px);
 }
+.lamp-handle {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: calc(var(--px) * 2px);
+  cursor: ew-resize;
+}
 .lamp-hit {
   fill: transparent;
   stroke: none;
