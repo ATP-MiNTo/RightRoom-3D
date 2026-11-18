@@ -5,6 +5,7 @@ import type { Id } from '@rp/schema';
 import { toMetres } from '@rp/units';
 import { unionBox } from '../objects/partBox';
 import { useDragStore } from '../store/dragStore';
+import { materialColorHex, useMaterial } from '../store/materialStore';
 import { useProjectStore } from '../store/projectStore';
 import { useObject, usePart } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
@@ -16,8 +17,13 @@ import { partGeometry } from './partGeometry';
 /** Live three.js groups by object id, so tests and tools can measure rendered bounds. */
 export const objectGroups = new Map<Id, Object3D>();
 
+/** What a part with no (or a deleted) material looks like. */
+export const DEFAULT_PART_COLOUR = '#b9a58a';
+export const DEFAULT_PART_ROUGHNESS = 0.7;
+
 const PartMesh = memo(function PartMesh({ id, highlight }: { id: Id; highlight: Highlight }) {
   const part = usePart(id);
+  const material = useMaterial(part?.materialId);
   const shapeKey = part ? JSON.stringify(part.shape) : '';
   const geometry = useMemo(
     () => (part ? partGeometry(part.shape) : null),
@@ -39,8 +45,8 @@ const PartMesh = memo(function PartMesh({ id, highlight }: { id: Id; highlight: 
         geometry && (
           <mesh geometry={geometry}>
             <meshStandardMaterial
-              color={part.materialId ? '#c0a080' : '#b9a58a'}
-              roughness={0.7}
+              color={material ? materialColorHex(material) : DEFAULT_PART_COLOUR}
+              roughness={material ? material.roughness : DEFAULT_PART_ROUGHNESS}
               emissive={highlight ? HIGHLIGHT_COLOURS[highlight] : '#000000'}
               emissiveIntensity={HIGHLIGHT_EMISSIVE[highlight]}
             />

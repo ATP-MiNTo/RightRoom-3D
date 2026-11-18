@@ -1,3 +1,4 @@
+import { parseFaceKey } from './faces';
 import type { Project } from './types';
 
 /** Referential and geometric sanity checks that zod's shape validation cannot express. */
@@ -29,6 +30,17 @@ export function checkIntegrity(p: Project): string[] {
     }
     for (const vid of r.variantIds) {
       if (!p.variants[vid]) problems.push(`room ${r.id}: unknown variant ${vid}`);
+    }
+  }
+  for (const v of Object.values(p.variants)) {
+    if (!p.rooms[v.roomId]) problems.push(`variant ${v.id}: unknown room ${v.roomId}`);
+    for (const key of Object.keys(v.faceMaterials)) {
+      const face = parseFaceKey(key);
+      if (!face) {
+        problems.push(`variant ${v.id}: face material key "${key}" is not <wallId>:<left|right>`);
+      } else if (!p.walls[face.wallId]) {
+        problems.push(`variant ${v.id}: face material for unknown wall ${face.wallId}`);
+      }
     }
   }
   for (const o of Object.values(p.openings)) {

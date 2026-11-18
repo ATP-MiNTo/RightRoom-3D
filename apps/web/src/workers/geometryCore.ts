@@ -6,6 +6,7 @@ import {
   detectRooms,
   innerRoom,
   mergeMesh,
+  NO_MATERIAL,
   overlapArea,
   polygonMesh,
   roomSidesByWall,
@@ -19,7 +20,29 @@ import {
   type WallChunk,
 } from '@rp/geometry';
 import { orthoIntersectionArea } from '@rp/geometry';
-import type { BuildRequest, BuildResponse, CeilingReport, LevelMeshes } from './geometryProtocol';
+import type {
+  BuildRequest,
+  BuildResponse,
+  CeilingReport,
+  LevelMeshes,
+  MaterialMeshes,
+} from './geometryProtocol';
+
+/** Merges meshes into one per material key, so draw calls follow the materials used. */
+export function groupByMaterial<T>(
+  items: readonly T[],
+  keyOf: (item: T) => string | undefined,
+  meshOf: (item: T) => MeshData,
+): MaterialMeshes {
+  const groups = new Map<string, MeshData[]>();
+  for (const item of items) {
+    const key = keyOf(item) ?? NO_MATERIAL;
+    const list = groups.get(key);
+    if (list) list.push(meshOf(item));
+    else groups.set(key, [meshOf(item)]);
+  }
+  return Object.fromEntries([...groups].map(([key, list]) => [key, mergeMesh(list)]));
+}
 
 function buildSwings(g: GraphIn, req: BuildRequest): MeshData {
   return mergeMesh(
@@ -30,6 +53,7 @@ function buildSwings(g: GraphIn, req: BuildRequest): MeshData {
 function buildLevel(g: GraphIn, req: BuildRequest): LevelMeshes {
   const rooms = detectRooms(g);
   const roomPolys = rooms.map((r) => innerRoom(g, r).polygon);
+  const floorMaterials = req.scene.floorMaterials ?? {};
   const topo = topologyOf(g);
   const footprints = Object.keys(g.walls).map((id) => wallFootprint(g, topo, id));
   const sections = req.scene.sections;
@@ -51,8 +75,16 @@ function buildLevel(g: GraphIn, req: BuildRequest): LevelMeshes {
     overlapCount: overlaps,
   };
   return {
-    floors: mergeMesh(roomPolys.map((p) => polygonMesh(p, 0, 'up'))),
-    ceilings: mergeMesh(sections.map((s) => polygonMesh(s.polygon, s.height, 'down'))),
+    floors: groupByMaterial(
+      rooms.map((r, i) => ({ key: floorMaterials[r.key], poly: roomPolys[i]! })),
+      (r) => r.key,
+      (r) => polygonMesh(r.poly, 0, 'up'),
+    ),
+    ceilings: groupByMaterial(
+      sections,
+      (s) => s.materialId,
+      (s) => polygonMesh(s.polygon, s.height, 'down'),
+    ),
     bulkheads: mergeMesh(bs.map(bulkheadMesh)),
     report,
   };
@@ -78,6 +110,7 @@ export function buildScene(req: BuildRequest): BuildResponse {
               sections: req.scene.sections.map((s) => ({ polygon: s.polygon, height: s.height })),
               roomSides: sides.get(id) ?? { left: false, right: false },
               faces: req.scene.faces[id] ?? { left: {}, right: {} },
+              materials: req.scene.faceMaterials?.[id] ?? {},
             }),
           );
         } catch (e) {
@@ -95,8 +128,11 @@ export function buildScene(req: BuildRequest): BuildResponse {
 
 export const transferablesOf = (res: BuildResponse): ArrayBuffer[] => {
   const meshes: MeshData[] = [];
-  for (const c of res.walls) meshes.push(c.wall, c.trim, c.glass);
-  if (res.level) meshes.push(res.level.floors, res.level.ceilings, res.level.bulkheads);
+  for (const c of res.walls) meshes.push(...Object.values(c.wall), c.trim, c.glass);
+  if (res.level) {
+    meshes.push(...Object.values(res.level.floors), ...Object.values(res.level.ceilings));
+    meshes.push(res.level.bulkheads);
+  }
   if (res.swings) meshes.push(res.swings);
   return meshes.flatMap(
     (m) => [m.positions.buffer, m.normals.buffer, m.uvs.buffer, m.indices.buffer] as ArrayBuffer[],

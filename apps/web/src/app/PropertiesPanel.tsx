@@ -40,12 +40,19 @@ import {
 } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useCeiling, useOpening, useWall } from '../store/selectors';
+import {
+  faceHasRoom,
+  faceMaterialOf,
+  setCeilingMaterial,
+  setFaceMaterial,
+} from '../store/surfaceMaterials';
 import { useUiStore } from '../store/uiStore';
 import { gapsOf } from '../store/graph';
 import { OPENING_KINDS } from '../store/openingKinds';
 import { endLabels, faceLabels } from '../store/wallRooms';
 import { LengthField } from './fields';
 import type { HintKey } from './hints';
+import { MaterialPicker } from './MaterialPicker';
 import { MessageBanner } from './MessageBanner';
 import { RoomPanel } from './RoomPanel';
 import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from './InfoHint';
@@ -83,6 +90,22 @@ function TrimSizes({ wallId, side, kind }: { wallId: Id; side: 'left' | 'right';
         />
       ))}
     </div>
+  );
+}
+
+/** The material picker for one wall face; faces that look into no room cannot take one yet. */
+function FaceMaterial({ wallId, side }: { wallId: Id; side: 'left' | 'right' }) {
+  const hasRoom = useProjectStore((s) => faceHasRoom(s.derived, wallId, side));
+  const value = useProjectStore((s) => faceMaterialOf(s.project, s.derived, wallId, side));
+  return (
+    <MaterialPicker
+      id={`face-material-${side}`}
+      label="Material"
+      value={value}
+      disabled={!hasRoom}
+      {...(hasRoom ? {} : { note: 'A face outside every room cannot take a material yet.' })}
+      onChange={(m) => setFaceMaterial(wallId, side, m)}
+    />
   );
 }
 
@@ -234,6 +257,7 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
             </label>
           </CheckWithHint>
           {trim(side).crown && <TrimSizes wallId={id} side={side} kind="crown" />}
+          <FaceMaterial wallId={id} side={side} />
         </HintGroup>
       ))}
       <button
@@ -475,6 +499,12 @@ const CeilingPanel = memo(function CeilingPanel({ id }: { id: Id }) {
         value={height}
         testId="ceiling-height"
         onCommit={(mm) => setCeilingHeight(id, mm)}
+      />
+      <MaterialPicker
+        id="ceiling-material"
+        label="Material"
+        value={c.materialId}
+        onChange={(m) => setCeilingMaterial([id], m)}
       />
     </section>
   );

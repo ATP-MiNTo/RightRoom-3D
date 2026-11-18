@@ -3,8 +3,15 @@ import type { AxisRule, Id, Part } from '@rp/schema';
 import { LengthField, NumberField, TextField } from '../app/fields';
 import type { HintKey } from '../app/hints';
 import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from '../app/InfoHint';
+import { MaterialPicker } from '../app/MaterialPicker';
 import { useProjectStore } from '../store/projectStore';
 import { useObject, usePart } from '../store/selectors';
+import {
+  hasPaintableParts,
+  objectMaterialOf,
+  setObjectMaterial,
+  setPartMaterial,
+} from '../store/surfaceMaterials';
 import { useUiStore } from '../store/uiStore';
 import {
   deleteObjects,
@@ -137,6 +144,16 @@ const PartInspector = memo(function PartInspector({ id }: { id: Id }) {
           onCommit={(mm) => updatePart(id, { position: { ...part.position, [axis]: mm } })}
         />
       ))}
+      <MaterialPicker
+        id="part-material"
+        label="Part material"
+        value={part.materialId}
+        disabled={part.shape.kind === 'mesh'}
+        {...(part.shape.kind === 'mesh'
+          ? { note: 'Imported models keep their own materials.' }
+          : {})}
+        onChange={(m) => setPartMaterial(id, m)}
+      />
       <RuleEditor part={part} />
     </section>
   );
@@ -152,6 +169,8 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
   const step = useUiStore((s) => s.rotationStep);
   // the lowest rotated point is below the floor (half a millimetre of rounding is allowed)
   const belowFloor = useProjectStore((s) => lowestPoint(s.project, id) < -0.5);
+  const material = useProjectStore((s) => objectMaterialOf(s.project, [id]));
+  const paintable = useProjectStore((s) => hasPaintableParts(s.project, [id]));
   if (!obj) return null;
   const [w = 0, d = 0, h = 0] = size.split(',').map(Number);
   const isGroup = !!obj.childObjectIds;
@@ -338,6 +357,14 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
           Include in plan export
         </label>
       </CheckWithHint>
+      <MaterialPicker
+        id="object-material"
+        label="Material"
+        value={material}
+        disabled={!paintable}
+        {...(paintable ? {} : { note: 'Imported models keep their own materials.' })}
+        onChange={(m) => setObjectMaterial([id], m)}
+      />
       <div className="row">
         <button
           type="button"

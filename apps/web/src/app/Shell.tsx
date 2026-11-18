@@ -56,7 +56,8 @@ function ViewportModule() {
 export function Shell() {
   const [projects, setProjects] = useState(false);
   const [library, setLibrary] = useState(false);
-  const [materials, setMaterials] = useState(false);
+  const materials = useUiStore((s) => s.materialsOpen);
+  const setMaterials = useUiStore((s) => s.setMaterialsOpen);
   const view = useAppView((s) => s.view);
   useEffect(() => installShortcuts(), []);
 
@@ -66,7 +67,7 @@ export function Shell() {
         <Toolbar
           onProjects={() => setProjects((v) => !v)}
           onLibrary={() => setLibrary((v) => !v)}
-          onMaterials={() => setMaterials((v) => !v)}
+          onMaterials={() => setMaterials(!materials)}
         />
       )}
       <p className="narrow-note">

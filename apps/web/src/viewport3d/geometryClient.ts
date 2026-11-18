@@ -1,5 +1,5 @@
 import { hasFloorSwing } from '@rp/geometry';
-import type { Id, Project } from '@rp/schema';
+import { parseFaceKey, type Id, type Project } from '@rp/schema';
 import { create } from 'zustand';
 import type { DirtySet } from '../store/dirty';
 import { useProjectStore } from '../store/projectStore';
@@ -13,7 +13,7 @@ export const useSceneVersion = create<{ version: number; lastMeshUpdateMs: numbe
   lastMeshUpdateMs: 0,
 }));
 
-function sliceOf(p: Project, wallIds: readonly Id[]): SceneSlice {
+export function sliceOf(p: Project, wallIds: readonly Id[]): SceneSlice {
   const nodes: SceneSlice['nodes'] = {};
   for (const n of Object.values(p.nodes)) nodes[n.id] = n.pos;
   const walls: SceneSlice['walls'] = {};
@@ -29,12 +29,36 @@ function sliceOf(p: Project, wallIds: readonly Id[]): SceneSlice {
     (openings[o.wallId] ??= []).push(o);
   }
   const sections = Object.values(p.ceilings).flatMap((c) =>
-    c.shape.kind === 'flat' ? [{ id: c.id, polygon: c.polygon, height: c.shape.height }] : [],
+    c.shape.kind === 'flat'
+      ? [
+          {
+            id: c.id,
+            polygon: c.polygon,
+            height: c.shape.height,
+            ...(c.materialId ? { materialId: c.materialId } : {}),
+          },
+        ]
+      : [],
   );
+  // Materials live on the active variant of the room a face or floor belongs to.
+  const faceMaterials: NonNullable<SceneSlice['faceMaterials']> = {};
+  const floorMaterials: NonNullable<SceneSlice['floorMaterials']> = {};
+  for (const room of Object.values(p.rooms)) {
+    const variant = p.variants[room.activeVariantId];
+    if (!variant) continue;
+    if (variant.floorMaterialId)
+      floorMaterials[[...room.wallIds].sort().join('|')] = variant.floorMaterialId;
+    for (const [key, materialId] of Object.entries(variant.faceMaterials)) {
+      const face = parseFaceKey(key);
+      // a face counts only while its wall still bounds the room
+      if (!face || !wanted.has(face.wallId) || !room.wallIds.includes(face.wallId)) continue;
+      (faceMaterials[face.wallId] ??= {})[face.side] = materialId;
+    }
+  }
   const swings: SceneSlice['swings'] = Object.values(p.openings).filter((o) =>
     hasFloorSwing(o.kind),
   );
-  return { nodes, walls, faces, openings, sections, swings };
+  return { nodes, walls, faces, openings, sections, swings, faceMaterials, floorMaterials };
 }
 
 const merge = (a: DirtySet | null, b: DirtySet): DirtySet =>

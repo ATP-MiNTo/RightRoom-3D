@@ -5,3 +5,4 @@ export * from './openings';
 export * from './migrate';
 export * from './zod';
 export * from './integrity';
+export * from './faces';

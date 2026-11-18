@@ -75,6 +75,8 @@ export interface UiState {
   /** Rooms whose panel shows the list of ceiling sections. UI only, never saved. */
   ceilingSectionsOpen: Record<Id, boolean>;
   wallThickness: number;
+  /** Whether the Materials dialog is open. UI only, never saved. */
+  materialsOpen: boolean;
   message: string;
   /** App colour preference (per device) and the system scheme. The theme is `selectTheme`. */
   themePref: ThemePref;
@@ -98,6 +100,7 @@ export interface UiState {
   setCeilingHeight: (h: number) => void;
   setCeilingScope: (roomId: Id | null) => void;
   setCeilingSectionsOpen: (roomId: Id, open: boolean) => void;
+  setMaterialsOpen: (open: boolean) => void;
   setMessage: (m: string) => void;
   setThemePref: (p: ThemePref) => void;
   setSystemDark: (dark: boolean) => void;
@@ -129,6 +132,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   ceilingScope: null,
   ceilingSectionsOpen: {},
   wallThickness: 100,
+  materialsOpen: false,
   message: '',
   themePref: loadThemePref(),
   systemDark: systemPrefersDark(),
@@ -180,6 +184,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setCeilingScope: (ceilingScope) => set({ ceilingScope }),
   setCeilingSectionsOpen: (roomId, open) =>
     set((s) => ({ ceilingSectionsOpen: { ...s.ceilingSectionsOpen, [roomId]: open } })),
+  setMaterialsOpen: (materialsOpen) => set({ materialsOpen }),
   setMessage: (message) => set({ message }),
   setThemePref: (themePref) => {
     saveThemePref(themePref);

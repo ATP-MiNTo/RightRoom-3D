@@ -12,6 +12,13 @@ export interface MeshData {
   indices: Uint32Array;
 }
 
+/** The six sides of a box, named by the axis they face along. */
+export type BoxFace = '+x' | '-x' | '+y' | '-y' | '+z' | '-z';
+export const BOX_FACES: readonly BoxFace[] = ['+y', '-y', '+x', '-x', '+z', '-z'];
+
+/** Key of the group that holds surfaces with no material applied. */
+export const NO_MATERIAL = 'none';
+
 export class MeshBuilder {
   private pos: number[] = [];
   private nor: number[] = [];
@@ -33,53 +40,61 @@ export class MeshBuilder {
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
-  box(min: Vec3, max: Vec3): void {
+  /** A box; `faces` limits which sides are emitted (all six by default). */
+  box(min: Vec3, max: Vec3, faces?: readonly BoxFace[]): void {
+    const on = (f: BoxFace) => !faces || faces.includes(f);
     const { x: x0, y: y0, z: z0 } = min;
     const { x: x1, y: y1, z: z1 } = max;
     const m = toMetres;
     const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
     // +y
-    this.quad([v(x0, y1, z1), v(x1, y1, z1), v(x1, y1, z0), v(x0, y1, z0)], v(0, 1, 0), [
-      [m(x0), m(z1)],
-      [m(x1), m(z1)],
-      [m(x1), m(z0)],
-      [m(x0), m(z0)],
-    ]);
+    if (on('+y'))
+      this.quad([v(x0, y1, z1), v(x1, y1, z1), v(x1, y1, z0), v(x0, y1, z0)], v(0, 1, 0), [
+        [m(x0), m(z1)],
+        [m(x1), m(z1)],
+        [m(x1), m(z0)],
+        [m(x0), m(z0)],
+      ]);
     // -y
-    this.quad([v(x0, y0, z0), v(x1, y0, z0), v(x1, y0, z1), v(x0, y0, z1)], v(0, -1, 0), [
-      [m(x0), m(z0)],
-      [m(x1), m(z0)],
-      [m(x1), m(z1)],
-      [m(x0), m(z1)],
-    ]);
+    if (on('-y'))
+      this.quad([v(x0, y0, z0), v(x1, y0, z0), v(x1, y0, z1), v(x0, y0, z1)], v(0, -1, 0), [
+        [m(x0), m(z0)],
+        [m(x1), m(z0)],
+        [m(x1), m(z1)],
+        [m(x0), m(z1)],
+      ]);
     // +x
-    this.quad([v(x1, y0, z1), v(x1, y0, z0), v(x1, y1, z0), v(x1, y1, z1)], v(1, 0, 0), [
-      [m(z1), m(y0)],
-      [m(z0), m(y0)],
-      [m(z0), m(y1)],
-      [m(z1), m(y1)],
-    ]);
+    if (on('+x'))
+      this.quad([v(x1, y0, z1), v(x1, y0, z0), v(x1, y1, z0), v(x1, y1, z1)], v(1, 0, 0), [
+        [m(z1), m(y0)],
+        [m(z0), m(y0)],
+        [m(z0), m(y1)],
+        [m(z1), m(y1)],
+      ]);
     // -x
-    this.quad([v(x0, y0, z0), v(x0, y0, z1), v(x0, y1, z1), v(x0, y1, z0)], v(-1, 0, 0), [
-      [m(z0), m(y0)],
-      [m(z1), m(y0)],
-      [m(z1), m(y1)],
-      [m(z0), m(y1)],
-    ]);
+    if (on('-x'))
+      this.quad([v(x0, y0, z0), v(x0, y0, z1), v(x0, y1, z1), v(x0, y1, z0)], v(-1, 0, 0), [
+        [m(z0), m(y0)],
+        [m(z1), m(y0)],
+        [m(z1), m(y1)],
+        [m(z0), m(y1)],
+      ]);
     // +z
-    this.quad([v(x0, y0, z1), v(x1, y0, z1), v(x1, y1, z1), v(x0, y1, z1)], v(0, 0, 1), [
-      [m(x0), m(y0)],
-      [m(x1), m(y0)],
-      [m(x1), m(y1)],
-      [m(x0), m(y1)],
-    ]);
+    if (on('+z'))
+      this.quad([v(x0, y0, z1), v(x1, y0, z1), v(x1, y1, z1), v(x0, y1, z1)], v(0, 0, 1), [
+        [m(x0), m(y0)],
+        [m(x1), m(y0)],
+        [m(x1), m(y1)],
+        [m(x0), m(y1)],
+      ]);
     // -z
-    this.quad([v(x1, y0, z0), v(x0, y0, z0), v(x0, y1, z0), v(x1, y1, z0)], v(0, 0, -1), [
-      [m(x1), m(y0)],
-      [m(x0), m(y0)],
-      [m(x0), m(y1)],
-      [m(x1), m(y1)],
-    ]);
+    if (on('-z'))
+      this.quad([v(x1, y0, z0), v(x0, y0, z0), v(x0, y1, z0), v(x1, y1, z0)], v(0, 0, -1), [
+        [m(x1), m(y0)],
+        [m(x0), m(y0)],
+        [m(x0), m(y1)],
+        [m(x1), m(y1)],
+      ]);
   }
 
   /** Flat polygon at height `y` (mm); plan y becomes world z. */

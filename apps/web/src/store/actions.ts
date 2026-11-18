@@ -20,6 +20,7 @@ import {
 } from '@rp/geometry';
 import {
   newId,
+  faceKey,
   KIND_FIELDS,
   MAX_LEAF_SPLIT,
   MIN_LEAF_SPLIT,
@@ -100,6 +101,13 @@ function nodeAt(draft: Draft<Project>, p: Vec2): Id {
       ...(w.grow ? { grow: w.grow } : {}),
     };
     w.endNodeId = nodeId;
+    // The new piece looks into the same rooms, so it takes the face materials of the old one.
+    for (const v of Object.values(draft.variants)) {
+      for (const side of ['left', 'right'] as const) {
+        const material = v.faceMaterials[faceKey(w.id, side)];
+        if (material) v.faceMaterials[faceKey(tailId, side)] = material;
+      }
+    }
     // Openings follow the part of the wall they sit on; one that straddles the cut is removed.
     for (const o of Object.values(draft.openings)) {
       if (o.wallId !== w.id) continue;

@@ -43,11 +43,26 @@ interface RpHooks {
         objectId: string;
         shape: { kind: string; size?: { x: number; y: number; z: number }; radius?: number };
         position: { x: number; y: number; z: number };
+        materialId?: string;
       }
     >;
     ceilings: Record<
       string,
-      { id: string; polygon: { x: number; y: number }[]; shape: { kind: string; height: number } }
+      {
+        id: string;
+        polygon: { x: number; y: number }[];
+        shape: { kind: string; height: number };
+        materialId?: string;
+      }
+    >;
+    variants: Record<
+      string,
+      {
+        id: string;
+        roomId: string;
+        floorMaterialId?: string;
+        faceMaterials: Record<string, string>;
+      }
     >;
     id: string;
   };
@@ -68,6 +83,13 @@ interface RpHooks {
     ceilingGaps: number;
     ceilingOverlaps: number;
   } | null;
+  materialGroups: () => {
+    surface: 'wall' | 'floor' | 'ceiling';
+    key: string;
+    color: string;
+    roughness: number;
+  }[];
+  objectColors: (id: string) => { color: string; roughness: number }[] | null;
   objectBox: (id: string) => {
     min: { x: number; y: number; z: number };
     max: { x: number; y: number; z: number };

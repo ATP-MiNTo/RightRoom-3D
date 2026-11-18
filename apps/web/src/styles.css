@@ -1045,3 +1045,42 @@ fieldset {
   align-items: center;
   margin: 8px 0;
 }
+
+.material-picker {
+  grid-template-columns: 11em 1fr;
+}
+.material-picker-control {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.material-picker-control select {
+  flex: 1;
+  min-width: 0;
+}
+.material-picker .swatch {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.material-picker .swatch-none {
+  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--line) 3px 4px);
+}
+.material-picker .link-button {
+  grid-column: 2;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.material-picker-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}

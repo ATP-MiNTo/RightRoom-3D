@@ -76,6 +76,7 @@ Persistence:
 ## Known gaps and decisions
 
 - No history panel, search or per-entry revert (TECH_SPEC "Revert" and "Restore" decisions). The History menu only jumps to a point on the line; it has no filters or per-entry actions.
+- Applying a material (labels "Set wall material", "Set room wall material", "Set floor material", "Set ceiling material", "Set object material", "Set part material") is one entry. The diff has no material field, so the row shows the action label. Library edits make no entry.
 - Entries that describe no single field (a project rename, a sloped ceiling, a trim added from nothing, a multi-step edit the diff does not cover) show their action label.
 - The cap trims rows instead of rolling them into snapshots; the `snapshots` table is unused.
 - Undo and redo are not logged, but the PRD wants revert logged.

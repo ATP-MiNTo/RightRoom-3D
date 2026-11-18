@@ -1,8 +1,9 @@
-import { Box3 } from 'three';
+import { Box3, type Mesh, type MeshStandardMaterial } from 'three';
 import { flushSave, isBootstrapDone } from './bootstrap';
 import { shortcutsInstalled } from './shortcuts';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
+import { materialGroupsInfo } from '../viewport3d/LevelGeometry';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
 import { screenToMm, mmToScreen, usePlanView } from '../plan2d/viewStore';
@@ -52,6 +53,20 @@ export function installTestHooks(): void {
             overlapArea: r.overlapArea,
           }
         : null;
+    },
+    /** The 3D material groups of walls, floors and ceilings: surface, material key, colour. */
+    materialGroups: materialGroupsInfo,
+    /** Colours and roughness of the rendered meshes of an object, one entry per part mesh. */
+    objectColors: (id: string) => {
+      const g = objectGroups.get(id);
+      if (!g) return null;
+      const out: { color: string; roughness: number }[] = [];
+      g.traverse((o) => {
+        const m = (o as Mesh).material as MeshStandardMaterial | undefined;
+        if (m && 'roughness' in m)
+          out.push({ color: `#${m.color.getHexString()}`, roughness: m.roughness });
+      });
+      return out;
     },
     /** World bounding box of a rendered object, in mm. */
     objectBox: (id: string) => {
