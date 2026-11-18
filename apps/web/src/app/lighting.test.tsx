@@ -31,7 +31,13 @@ const drawRoom = () => {
 
 describe('Toolbar: Add lamp', () => {
   const toolbar = () =>
-    render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);
+    render(
+      <Toolbar
+        onProjects={() => undefined}
+        onLibrary={() => undefined}
+        onMaterials={() => undefined}
+      />,
+    );
 
   it('has one button for each of the seven kinds', () => {
     toolbar();
@@ -63,7 +69,13 @@ describe('Toolbar: Add lamp', () => {
 
 describe('Toolbar: quality', () => {
   it('shows the stored level, offers 1 to 5 and saves the choice per device', () => {
-    render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);
+    render(
+      <Toolbar
+        onProjects={() => undefined}
+        onLibrary={() => undefined}
+        onMaterials={() => undefined}
+      />,
+    );
     const select = screen.getByTestId<HTMLSelectElement>('quality');
     expect(select.value).toBe('3');
     expect([...select.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5']);
@@ -76,7 +88,13 @@ describe('Toolbar: quality', () => {
 
 describe('Toolbar: Site', () => {
   const open = () => {
-    render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);
+    render(
+      <Toolbar
+        onProjects={() => undefined}
+        onLibrary={() => undefined}
+        onMaterials={() => undefined}
+      />,
+    );
     fireEvent.click(screen.getByTestId('site-menu'));
   };
 
