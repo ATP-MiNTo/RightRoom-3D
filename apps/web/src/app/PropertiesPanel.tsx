@@ -30,6 +30,7 @@ import {
   setCeilingHeight,
   setOpeningGap,
   setWallGrow,
+  setWallCentreLength,
   setWallInnerLength,
   setWallThickness,
   setTrimDimension,
@@ -87,6 +88,13 @@ function TrimSizes({ wallId, side, kind }: { wallId: Id; side: 'left' | 'right';
 
 const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
   const wall = useWall(id);
+  const lengthMode = useUiStore((s) => s.lengthMode);
+  const centreLength = useProjectStore((s) => {
+    const w = s.project.walls[id];
+    const a = w && s.project.nodes[w.startNodeId]?.pos;
+    const b = w && s.project.nodes[w.endNodeId]?.pos;
+    return a && b ? Math.round(Math.hypot(b.x - a.x, b.y - a.y)) : 0;
+  });
   const { rooms, innerLengths, roomNames, leftLabel, rightLabel, autoLabel } = useProjectStore(
     useShallow((s) => {
       const roomIds = roomsOfWall(s.project, id);
@@ -120,19 +128,32 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
   return (
     <section aria-label="Wall properties" data-testid="wall-panel">
       <h3>Wall</h3>
-      {roomIds.length === 0 && <p className="hint">This wall does not enclose a room yet.</p>}
-      {roomIds.map((r, i) => (
+      {lengthMode === 'inner' && roomIds.length === 0 && (
+        <p className="hint">This wall does not enclose a room yet.</p>
+      )}
+      {lengthMode === 'centre' && (
         <LengthField
-          key={r}
-          label={`Length in ${names[i]} (inner face)`}
-          hint="wall-length"
+          label="Length (centre line)"
+          hint="wall-length-centre"
           hintLabel="length"
-          hintSuffix={String(i)}
-          value={Number(lengths[r])}
-          testId={`wall-length-${i}`}
-          onCommit={(mm) => setWallInnerLength(id, r, mm)}
+          value={centreLength}
+          testId="wall-length-0"
+          onCommit={(mm) => setWallCentreLength(id, mm)}
         />
-      ))}
+      )}
+      {lengthMode === 'inner' &&
+        roomIds.map((r, i) => (
+          <LengthField
+            key={r}
+            label={`Length in ${names[i]} (inner face)`}
+            hint="wall-length"
+            hintLabel="length"
+            hintSuffix={String(i)}
+            value={Number(lengths[r])}
+            testId={`wall-length-${i}`}
+            onCommit={(mm) => setWallInnerLength(id, r, mm)}
+          />
+        ))}
       <LengthField
         label="Thickness"
         hint="wall-thickness"

@@ -27,6 +27,23 @@ describe('formatHistoryRow', () => {
     expect(formatHistoryRow(e, live).title).toContain('Resize object');
   });
 
+  it('names a centre-line length as such, whatever the device shows now', () => {
+    const e = entry({
+      targetKind: 'wall',
+      targetId: 'w1',
+      field: 'length',
+      lengthMode: 'centre',
+      before: 4100,
+      after: 4500,
+    });
+    expect(formatHistoryRow(e, { w1: 'Wall (Kitchen)' }).text).toBe(
+      'Wall (Kitchen) · Length (centre line) (410 cm → 450 cm)',
+    );
+    expect(formatHistoryRow({ ...e, lengthMode: undefined }, { w1: 'Wall (Kitchen)' }).text).toBe(
+      'Wall (Kitchen) · Length (410 cm → 450 cm)',
+    );
+  });
+
   it('shows angles with a degree sign', () => {
     const e = entry({ field: 'rotation.x', before: 0, after: 12.5 });
     expect(formatHistoryRow(e, live).text).toBe('Sofa · Tilt (0° → 12.5°)');

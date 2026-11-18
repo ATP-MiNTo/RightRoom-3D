@@ -7,11 +7,13 @@ import { growSideOf } from './growSide';
 import { polyArea, type GraphIn } from './types';
 import { chain } from './testUtils';
 import {
+  checkMove,
   collinearWallIds,
   lineBlocker,
   moveNodeOrtho,
   moveWallPerpendicular,
   oneSidedThickness,
+  setCentreLength,
   setInnerLength,
 } from './orthoNode';
 import { innerLength } from './measure';
@@ -157,6 +159,58 @@ describe('moveNodeOrtho', () => {
   it('errors on unknown ids', () => {
     expect(moveNodeOrtho(square(), 'nope', { x: 1, y: 1 })).toHaveProperty('error');
     expect(moveWallPerpendicular(square(), 'nope', 1)).toHaveProperty('error');
+  });
+});
+
+describe('checkMove', () => {
+  it('accepts moves that keep every wall straight, long enough and uncrossed', () => {
+    const g = square();
+    const moves = { n1: { x: 4200, y: 0 }, n2: { x: 4200, y: 3600 } };
+    expect(checkMove(g, moves)).toEqual({ moved: moves });
+    expect(checkMove(g, {})).toEqual({ moved: {} });
+  });
+
+  it('refuses a move that leaves a wall diagonal', () => {
+    expect(checkMove(square(), { n1: { x: 4100, y: 100 } })).toEqual({
+      error: 'wall w0 would stop being straight',
+    });
+  });
+
+  it('refuses a move that shortens a wall too far or crosses another', () => {
+    expect(checkMove(square(), { n1: { x: 5, y: 0 } })).toHaveProperty('error');
+    const g = twoRooms();
+    expect(checkMove(g, { M: { x: 2000, y: 0 }, D: { x: 4500, y: 3000 } })).toHaveProperty('error');
+  });
+});
+
+describe('setCentreLength', () => {
+  it('slides the far node so the centre line is exact, whatever the corners', () => {
+    const g = square();
+    const r = setCentreLength(g, 'w0', 4300);
+    expect(r).toEqual({
+      moved: { n1: { x: 4300, y: 0 }, n2: { x: 4300, y: 3600 } },
+    });
+    expect(setCentreLength(g, 'w0', 3000)).toEqual({
+      moved: { n1: { x: 3000, y: 0 }, n2: { x: 3000, y: 3600 } },
+    });
+    // The room-side length follows by one thickness; the centre line is what was asked.
+    const [room] = detectRooms(g);
+    expect(innerLength(g, room!, 'w0')).toBe(4000);
+  });
+
+  it('moves the far end of a wall drawn against its direction', () => {
+    const g = square();
+    // w2 runs from n2 (4100, 3600) to n3 (0, 3600), leftwards.
+    expect(setCentreLength(g, 'w2', 4000)).toEqual({
+      moved: { n3: { x: 100, y: 3600 }, n0: { x: 100, y: 0 } },
+    });
+  });
+
+  it('does nothing for the same length, and errors for an unknown wall or a wall made too short', () => {
+    const g = square();
+    expect(setCentreLength(g, 'w0', 4100)).toEqual({ moved: {} });
+    expect(setCentreLength(g, 'nope', 10)).toHaveProperty('error');
+    expect(setCentreLength(g, 'w0', 5)).toHaveProperty('error');
   });
 });
 

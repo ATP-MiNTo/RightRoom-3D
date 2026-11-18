@@ -6,6 +6,7 @@ import { derive, emptyDerived, type Derived } from './derived';
 import { HISTORY_CAP, describeEntry, findEntry } from './history';
 import { freshJournal, mergeJournal, type Journal } from './journal';
 import { reconcile } from './reconcile';
+import { useUiStore } from './uiStore';
 
 enablePatches();
 
@@ -90,6 +91,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
       after: next,
       derivedBefore: s.derived,
       derivedAfter: derived,
+      lengthMode: useUiStore.getState().lengthMode,
     });
     // Drop the redo branch, then the oldest entries beyond the cap.
     let entries =
