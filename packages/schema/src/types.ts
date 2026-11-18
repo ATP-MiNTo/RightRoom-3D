@@ -226,6 +226,11 @@ export interface HistoryEntry {
   /** The target's name when the entry was recorded; absent on older entries. */
   targetName?: string;
   field: string | null;
+  /**
+   * Set to 'centre' when a wall `length` was recorded as a centre-line length; absent means the
+   * room-side length (and on older entries).
+   */
+  lengthMode?: 'centre';
   before: unknown;
   after: unknown;
   patches: Patch[];

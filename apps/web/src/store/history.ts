@@ -63,6 +63,8 @@ export interface DescribeContext {
   after: Project;
   derivedBefore?: Derived;
   derivedAfter?: Derived;
+  /** The device's length mode at the commit; wall lengths are recorded in it. */
+  lengthMode?: 'inner' | 'centre';
 }
 
 interface Target {
@@ -70,6 +72,7 @@ interface Target {
   targetId: Id;
   targetName: string;
   field: string | null;
+  lengthMode?: 'centre';
   before: unknown;
   after: unknown;
 }
@@ -204,18 +207,22 @@ function movedWallTarget(patches: Patch[], c: DescribeContext): Target | null {
   const wallIds = new Set([...moved].flatMap((n) => topo.get(n) ?? []));
   const walls = [...wallIds].filter((id) => c.before.walls[id]).map((id) => c.after.walls[id]!);
   if (walls.length === 0) return null;
-  // The panel shows and takes the inner-face length of the wall in a room. Derived already holds
-  // each room's inner edges, so read them from there instead of detecting rooms again.
+  // The panel shows and takes the inner-face length of the wall in a room, or its centre-line
+  // length in centre mode. Derived already holds each room's inner edges, so read them from
+  // there instead of detecting rooms again.
+  const centreMode = c.lengthMode === 'centre';
+  const centreLengths = (w: Wall): [number, number] => [
+    Math.round(centre(c.before, c.before.walls[w.id]!).len),
+    Math.round(centre(c.after, w).len),
+  ];
   const lengths = (w: Wall): [number, number] => {
+    if (centreMode) return centreLengths(w);
     const faces = c.derivedBefore?.faceRooms.get(w.id);
     const roomId = [faces?.left, faces?.right].filter((r): r is Id => !!r).sort()[0];
     const was = roomId ? innerEdgeLength(c.derivedBefore, roomId, w.id) : null;
     const now = roomId ? innerEdgeLength(c.derivedAfter, roomId, w.id) : null;
     if (was !== null && now !== null) return [was, now];
-    return [
-      Math.round(centre(c.before, c.before.walls[w.id]!).len),
-      Math.round(centre(c.after, w).len),
-    ];
+    return centreLengths(w);
   };
   let best: { w: Wall; was: number; now: number } | null = null;
   for (const w of walls) {
@@ -225,7 +232,13 @@ function movedWallTarget(patches: Patch[], c: DescribeContext): Target | null {
   const name = wallName(c.after, c.derivedAfter, best!.w.id);
   const base = { targetKind: 'wall' as const, targetId: best!.w.id, targetName: name };
   if (best!.was !== best!.now) {
-    return { ...base, field: 'length', before: best!.was, after: best!.now };
+    return {
+      ...base,
+      field: 'length',
+      ...(centreMode ? { lengthMode: 'centre' as const } : {}),
+      before: best!.was,
+      after: best!.now,
+    };
   }
   const first = walls[0]!;
   return {
