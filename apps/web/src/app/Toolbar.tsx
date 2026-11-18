@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useProjectStore } from '../store/projectStore';
-import { useUiStore, type Tool } from '../store/uiStore';
+import { useUiStore, type LengthMode, type Tool } from '../store/uiStore';
 import { ImportGlb } from '../objects/ImportGlb';
 import { addPreset } from '../objects/actions';
 import { defaultPlacement } from '../objects/defaultPlacement';
@@ -96,6 +96,7 @@ export function Toolbar({
   const openingKind = useUiStore((s) => s.openingKind);
   const ceilingHeight = useUiStore((s) => s.ceilingHeight);
   const planGrid = useUiStore((s) => s.planGrid);
+  const lengthMode = useUiStore((s) => s.lengthMode);
   const helpers = useUiStore((s) => s.helpers);
   const helpersOn = HELPERS.filter((h) => helpers[h.key]).length;
   const rotationStep = useUiStore((s) => s.rotationStep);
@@ -199,6 +200,21 @@ export function Toolbar({
           <option value={50}>5 cm</option>
           <option value={100}>10 cm</option>
           <option value={0}>Off</option>
+        </select>
+      </div>
+      <div className="group" role="group" aria-label="Length mode">
+        <FieldLabel htmlFor="length-mode" hint="length-mode">
+          Lengths
+        </FieldLabel>
+        <select
+          id="length-mode"
+          aria-describedby={hintIdFor('length-mode')}
+          data-testid="length-mode"
+          value={lengthMode}
+          onChange={(e) => useUiStore.getState().setLengthMode(e.target.value as LengthMode)}
+        >
+          <option value="inner">Room face</option>
+          <option value="centre">Centre line</option>
         </select>
       </div>
       <div className="group" role="group" aria-label="Add object">

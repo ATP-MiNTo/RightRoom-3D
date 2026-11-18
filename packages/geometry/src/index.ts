@@ -5,6 +5,7 @@ export * from './graphOps';
 export * from './halfEdge';
 export * from './rooms';
 export * from './orthoNode';
+export * from './typedFit';
 export * from './growSide';
 export * from './innerPolygon';
 export * from './measure';

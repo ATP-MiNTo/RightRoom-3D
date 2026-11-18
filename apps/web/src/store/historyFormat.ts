@@ -112,8 +112,13 @@ export function formatHistoryRow(entry: HistoryEntry, live: LiveNames): HistoryR
     const d = distance(entry.before, entry.after);
     return row(d ? `${name} · moved ${formatLength(d)}` : label);
   }
-  const info = fieldInfo(field);
-  if (!info) return row(label);
+  const known = fieldInfo(field);
+  if (!known) return row(label);
+  // A length recorded in centre mode says so, whatever the device shows now.
+  const info: [string, Kind] =
+    field === 'length' && entry.lengthMode === 'centre'
+      ? ['Length (centre line)', known[1]]
+      : known;
   const was = formatValue(info[1], entry.before);
   const now = formatValue(info[1], entry.after);
   if (was === null || now === null) return row(label);

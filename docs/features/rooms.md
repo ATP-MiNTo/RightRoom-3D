@@ -40,7 +40,7 @@ Web UI:
 - [measure.tsx](../../apps/web/src/plan2d/tools/measure.tsx), [placement.tsx](../../apps/web/src/plan2d/tools/placement.tsx) - snap to inner corners.
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - a room click selects the room on release; a drag past the threshold pans instead.
 - [RoomPanel.tsx](../../apps/web/src/app/RoomPanel.tsx) - the Room panel: name field, ceiling height, the Ceiling sections list with Draw on plan (see [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md)), and the read-only size. [roomSize.ts](../../apps/web/src/store/roomSize.ts) - `roomSize`: inner width, depth and floor area.
-- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - routes a room selection to `RoomPanel`, and shows "Length in <room> (inner face)" for a wall.
+- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - routes a room selection to `RoomPanel`, and shows "Length in <room> (inner face)" for a wall (or one "Length (centre line)" field in centre-line mode, see [walls.md](walls.md)).
 - [actions.ts](../../apps/web/src/objects/actions.ts) - `roomAt`, `reassignRooms`: which room an object belongs to.
 
 Workers:
