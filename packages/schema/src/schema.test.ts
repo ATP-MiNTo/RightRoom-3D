@@ -368,6 +368,9 @@ describe('other parsers', () => {
     expect('targetName' in parseHistoryEntry(entry)).toBe(false);
     expect(parseHistoryEntry({ ...entry, targetName: 'Sofa' }).targetName).toBe('Sofa');
     expect(() => parseHistoryEntry({ ...entry, targetName: 3 })).toThrow();
+    expect('lengthMode' in parseHistoryEntry(entry)).toBe(false);
+    expect(parseHistoryEntry({ ...entry, lengthMode: 'centre' }).lengthMode).toBe('centre');
+    expect(() => parseHistoryEntry({ ...entry, lengthMode: 'inner' })).toThrow();
     expect(() => parseHistoryEntry({ ...entry, seq: -1 })).toThrow();
   });
 

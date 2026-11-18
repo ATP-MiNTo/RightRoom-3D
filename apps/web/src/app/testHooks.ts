@@ -1,9 +1,10 @@
-import { Box3 } from 'three';
+import { Box3, type Mesh, type MeshStandardMaterial } from 'three';
 import { flushSave, isBootstrapDone } from './bootstrap';
 import { shortcutsInstalled } from './shortcuts';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
 import { lampLights, skyLights } from '../viewport3d/lightRegistry';
+import { materialGroupsInfo } from '../viewport3d/LevelGeometry';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
 import { screenToMm, mmToScreen, usePlanView } from '../plan2d/viewStore';
@@ -26,6 +27,16 @@ export function installTestHooks(): void {
       return { cursor, lastSeq };
     },
     getUi: () => useUiStore.getState(),
+    /** Room-side length in mm of every wall that faces a room, from the derived state. */
+    getInnerLengths: () => {
+      const lengths: Record<string, number> = {};
+      for (const room of Object.values(useProjectStore.getState().derived.rooms)) {
+        for (const e of room.edges) {
+          lengths[e.wallId] = Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y));
+        }
+      }
+      return lengths;
+    },
     get lastMeshUpdateMs() {
       return useSceneVersion.getState().lastMeshUpdateMs;
     },
@@ -78,6 +89,24 @@ export function installTestHooks(): void {
           ]),
         ),
       };
+    },
+    /** The 3D material groups of walls, floors and ceilings: surface, material key, colour, texture and its repeat. */
+    materialGroups: materialGroupsInfo,
+    /** Colours and roughness of the rendered meshes of an object, one entry per part mesh. */
+    objectColors: (id: string) => {
+      const g = objectGroups.get(id);
+      if (!g) return null;
+      const out: { color: string; roughness: number; map: boolean }[] = [];
+      g.traverse((o) => {
+        const m = (o as Mesh).material as MeshStandardMaterial | undefined;
+        if (m && 'roughness' in m)
+          out.push({
+            color: `#${m.color.getHexString()}`,
+            roughness: m.roughness,
+            map: m.map !== null,
+          });
+      });
+      return out;
     },
     /** World bounding box of a rendered object, in mm. */
     objectBox: (id: string) => {

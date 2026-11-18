@@ -7,7 +7,7 @@ import {
   orthoIntersectAll,
   type DetectedRoom,
 } from '@rp/geometry';
-import { newId, type Id, type Project, type Room, type Vec2 } from '@rp/schema';
+import { newId, parseFaceKey, type Id, type Project, type Room, type Vec2 } from '@rp/schema';
 import { current, type Draft } from 'immer';
 import { graphOf } from './graph';
 
@@ -56,6 +56,18 @@ function removeRoom(draft: Draft<Project>, roomId: Id): void {
   delete draft.rooms[roomId];
 }
 
+/** Drops face materials of walls that no longer bound the room. */
+function pruneFaceMaterials(draft: Draft<Project>, room: Draft<Room>): void {
+  for (const vid of room.variantIds) {
+    const variant = draft.variants[vid];
+    if (!variant) continue;
+    for (const key of Object.keys(variant.faceMaterials)) {
+      const face = parseFaceKey(key);
+      if (!face || !room.wallIds.includes(face.wallId)) delete variant.faceMaterials[key];
+    }
+  }
+}
+
 /**
  * Brings rooms and ceiling sections in line with the wall graph: stable room ids, a default
  * variant for new rooms, sections clipped to the rooms, and a 2700 mm section over any gap.
@@ -74,8 +86,10 @@ export function reconcile(draft: Draft<Project>): void {
   detected.forEach((d, i) => {
     bind(d);
     const roomId = matched.get(i);
-    if (roomId && !sameList(draft.rooms[roomId]!.wallIds, d.wallIds))
+    if (roomId && !sameList(draft.rooms[roomId]!.wallIds, d.wallIds)) {
       draft.rooms[roomId]!.wallIds = d.wallIds;
+      pruneFaceMaterials(draft, draft.rooms[roomId]!);
+    }
   });
   for (const i of created) {
     const d = detected[i]!;
@@ -114,6 +128,7 @@ export function reconcile(draft: Draft<Project>): void {
         levelId,
         polygon: extra,
         shape: { kind: 'flat', height: s.shape.height },
+        ...(s.materialId ? { materialId: s.materialId } : {}),
       };
     }
   }

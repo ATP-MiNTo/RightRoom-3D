@@ -4,7 +4,7 @@ Status: Built. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md](
 
 ## Purpose
 
-The 2D plan is an SVG whose user units are mm with y down. It draws a grid, room fills, wall footprints, openings, ceiling labels, object footprints (one shape per part: a rectangle for a box, a circle for a cylinder, the L polygon for an L-shape; with a front line, clearance zone and group outline), inner-length labels on each room wall, and tool overlays.
+The 2D plan is an SVG whose user units are mm with y down. It draws a grid, room fills, wall footprints, openings, ceiling labels, object footprints (one shape per part: a rectangle for a box, a circle for a cylinder, the L polygon for an L-shape; with a front line, clearance zone and group outline), dimension labels on each room wall, and tool overlays. The labels show the room-side length of each wall inside the room, or in centre-line mode (the Lengths select in the toolbar, see [units-and-length-input.md](units-and-length-input.md)) the centre-line length of each wall at the middle of the wall; a wall shared by two rooms is labelled once, by the room with the lower id. Opening gap labels keep their own rule ([openings.md](openings.md)).
 
 - Pan: drag on empty space or on a room (a click on a room selects it). Zoom: mouse wheel in steps of 1.15 around the pointer. The scale is clamped to 0.02 to 2 px/mm. The view fits the project on load.
 - Seven tools: Select (V), Wall (W), Door/window (D), Column (C), Beam (B), Ceiling (S), Measure (M). Escape cancels the tool and then steps the selection back. Switching tools cancels work in progress.
@@ -25,7 +25,7 @@ Differences from the PRD: no box selection, no plan PNG or PDF export, no compar
 Web UI:
 
 - [PlanView.tsx](../../apps/web/src/plan2d/PlanView.tsx) - the SVG, `TOOLS` table, `cancelAllTools` (true when any tool had work in progress), `targetOf`, pointer, wheel and double-click wiring, fit on load.
-- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `GridLayer`, `RoomFill`, `WallShape`, `OpeningSymbol`, `CeilingShape`, `DimensionLabels`, `ObjectRect`, `GroupOutline`, `LampSymbol` (a `g` with `data-kind="light"` and `data-id`, placed with `translate` and `rotate(-yaw)`, classes `lamp-on`, `lamp-off`, `lamp-selected`).
+- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `GridLayer`, `RoomFill`, `WallShape`, `OpeningSymbol`, `CeilingShape`, `DimensionLabels` (with `CentreDimension` for centre-line mode), `ObjectRect`, `GroupOutline`, `LampSymbol` (a `g` with `data-kind="light"` and `data-id`, placed with `translate` and `rotate(-yaw)`, classes `lamp-on`, `lamp-off`, `lamp-selected`).
 - [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts) - `usePlanView`, `screenToMm`, `mmToScreen`.
 - [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - `partAtPoint`: part drill-in only.
 - [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - plan snap helpers: `snapToGrid`, `nearestNode`, `nearestOnWall`, `snapPlanPoint` (used by the opening, column, beam and ceiling tools and the measure tool's grid fallback), `axisDirection`. `axisLock` is unused. The wall tool uses `snapWallPoint` instead; see [wall-snapping.md](wall-snapping.md).
@@ -66,6 +66,7 @@ Web UI:
 - [lampDrag.test.ts](../../apps/web/src/plan2d/lampDrag.test.ts), [selectLight.test.ts](../../apps/web/src/plan2d/tools/selectLight.test.ts), [LampSymbol.test.tsx](../../apps/web/src/plan2d/LampSymbol.test.tsx) - lamps in the plan.
 - [plan-cursor.spec.ts](../../e2e/plan-cursor.spec.ts) - computed cursor over objects and walls in each tool.
 - [plan-footprints.spec.ts](../../e2e/plan-footprints.spec.ts) - circle and L polygon on the plan, and hit testing inside a circle.
+- [DimensionLabels.test.tsx](../../apps/web/src/plan2d/DimensionLabels.test.tsx) - room-side labels, centre-line labels at the wall centre (a shared wall once), and the switch between them.
 - [selectRoom.test.ts](../../apps/web/src/plan2d/tools/selectRoom.test.ts), [room-select.spec.ts](../../e2e/room-select.spec.ts) - room selection and the pan rule; see [rooms.md](rooms.md).
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - plan coordinates, the measure readout (400 x 350 cm) and dragging a door along its wall, the six opening kinds drawing different symbols, and the gap labels of a selected door.
 - [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts), [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - plan tools in use.

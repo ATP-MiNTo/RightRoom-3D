@@ -8,15 +8,20 @@ import {
   isEmptyMesh,
   meshArea,
   mergeMesh,
+  NO_MATERIAL,
   polygonMesh,
 } from './mesh';
-import { buildWallChunk, type OpeningIn } from './wallMesh';
+import { buildWallChunk, type OpeningIn, type WallChunk } from './wallMesh';
 import { wallPieces } from './wallPieces';
 import { chain } from './testUtils';
 import { detectRooms, roomSidesByWall } from './rooms';
 import { innerRoom } from './innerPolygon';
 import type { GraphIn, Poly } from './types';
 import type { MeshData } from './mesh';
+
+/** Total index count over all material groups of a chunk's wall surface. */
+const wallIndices = (c: WallChunk): number =>
+  Object.values(c.wall).reduce((n, m) => n + m.indices.length, 0);
 
 const square = () =>
   chain([
@@ -324,7 +329,7 @@ describe('buildWallChunk', () => {
       faces,
     });
     // 4100 + 50 (corner) long, 100 thick, 2700 high
-    expect(c.wall.indices).toHaveLength(36);
+    expect(wallIndices(c)).toBe(36);
     expect(isEmptyMesh(c.trim)).toBe(true);
     expect(isEmptyMesh(c.glass)).toBe(true);
   });
@@ -342,7 +347,7 @@ describe('buildWallChunk', () => {
       roomSides: sides,
       faces,
     });
-    expect(c.wall.indices.length).toBeGreaterThan(solid.wall.indices.length);
+    expect(wallIndices(c)).toBeGreaterThan(wallIndices(solid));
     expect(isEmptyMesh(c.glass)).toBe(false);
     expect(isEmptyMesh(c.trim)).toBe(false);
   });
@@ -433,11 +438,81 @@ describe('buildWallChunk', () => {
       roomSides: sides,
       faces,
     });
-    expect(chunk.wall.indices.length).toBeGreaterThan(0);
+    expect(wallIndices(chunk)).toBeGreaterThan(0);
   });
 
   it('builds floor meshes from inner polygons', () => {
     const inner = innerRoom(g, rooms[0]!).polygon;
     expect(meshArea(polygonMesh(inner, 0, 'up'))).toBeCloseTo(4 * 3.5, 5);
+  });
+});
+
+describe('wall faces by material', () => {
+  const g = square();
+  const topo = topologyOf(g);
+  const sides = { left: true, right: true };
+  const faces = { left: {}, right: {} };
+  const build = (materials?: { left?: string; right?: string }, openings: OpeningIn[] = []) =>
+    buildWallChunk(g, topo, 'w0', {
+      openings,
+      sections: [],
+      roomSides: sides,
+      faces,
+      ...(materials ? { materials } : {}),
+    });
+  /** Area of the faces whose normal points along the wall's +n (plan +y, world +z) or -n. */
+  const areaFacing = (m: MeshData, nz: 1 | -1): number => {
+    const only: MeshData = { ...m, indices: new Uint32Array() };
+    const keep: number[] = [];
+    for (let i = 0; i < m.indices.length; i += 3) {
+      if (Math.sign(m.normals[m.indices[i]! * 3 + 2]!) === nz) {
+        keep.push(m.indices[i]!, m.indices[i + 1]!, m.indices[i + 2]!);
+      }
+    }
+    only.indices = new Uint32Array(keep);
+    return meshArea(only);
+  };
+
+  it('keeps one unassigned group when no material is applied', () => {
+    const c = build();
+    expect(Object.keys(c.wall)).toEqual([NO_MATERIAL]);
+    expect(wallIndices(c)).toBe(36);
+  });
+
+  it('puts a painted face in its own group with only that face', () => {
+    const c = build({ right: 'paint' });
+    expect(Object.keys(c.wall).sort()).toEqual([NO_MATERIAL, 'paint']);
+    const paint = c.wall['paint']!;
+    expect(paint.indices).toHaveLength(6);
+    // w0 runs along +x, so its right face (+n) looks along +z; 4200 mm x 2700 mm
+    expect(meshArea(paint)).toBeCloseTo(4.2 * 2.7, 4);
+    expect(areaFacing(paint, 1)).toBeCloseTo(4.2 * 2.7, 4);
+    // the other face, the ends, the top and the bottom stay unassigned
+    expect(c.wall[NO_MATERIAL]!.indices).toHaveLength(30);
+  });
+
+  it('puts the left face on the opposite side', () => {
+    const c = build({ left: 'paint' });
+    expect(areaFacing(c.wall['paint']!, -1)).toBeCloseTo(4.2 * 2.7, 4);
+    expect(areaFacing(c.wall['paint']!, 1)).toBe(0);
+  });
+
+  it('shares one group when both faces use the same material', () => {
+    const c = build({ left: 'paint', right: 'paint' });
+    expect(Object.keys(c.wall).sort()).toEqual([NO_MATERIAL, 'paint']);
+    expect(c.wall['paint']!.indices).toHaveLength(12);
+  });
+
+  it('gives two materials two groups and keeps the total triangle count', () => {
+    const c = build({ left: 'a', right: 'b' });
+    expect(Object.keys(c.wall).sort()).toEqual(['a', 'b', NO_MATERIAL]);
+    expect(wallIndices(c)).toBe(36);
+  });
+
+  it('keeps the same total with openings cut through the painted wall', () => {
+    const plain = build(undefined, [door]);
+    const painted = build({ right: 'paint' }, [door]);
+    expect(wallIndices(painted)).toBe(wallIndices(plain));
+    expect(painted.wall['paint']!.indices.length).toBeGreaterThan(6);
   });
 });

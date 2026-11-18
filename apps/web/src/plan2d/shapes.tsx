@@ -279,10 +279,60 @@ export const CeilingShape = memo(function CeilingShape({ id }: { id: Id }) {
   );
 });
 
-/** Inner-face dimension labels for one room, one per boundary wall. */
+/**
+ * The centre-line length of one wall, drawn at the middle of the wall. A wall between two rooms is
+ * drawn by the room with the lower id only, so it is not labelled twice.
+ */
+const CentreDimension = memo(function CentreDimension({
+  roomId,
+  wallId,
+}: {
+  roomId: Id;
+  wallId: Id;
+}) {
+  const drawn = useProjectStore((s) => {
+    const faces = s.derived.faceRooms.get(wallId);
+    return [faces?.left, faces?.right].filter((r): r is Id => !!r).sort()[0] === roomId;
+  });
+  const ends = useProjectStore((s) => {
+    const w = s.project.walls[wallId];
+    const a = w && s.project.nodes[w.startNodeId]?.pos;
+    const b = w && s.project.nodes[w.endNodeId]?.pos;
+    return a && b ? `${a.x},${a.y},${b.x},${b.y}` : '';
+  });
+  if (!drawn || !ends) return null;
+  const [ax, ay, bx, by] = ends.split(',').map(Number) as [number, number, number, number];
+  return (
+    <text
+      x={(ax + bx) / 2}
+      y={(ay + by) / 2}
+      className="dim-label"
+      textAnchor="middle"
+      dominantBaseline="middle"
+      data-testid={`dim-${roomId}-${wallId}`}
+    >
+      {formatLength(Math.round(Math.hypot(bx - ax, by - ay)))}
+    </text>
+  );
+});
+
+/**
+ * Dimension labels for one room, one per boundary wall: the room-side length inside the room, or
+ * in centre-line mode the centre-line length at the wall.
+ */
 export const DimensionLabels = memo(function DimensionLabels({ roomId }: { roomId: Id }) {
   const d = useRoomDerived(roomId);
+  const lengthMode = useUiStore((s) => s.lengthMode);
   if (!d) return null;
+  if (lengthMode === 'centre') {
+    return (
+      <g pointerEvents="none">
+        {d.edges.map((e) => (
+          <CentreDimension key={e.wallId} roomId={roomId} wallId={e.wallId} />
+        ))}
+      </g>
+    );
+  }
   const cx = d.inner.reduce((s, p) => s + p.x, 0) / d.inner.length;
   const cy = d.inner.reduce((s, p) => s + p.y, 0) / d.inner.length;
   return (

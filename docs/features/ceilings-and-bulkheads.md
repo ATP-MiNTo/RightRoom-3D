@@ -6,11 +6,11 @@ Status: Partial. PRD: [Ceiling sections](../PRD.md#room-builder). Related: [room
 
 The ceiling tool (S) draws rectangular flat sections at the height set in the toolbar (default 2400 mm). A new section cuts whatever it overlaps (newest wins). After any structural edit sections are clipped to room polygons, and uncovered room area gets a 2700 mm section. Where two sections of different height share an edge, the step is a vertical bulkhead. Walls are split at section edges and take the taller side's height. The plan labels each section with its height, and the Ceiling panel edits the height (1500 to 6000 mm). A selected room's panel edits the room's ceiling height, lists the sections that overlap it and draws new ones inside it.
 
-Differences from the PRD: sections are rectangles (L shapes come only from clipping), there is no 3D height gauge, no ceiling material, and no way to delete a section. Sloped sections are schema only.
+Differences from the PRD: sections are rectangles (L shapes come only from clipping), there is no 3D height gauge, and no way to delete a section. A section can take a library material. Sloped sections are schema only.
 
 ## Data model
 
-- `CeilingShape` = `{kind: 'flat', height}` or `{kind: 'plane', points}` (plane has no runtime path) and `CeilingSection {id, levelId, polygon, shape, materialId?}` in [types.ts](../../packages/schema/src/types.ts). `materialId` is unused.
+- `CeilingShape` = `{kind: 'flat', height}` or `{kind: 'plane', points}` (plane has no runtime path) and `CeilingSection {id, levelId, polygon, shape, materialId?}` in [types.ts](../../packages/schema/src/types.ts). `materialId` is the section's library material (see [materials.md](materials.md)); it is copied to the pieces a cut or a clip leaves.
 - `ceilingSchema` in [zod.ts](../../packages/schema/src/zod.ts).
 - `SectionIn` and `Bulkhead {a, b, lowMm, highMm, normal}` in [ceilings.ts](../../packages/geometry/src/ceilings.ts); `SectionHeight` and `WallPiece` in [wallPieces.ts](../../packages/geometry/src/wallPieces.ts); `DEFAULT_CEILING_MM` (2700), `MIN_CEILING_HEIGHT` (1500) and `MAX_CEILING_HEIGHT` (6000) in [constants.ts](../../packages/geometry/src/constants.ts).
 - `CeilingReport` and `LevelMeshes` in [geometryProtocol.ts](../../apps/web/src/workers/geometryProtocol.ts).
@@ -37,13 +37,13 @@ Web store:
 - [actions.ts](../../apps/web/src/store/actions.ts) - `addCeilingRect` (with the room scope), `setRoomCeilingHeight`, `setCeilingHeight`; `placeSection` is the one cut-and-add step they share.
 - [roomCeilings.ts](../../apps/web/src/store/roomCeilings.ts) - `sectionsInRoom`, `roomBaseHeight`.
 - [reconcile.ts](../../apps/web/src/store/reconcile.ts) - clipping and gap fill.
-- [dirty.ts](../../apps/web/src/store/dirty.ts) - the ceilings case and `ceilingBoxes`: which walls to rebuild.
+- [dirty.ts](../../apps/web/src/store/dirty.ts) - the ceilings case and `ceilingBoxes`: which walls to rebuild. A patch to `materialId` alone sets `level` and dirties no walls.
 
 Web UI:
 
 - [placement.tsx](../../apps/web/src/plan2d/tools/placement.tsx) - `ceilingTool`, `useCeilingDraft`, `snapCorner`.
 - [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `CeilingShape` (label).
-- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `CeilingPanel`. [RoomPanel.tsx](../../apps/web/src/app/RoomPanel.tsx) - the room's ceiling height, the Ceiling sections checkbox, the list and Draw on plan. [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - section height field.
+- [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `CeilingPanel` (height and a `MaterialPicker`, applied by `setCeilingMaterial` in [surfaceMaterials.ts](../../apps/web/src/store/surfaceMaterials.ts)). [RoomPanel.tsx](../../apps/web/src/app/RoomPanel.tsx) - the room's ceiling height, the Ceiling sections checkbox, the list and Draw on plan. [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - section height field.
 
 Workers:
 
@@ -77,10 +77,11 @@ Workers:
 - [RoomPanel.test.tsx](../../apps/web/src/app/RoomPanel.test.tsx) - the height field, the checkbox only hiding, rows, sloped rows and Draw on plan. [shortcuts.test.ts](../../apps/web/src/app/shortcuts.test.ts) - Escape clears the scope.
 - [room-select.spec.ts](../../e2e/room-select.spec.ts) - tick, Draw on plan, drag across the wall: the new section lies inside the room only and the list grows by one.
 - [l-ceiling.spec.ts](../../e2e/l-ceiling.spec.ts) - an L-shaped room with 270 and 240 cm sections gives one bulkhead.
+- Ceiling materials: [surfaceMaterials.test.ts](../../apps/web/src/store/surfaceMaterials.test.ts), [geometryCore.test.ts](../../apps/web/src/workers/geometryCore.test.ts) (ceilings grouped by material), [MaterialPicker.test.tsx](../../apps/web/src/app/MaterialPicker.test.tsx), [materials-apply.spec.ts](../../e2e/materials-apply.spec.ts).
 
 ## Known gaps and decisions
 
 - Plane and sloped sections are schema only. The plan label shows 0 for a plane. Known gap: sloped ceilings are not editable in the room panel (the user chose steps now and slopes later); any that exist are listed as "Sloped (not editable yet)".
-- No polygon drawing, no 3D height gauge, no ceiling material, no UI to delete a section (draw over it).
+- No polygon drawing, no 3D height gauge, no UI to delete a section (draw over it). Bulkheads take no material. Sections the app creates itself (gap fill) start with no material.
 - Three different defaults: tool 2400, gap fill 2700 (`DEFAULT_CEILING_MM`), and the unused `DEFAULT_CEILING_HEIGHT` 2700 in schema defaults.
 - The level (floors, ceilings, bulkheads) is rebuilt whole on every ceiling or structural change.

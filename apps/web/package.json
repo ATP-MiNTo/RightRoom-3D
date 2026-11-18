@@ -13,10 +13,12 @@
   "dependencies": {
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
+    "@rp/calibration": "workspace:*",
     "@rp/geometry": "workspace:*",
     "@rp/schema": "workspace:*",
     "@rp/units": "workspace:*",
     "dexie": "4.4.7",
+    "heic2any": "0.0.4",
     "immer": "11.2.9",
     "manifold-3d": "3.5.4",
     "nanoid": "6.0.2",

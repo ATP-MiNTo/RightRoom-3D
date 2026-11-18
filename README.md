@@ -5,7 +5,8 @@ furnish the room with parametric objects and imported GLB models. Projects are s
 IndexedDB, with undo history that survives a reload.
 
 The product and technical background is in [docs/PRD.md](docs/PRD.md) and
-[docs/TECH_SPEC.md](docs/TECH_SPEC.md).
+[docs/TECH_SPEC.md](docs/TECH_SPEC.md). The delivery order is in
+[docs/milestones.md](docs/milestones.md).
 
 ## Requirements
 

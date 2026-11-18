@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { hasBeamAngle, MAX_BEAM_ANGLE, MAX_KELVIN, MIN_BEAM_ANGLE, MIN_KELVIN } from './lights';
 import { migrateProject } from './migrate';
-import type { HistoryEntry, LibraryItem, Project } from './types';
+import type { HistoryEntry, LibraryItem, Material, Project } from './types';
 
 const id = z.string().min(1);
 const mm = z.number().int();
@@ -195,6 +195,46 @@ export const libraryItemSchema = z.object({
   maker: makerSourceSchema.optional(),
 });
 
+const unit = z.number().min(0).max(1);
+const imagePoint = z.object({ x: unit, y: unit });
+const gain = z.number().positive().max(16);
+export const calibrationSettingsSchema = z.object({
+  perspective: z.object({
+    corners: z.tuple([imagePoint, imagePoint, imagePoint, imagePoint]),
+  }),
+  scale: z.object({
+    line: z.object({ a: imagePoint, b: imagePoint, length: mm.positive() }).optional(),
+  }),
+  neutralLight: z.object({
+    picked: imagePoint.optional(),
+    gain: z.object({ r: gain, g: gain, b: gain }),
+    exposure: z.number().positive().max(16),
+  }),
+  evenOut: unit,
+  hue: z.number().min(-180).max(180),
+  saturation: z.number().min(-1).max(1),
+  seamless: z.object({ on: z.boolean(), blendWidth: z.number().min(0).max(0.5) }),
+  relief: unit,
+});
+export const materialSourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('color'), hex: z.string().regex(/^#[0-9a-fA-F]{6}$/) }),
+  z.object({
+    kind: z.literal('photo'),
+    originalAssetId: id,
+    albedoAssetId: id,
+    normalAssetId: id.optional(),
+    realSize: z.object({ w: mm.positive(), h: mm.positive() }),
+    tiling: z.enum(['repeat', 'mirror', 'stretch']),
+    calibration: calibrationSettingsSchema,
+  }),
+]);
+export const materialSchema = z.object({
+  id,
+  name: z.string(),
+  source: materialSourceSchema,
+  roughness: unit,
+});
+
 const patchSchema = z.object({
   op: z.enum(['add', 'remove', 'replace']),
   path: z.array(z.union([z.string(), z.number()])),
@@ -219,6 +259,7 @@ export const historyEntrySchema = z.object({
   targetId: id.nullable(),
   targetName: z.string().optional(),
   field: z.string().nullable(),
+  lengthMode: z.literal('centre').optional(),
   before: z.unknown(),
   after: z.unknown(),
   patches: z.array(patchSchema),
@@ -246,6 +287,12 @@ export function parseProject(raw: unknown): Project {
 export function parseLibraryItem(raw: unknown): LibraryItem {
   const result = libraryItemSchema.safeParse(raw);
   if (!result.success) throw new SchemaValidationError('library item', result.error);
+  return result.data;
+}
+
+export function parseMaterial(raw: unknown): Material {
+  const result = materialSchema.safeParse(raw);
+  if (!result.success) throw new SchemaValidationError('material', result.error);
   return result.data;
 }
 

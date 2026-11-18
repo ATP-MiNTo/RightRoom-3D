@@ -1,6 +1,6 @@
 # Library
 
-Status: Partial. PRD: [Custom item library](../PRD.md#objects). Related: [objects.md](objects.md), [glb-import.md](glb-import.md), [maker.md](maker.md), [projects-and-persistence.md](projects-and-persistence.md).
+Status: Partial. PRD: [Custom item library](../PRD.md#objects). Related: [materials.md](materials.md), [objects.md](objects.md), [glb-import.md](glb-import.md), [maker.md](maker.md), [projects-and-persistence.md](projects-and-persistence.md).
 
 ## Purpose
 

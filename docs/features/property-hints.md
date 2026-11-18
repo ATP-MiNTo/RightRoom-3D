@@ -10,7 +10,7 @@ Hints appear on wall, opening, room and ceiling fields, object, part and resize-
 
 ## Data model
 
-- `HINTS` and `HintKey` in [hints.ts](../../apps/web/src/app/hints.ts): a constant map from a hint key to its sentence. Keys are grouped by area (`wall-*`, `opening-*`, `room-*`, `ceiling-*`, `object-*`, `part-*` (including the two L-shape arm fields), `resize-*`, `glb-*`, `library-*`, `multi-align`, and toolbar keys such as `grid`, `rotate-by`, `helper-*`).
+- `HINTS` and `HintKey` in [hints.ts](../../apps/web/src/app/hints.ts): a constant map from a hint key to its sentence. Keys are grouped by area (`wall-*`, `opening-*`, `room-*`, `ceiling-*`, `object-*`, `part-*` (including the two L-shape arm fields), `resize-*`, `glb-*`, `library-*`, `multi-align`, and toolbar keys such as `grid`, `length-mode`, `rotate-by`, `helper-*`; `wall-length-centre` is the centre-line variant of `wall-length`).
 - Nothing is stored or persisted. Open state is local component state in `InfoHint` (hover, focus, pinned).
 
 ## Code map
@@ -23,7 +23,7 @@ Web UI:
 - [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField` and `TextField` take an optional `hint` prop, and `LengthField` also a `hintLabel` and a `hintSuffix`. They render `FieldLabel` and set `aria-describedby` on the input.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - wall, opening and ceiling hints. Wall face groups use `HintGroup`; the skirting and crown checkboxes take ids from the side.
 - [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx), [MultiSelectPanel.tsx](../../apps/web/src/objects/MultiSelectPanel.tsx), [ImportGlb.tsx](../../apps/web/src/objects/ImportGlb.tsx), [LibraryPanel.tsx](../../apps/web/src/objects/library/LibraryPanel.tsx) - object, part, resize-rule, align, GLB size and library hints.
-- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - hints for grid, opening type, section height, helpers, grid snap step and Rotate by. The helper and grid snap step hints sit inside the Snap menu (see [app-shell.md](app-shell.md)); the popover's `z-index` (40) is above the menu panel's (30), and a press inside a popover does not close the menu.
+- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - hints for grid, the Lengths select, opening type, section height, helpers, grid snap step and Rotate by. The helper and grid snap step hints sit inside the Snap menu (see [app-shell.md](app-shell.md)); the popover's `z-index` (40) is above the menu panel's (30), and a press inside a popover does not close the menu.
 - [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `isTyping` no longer treats the icon specially, so shortcuts work while an icon has focus.
 - [styles.css](../../apps/web/src/styles.css) - `field-label`, `check-with-hint`, `info-hint-wrap`, `info-hint` and `info-pop` classes.
 

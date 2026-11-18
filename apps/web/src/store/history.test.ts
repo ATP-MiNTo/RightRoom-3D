@@ -10,6 +10,7 @@ import {
   renameRoom,
   setCeilingHeight,
   setTrimDimension,
+  setWallCentreLength,
   setWallGrow,
   setWallInnerLength,
   setWallThickness,
@@ -74,6 +75,29 @@ describe('describeEntry on walls', () => {
     expect(e).toMatchObject({ targetKind: 'wall', field: 'length', before: 4000, after: 4500 });
     expect(e.targetId).toBeTruthy();
     expect(e.targetName).toBe(`Wall (${room.name})`);
+  });
+
+  it('records the centre-line length in centre mode, and says so on the entry', () => {
+    drawRect(4100, 3600);
+    const id = topWall();
+    useUiStore.getState().setLengthMode('centre');
+    try {
+      expect(setWallCentreLength(id, 4500)).toBe(true);
+    } finally {
+      useUiStore.getState().setLengthMode('inner');
+    }
+    expect(last()).toMatchObject({
+      label: 'Change wall length',
+      field: 'length',
+      lengthMode: 'centre',
+      before: 4100,
+      after: 4500,
+    });
+    // Room face mode entries carry no mode.
+    const room = Object.values(store().project.rooms)[0]!;
+    setWallInnerLength(id, room.id, 4000);
+    expect(last()).toMatchObject({ field: 'length', before: 4400, after: 4000 });
+    expect('lengthMode' in last()).toBe(false);
   });
 
   it('reads inner lengths from derived without detecting rooms again', () => {

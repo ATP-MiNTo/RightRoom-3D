@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
 import { addPreset } from '../objects/actions';
@@ -325,5 +325,62 @@ describe('PropertiesPanel hints', () => {
     for (const box of screen.getAllByLabelText(/Skirting/)) {
       expect(box).toHaveAccessibleDescription(/baseboard/i);
     }
+  });
+});
+
+describe('wall length in centre-line mode', () => {
+  const type = (text: string) => {
+    const input = screen.getByTestId('wall-length-0');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+  };
+  const nodes = () => Object.values(useProjectStore.getState().project.nodes).map((n) => n.pos);
+
+  beforeEach(() => useUiStore.getState().setLengthMode('centre'));
+  afterEach(() => useUiStore.getState().setLengthMode('inner'));
+
+  it('shows one field with the centre-line length', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    expect(screen.getByLabelText('Length (centre line)')).toHaveValue('400');
+    expect(screen.queryByTestId('wall-length-1')).toBeNull();
+    expect(screen.queryByText(/inner face/)).toBeNull();
+  });
+
+  it('moves the far end so the centre line is exact, in one change', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    const before = useProjectStore.getState().history.cursor;
+    type('450');
+    expect(nodes()).toContainEqual({ x: 4500, y: 0 });
+    expect(nodes()).toContainEqual({ x: 4500, y: 3000 });
+    expect(screen.getByLabelText('Length (centre line)')).toHaveValue('450');
+    expect(useProjectStore.getState().history.cursor).toBe(before + 1);
+  });
+
+  it('works for a wall that does not enclose a room', () => {
+    drawWall({ x: 0, y: 0 }, { x: 4000, y: 0 }, 100);
+    const id = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    useUiStore.getState().select('wall', [id]);
+    render(<PropertiesPanel />);
+    type('300');
+    expect(nodes()).toContainEqual({ x: 3000, y: 0 });
+  });
+
+  it('refuses a length that would leave the wall too short', () => {
+    selectTopWall();
+    render(<PropertiesPanel />);
+    type('0.5');
+    expect(nodes()).toContainEqual({ x: 4000, y: 0 });
+    expect(useUiStore.getState().message).toMatch(/shorter than/);
+  });
+
+  it('goes back to one inner-face field per room in room face mode', () => {
+    useUiStore.getState().setLengthMode('inner');
+    selectTopWall();
+    render(<PropertiesPanel />);
+    expect(screen.queryByLabelText('Length (centre line)')).toBeNull();
+    expect(screen.getByTestId('wall-length-0')).toHaveValue('390');
   });
 });

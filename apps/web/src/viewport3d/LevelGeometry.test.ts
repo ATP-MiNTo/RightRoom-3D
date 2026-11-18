@@ -1,8 +1,17 @@
 import { polygonMesh } from '@rp/geometry';
 import { DoubleSide, FrontSide, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { SURFACES, createSurfaces, useSwingVisibility } from './LevelGeometry';
+import { createColorMaterial, createDefaultCalibration } from '@rp/schema';
+import { NO_MATERIAL } from '@rp/geometry';
+import { useMaterials } from '../store/materialStore';
+import {
+  SURFACES,
+  createSurfaces,
+  restyleGroups,
+  syncGroups,
+  useSwingVisibility,
+} from './LevelGeometry';
 import { useUiStore } from '../store/uiStore';
 import { toGeometry } from './meshCache';
 
@@ -72,25 +81,138 @@ describe('door swing surface', () => {
   });
 });
 
+describe('material groups', () => {
+  const quad = (y = 0) => polygonMesh(room, y, 'up');
+  const hex = (mesh: Mesh) => `#${(mesh.material as MeshStandardMaterial).color.getHexString()}`;
+  const meshes = (s: ReturnType<typeof createSurfaces>, surface: 'wall' | 'floor' | 'ceiling') => [
+    ...s.groups[surface].values(),
+  ];
+
+  beforeEach(() => {
+    useMaterials
+      .getState()
+      .set([
+        createColorMaterial('red', 'Red', '#ff0000', 0.2),
+        createColorMaterial('blue', 'Blue', '#0000ff', 0.4),
+      ]);
+  });
+
+  it('draws one mesh per material id, not per room', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'floor', { [NO_MATERIAL]: quad(), red: quad(), blue: quad() });
+    expect(meshes(s, 'floor')).toHaveLength(3);
+    expect(s.group.children.filter((c) => c.name.startsWith('floors'))).toHaveLength(3);
+  });
+
+  it('colours a group from the library and the unassigned one from the surface default', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'wall', { [NO_MATERIAL]: quad(), red: quad() });
+    expect(hex(s.groups.wall.get(NO_MATERIAL)!)).toBe(SURFACES.wall.material.color);
+    expect(hex(s.groups.wall.get('red')!)).toBe('#ff0000');
+    expect((s.groups.wall.get('red')!.material as MeshStandardMaterial).roughness).toBeCloseTo(0.2);
+  });
+
+  it('uses the default colour for a material that is not in the library', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'ceiling', { deleted: quad() });
+    expect(hex(s.groups.ceiling.get('deleted')!)).toBe(SURFACES.ceiling.material.color);
+  });
+
+  it('draws a photo material as the flat fallback colour', () => {
+    useMaterials.getState().set([
+      {
+        id: 'photo',
+        name: 'Tile',
+        roughness: 0.3,
+        source: {
+          kind: 'photo',
+          originalAssetId: 'a',
+          albedoAssetId: 'b',
+          realSize: { w: 600, h: 600 },
+          tiling: 'repeat',
+          calibration: createDefaultCalibration(),
+        },
+      },
+    ]);
+    const s = createSurfaces();
+    syncGroups(s, 'floor', { photo: quad() });
+    expect(hex(s.groups.floor.get('photo')!)).toBe('#cccccc');
+  });
+
+  it('keeps meshes for groups that stay and swaps only their geometry', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'wall', { red: quad() });
+    const mesh = s.groups.wall.get('red')!;
+    const old = mesh.geometry;
+    const dispose = vi.spyOn(old, 'dispose');
+    syncGroups(s, 'wall', { red: quad(1000) });
+    expect(s.groups.wall.get('red')).toBe(mesh);
+    expect(mesh.geometry).not.toBe(old);
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it('removes and disposes the mesh of a group that disappeared', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'floor', { red: quad(), blue: quad() });
+    const gone = s.groups.floor.get('blue')!;
+    const geometry = vi.spyOn(gone.geometry, 'dispose');
+    const material = vi.spyOn(gone.material as MeshStandardMaterial, 'dispose');
+    syncGroups(s, 'floor', { red: quad() });
+    expect(s.groups.floor.has('blue')).toBe(false);
+    expect(s.group.children).not.toContain(gone);
+    expect(geometry).toHaveBeenCalledOnce();
+    expect(material).toHaveBeenCalledOnce();
+    // an empty mesh counts as gone too
+    syncGroups(s, 'floor', { red: { ...quad(), indices: new Uint32Array() } });
+    expect(s.groups.floor.size).toBe(0);
+  });
+
+  it('follows colour and roughness edits without touching geometry', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'wall', { red: quad() });
+    const mesh = s.groups.wall.get('red')!;
+    const geometry = mesh.geometry;
+    useMaterials
+      .getState()
+      .set([
+        createColorMaterial('red', 'Red', '#00ff00', 0.8),
+        createColorMaterial('blue', 'Blue', '#0000ff'),
+      ]);
+    restyleGroups(s);
+    expect(hex(mesh)).toBe('#00ff00');
+    expect((mesh.material as MeshStandardMaterial).roughness).toBeCloseTo(0.8);
+    expect(mesh.geometry).toBe(geometry);
+    // a deleted material falls back to the surface colour
+    useMaterials.getState().set([]);
+    restyleGroups(s);
+    expect(hex(mesh)).toBe(SURFACES.wall.material.color);
+  });
+});
+
 describe('level surface shadows', () => {
-  const { meshes } = createSurfaces();
+  const s = createSurfaces();
+  const quad = () => polygonMesh(room, 0, 'up');
+  syncGroups(s, 'wall', { [NO_MATERIAL]: quad() });
+  syncGroups(s, 'floor', { [NO_MATERIAL]: quad() });
+  syncGroups(s, 'ceiling', { [NO_MATERIAL]: quad() });
+  const first = (surface: 'wall' | 'floor' | 'ceiling') => [...s.groups[surface].values()][0]!;
 
   it('lets glass and the door swing overlay neither cast nor receive, so light passes through windows', () => {
     for (const key of ['glass', 'swing'] as const) {
-      expect(meshes[key].castShadow, key).toBe(false);
-      expect(meshes[key].receiveShadow, key).toBe(false);
+      expect(s.fixed[key].castShadow, key).toBe(false);
+      expect(s.fixed[key].receiveShadow, key).toBe(false);
     }
   });
 
   it('makes walls, trim, ceilings and bulkheads cast and receive, so nothing lights through them', () => {
-    for (const key of ['wall', 'trim', 'ceiling', 'bulkhead'] as const) {
-      expect(meshes[key].castShadow, key).toBe(true);
-      expect(meshes[key].receiveShadow, key).toBe(true);
+    for (const mesh of [first('wall'), first('ceiling'), s.fixed.trim, s.fixed.bulkhead]) {
+      expect(mesh.castShadow, mesh.name).toBe(true);
+      expect(mesh.receiveShadow, mesh.name).toBe(true);
     }
   });
 
   it('lets floors receive only: nothing lies under them, and casting would cause acne', () => {
-    expect(meshes.floor.castShadow).toBe(false);
-    expect(meshes.floor.receiveShadow).toBe(true);
+    expect(first('floor').castShadow).toBe(false);
+    expect(first('floor').receiveShadow).toBe(true);
   });
 });

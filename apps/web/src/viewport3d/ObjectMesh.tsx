@@ -1,10 +1,11 @@
 import { useThree } from '@react-three/fiber';
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { BoxGeometry, EdgesGeometry, MathUtils, type Object3D } from 'three';
 import type { Id } from '@rp/schema';
 import { toMetres } from '@rp/units';
 import { unionBox } from '../objects/partBox';
 import { useDragStore } from '../store/dragStore';
+import { materialColorHex, useMaterial } from '../store/materialStore';
 import { useProjectStore } from '../store/projectStore';
 import { useObject, usePart } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
@@ -12,12 +13,23 @@ import { GlbPart } from './GlbPart';
 import { HIGHLIGHT_COLOURS, HIGHLIGHT_EMISSIVE, highlightOf, type Highlight } from './highlight';
 import { mirrorScale, objectEuler } from './objectTransform';
 import { partGeometry } from './partGeometry';
+import { textureCache } from './textureCache';
 
 /** Live three.js groups by object id, so tests and tools can measure rendered bounds. */
 export const objectGroups = new Map<Id, Object3D>();
 
+/** What a part with no (or a deleted) material looks like. */
+export const DEFAULT_PART_COLOUR = '#b9a58a';
+export const DEFAULT_PART_ROUGHNESS = 0.7;
+
 const PartMesh = memo(function PartMesh({ id, highlight }: { id: Id; highlight: Highlight }) {
   const part = usePart(id);
+  const material = useMaterial(part?.materialId);
+  const invalidate = useThree((s) => s.invalidate);
+  // re-render when textures load or are disposed, then ask for a frame
+  useSyncExternalStore(textureCache.subscribe, textureCache.getVersion);
+  const textures = textureCache.get(material);
+  useEffect(() => invalidate());
   const shapeKey = part ? JSON.stringify(part.shape) : '';
   const geometry = useMemo(
     () => (part ? partGeometry(part.shape) : null),
@@ -39,8 +51,14 @@ const PartMesh = memo(function PartMesh({ id, highlight }: { id: Id; highlight: 
         geometry && (
           <mesh geometry={geometry} castShadow receiveShadow>
             <meshStandardMaterial
-              color={part.materialId ? '#c0a080' : '#b9a58a'}
-              roughness={0.7}
+              // a texture appearing changes the shader, so remount instead of patching
+              key={textures ? 'textured' : 'flat'}
+              map={textures?.map ?? null}
+              normalMap={textures?.normalMap ?? null}
+              color={
+                textures ? '#ffffff' : material ? materialColorHex(material) : DEFAULT_PART_COLOUR
+              }
+              roughness={material ? material.roughness : DEFAULT_PART_ROUGHNESS}
               emissive={highlight ? HIGHLIGHT_COLOURS[highlight] : '#000000'}
               emissiveIntensity={HIGHLIGHT_EMISSIVE[highlight]}
             />

@@ -3,7 +3,7 @@ import type { Mm } from '@rp/units';
 import { wallShape, type Topology, type WallShape } from './footprints';
 import { subtractHoles } from './holes';
 import { doubleDoorLeaves, slidingPanels } from './openingLayout';
-import { MeshBuilder, type MeshData } from './mesh';
+import { BOX_FACES, MeshBuilder, NO_MATERIAL, type BoxFace, type MeshData } from './mesh';
 import { wallPieces, type SectionHeight, type WallPiece } from './wallPieces';
 import type { GraphIn, Rect } from './types';
 
@@ -35,11 +35,20 @@ export interface WallBuildInput {
   /** Per face: does a room lie on that side? Trim is only built where it does. */
   roomSides: { left: boolean; right: boolean };
   faces: { left: FaceTrim; right: FaceTrim };
+  /**
+   * Material ids applied to the left and right faces. A face with none (or no entry) goes to the
+   * `NO_MATERIAL` group, like the ends, top and opening reveals of the wall.
+   */
+  materials?: { left?: Id; right?: Id };
 }
 
 export interface WallChunk {
   wallId: Id;
-  wall: MeshData;
+  /**
+   * The wall surface grouped by material id (`NO_MATERIAL` for unassigned surfaces). Only groups
+   * that have triangles are present.
+   */
+  wall: Record<string, MeshData>;
   trim: MeshData;
   glass: MeshData;
   pieces: WallPiece[];
@@ -61,6 +70,7 @@ function addWallBox(
   s1: number,
   h0: number,
   h1: number,
+  faces?: readonly BoxFace[],
 ): void {
   const at = (u: number, s: number) => ({
     x: shape.origin.x + shape.d.x * u + shape.n.x * s,
@@ -70,7 +80,7 @@ function addWallBox(
   const q = at(u1, s1);
   const min: Vec3 = { x: Math.min(p.x, q.x), y: h0, z: Math.min(p.y, q.y) };
   const max: Vec3 = { x: Math.max(p.x, q.x), y: h1, z: Math.max(p.y, q.y) };
-  b.box(min, max);
+  b.box(min, max, faces);
 }
 
 const holeOf = (o: OpeningIn): Rect => ({
@@ -89,15 +99,34 @@ export function buildWallChunk(
   const shape = wallShape(g, topo, wallId);
   const pieces = wallPieces(shape, input.sections);
   const half = shape.thickness / 2;
-  const wall = new MeshBuilder();
+  // One builder per material id. The wall's right face (+n) and left face (-n) go to the group of
+  // their material; the ends, top, bottom and reveals stay in the unassigned group.
+  const wallBuilders = new Map<string, MeshBuilder>();
+  const wallBuilder = (key: string): MeshBuilder => {
+    let b = wallBuilders.get(key);
+    if (!b) wallBuilders.set(key, (b = new MeshBuilder()));
+    return b;
+  };
+  const alongX = Math.abs(shape.n.x) > Math.abs(shape.n.y);
+  const positive = (alongX ? shape.n.x : shape.n.y) > 0;
+  const axis = alongX ? 'x' : 'z';
+  const rightFace = `${positive ? '+' : '-'}${axis}` as BoxFace;
+  const leftFace = `${positive ? '-' : '+'}${axis}` as BoxFace;
+  const rest = BOX_FACES.filter((f) => f !== rightFace && f !== leftFace);
+  const rightKey = input.materials?.right ?? NO_MATERIAL;
+  const leftKey = input.materials?.left ?? NO_MATERIAL;
   const trim = new MeshBuilder();
   const glass = new MeshBuilder();
   const holes = input.openings.map(holeOf);
 
   for (const piece of pieces) {
     const base: Rect = { u0: piece.u0, u1: piece.u1, h0: 0, h1: piece.heightMm };
-    for (const r of subtractHoles(base, holes))
-      addWallBox(wall, shape, r.u0, r.u1, -half, half, r.h0, r.h1);
+    for (const r of subtractHoles(base, holes)) {
+      const box = [shape, r.u0, r.u1, -half, half, r.h0, r.h1] as const;
+      addWallBox(wallBuilder(rightKey), ...box, [rightFace]);
+      addWallBox(wallBuilder(leftKey), ...box, [leftFace]);
+      addWallBox(wallBuilder(NO_MATERIAL), ...box, rest);
+    }
   }
 
   for (const o of input.openings) {
@@ -190,5 +219,10 @@ export function buildWallChunk(
     }
   }
 
-  return { wallId, wall: wall.build(), trim: trim.build(), glass: glass.build(), pieces };
+  const wall: Record<string, MeshData> = {};
+  for (const [key, b] of wallBuilders) {
+    const mesh = b.build();
+    if (mesh.indices.length > 0) wall[key] = mesh;
+  }
+  return { wallId, wall, trim: trim.build(), glass: glass.build(), pieces };
 }

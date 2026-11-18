@@ -30,6 +30,7 @@ import {
   setCeilingHeight,
   setOpeningGap,
   setWallGrow,
+  setWallCentreLength,
   setWallInnerLength,
   setWallThickness,
   setTrimDimension,
@@ -39,12 +40,19 @@ import {
 } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useCeiling, useOpening, useWall } from '../store/selectors';
+import {
+  faceHasRoom,
+  faceMaterialOf,
+  setCeilingMaterial,
+  setFaceMaterial,
+} from '../store/surfaceMaterials';
 import { useUiStore } from '../store/uiStore';
 import { gapsOf } from '../store/graph';
 import { OPENING_KINDS } from '../store/openingKinds';
 import { endLabels, faceLabels } from '../store/wallRooms';
 import { LengthField, SelectField } from './fields';
 import type { HintKey } from './hints';
+import { MaterialPicker } from './MaterialPicker';
 import { MessageBanner } from './MessageBanner';
 import { LightPanel, LightsPanel } from './LightPanel';
 import { RoomPanel } from './RoomPanel';
@@ -86,8 +94,31 @@ function TrimSizes({ wallId, side, kind }: { wallId: Id; side: 'left' | 'right';
   );
 }
 
+/** The material picker for one wall face; faces that look into no room cannot take one yet. */
+function FaceMaterial({ wallId, side }: { wallId: Id; side: 'left' | 'right' }) {
+  const hasRoom = useProjectStore((s) => faceHasRoom(s.derived, wallId, side));
+  const value = useProjectStore((s) => faceMaterialOf(s.project, s.derived, wallId, side));
+  return (
+    <MaterialPicker
+      id={`face-material-${side}`}
+      label="Material"
+      value={value}
+      disabled={!hasRoom}
+      {...(hasRoom ? {} : { note: 'A face outside every room cannot take a material yet.' })}
+      onChange={(m) => setFaceMaterial(wallId, side, m)}
+    />
+  );
+}
+
 const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
   const wall = useWall(id);
+  const lengthMode = useUiStore((s) => s.lengthMode);
+  const centreLength = useProjectStore((s) => {
+    const w = s.project.walls[id];
+    const a = w && s.project.nodes[w.startNodeId]?.pos;
+    const b = w && s.project.nodes[w.endNodeId]?.pos;
+    return a && b ? Math.round(Math.hypot(b.x - a.x, b.y - a.y)) : 0;
+  });
   const { rooms, innerLengths, roomNames, leftLabel, rightLabel, autoLabel } = useProjectStore(
     useShallow((s) => {
       const roomIds = roomsOfWall(s.project, id);
@@ -121,19 +152,32 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
   return (
     <section aria-label="Wall properties" data-testid="wall-panel">
       <h3>Wall</h3>
-      {roomIds.length === 0 && <p className="hint">This wall does not enclose a room yet.</p>}
-      {roomIds.map((r, i) => (
+      {lengthMode === 'inner' && roomIds.length === 0 && (
+        <p className="hint">This wall does not enclose a room yet.</p>
+      )}
+      {lengthMode === 'centre' && (
         <LengthField
-          key={r}
-          label={`Length in ${names[i]} (inner face)`}
-          hint="wall-length"
+          label="Length (centre line)"
+          hint="wall-length-centre"
           hintLabel="length"
-          hintSuffix={String(i)}
-          value={Number(lengths[r])}
-          testId={`wall-length-${i}`}
-          onCommit={(mm) => setWallInnerLength(id, r, mm)}
+          value={centreLength}
+          testId="wall-length-0"
+          onCommit={(mm) => setWallCentreLength(id, mm)}
         />
-      ))}
+      )}
+      {lengthMode === 'inner' &&
+        roomIds.map((r, i) => (
+          <LengthField
+            key={r}
+            label={`Length in ${names[i]} (inner face)`}
+            hint="wall-length"
+            hintLabel="length"
+            hintSuffix={String(i)}
+            value={Number(lengths[r])}
+            testId={`wall-length-${i}`}
+            onCommit={(mm) => setWallInnerLength(id, r, mm)}
+          />
+        ))}
       <LengthField
         label="Thickness"
         hint="wall-thickness"
@@ -214,6 +258,7 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
             </label>
           </CheckWithHint>
           {trim(side).crown && <TrimSizes wallId={id} side={side} kind="crown" />}
+          <FaceMaterial wallId={id} side={side} />
         </HintGroup>
       ))}
       <button
@@ -425,6 +470,12 @@ const CeilingPanel = memo(function CeilingPanel({ id }: { id: Id }) {
         value={height}
         testId="ceiling-height"
         onCommit={(mm) => setCeilingHeight(id, mm)}
+      />
+      <MaterialPicker
+        id="ceiling-material"
+        label="Material"
+        value={c.materialId}
+        onChange={(m) => setCeilingMaterial([id], m)}
       />
     </section>
   );

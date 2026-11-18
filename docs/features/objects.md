@@ -40,7 +40,7 @@ Web objects:
 - [transform.ts](../../apps/web/src/objects/transform.ts) - yaw and rotation helpers, `alignAxis`, `extentOf` (size and rotation to `tiltedExtent`), `isLeaning`.
 - [clearance.ts](../../apps/web/src/objects/clearance.ts) - `planClearance`: clearance box with mirroring.
 - [defaultPlacement.ts](../../apps/web/src/objects/defaultPlacement.ts) - a point inside the first room: the bounding-box centre rounded to 10 mm when that is inside the inner polygon, else the middle of the widest scanline stretch through it (`interiorPoint` in [interiorPoint.ts](../../packages/geometry/src/interiorPoint.ts)).
-- [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx), [PartsTree.tsx](../../apps/web/src/objects/PartsTree.tsx), [MultiSelectPanel.tsx](../../apps/web/src/objects/MultiSelectPanel.tsx) - inspectors and the read-only parts tree.
+- [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx), [PartsTree.tsx](../../apps/web/src/objects/PartsTree.tsx), [MultiSelectPanel.tsx](../../apps/web/src/objects/MultiSelectPanel.tsx) - inspectors and the read-only parts tree. The object panel and the multi-selection panel have a `MaterialPicker` (whole object or all selected objects; a group applies to its members), and the part view has one for the single part. They call `setObjectMaterial` and `setPartMaterial` in [surfaceMaterials.ts](../../apps/web/src/store/surfaceMaterials.ts).
 
 Web UI:
 
@@ -83,6 +83,8 @@ Web UI:
 - [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - presets, part boxes, transform helpers, `canGroup` with and without rooms.
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - objects with and without `roomId` parse; integrity accepts a missing room and rejects an unknown one.
 - [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - `PartsTree` and toolbar placement helpers.
+- Part UVs: [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts) ("part UVs are metres").
+- Materials: [surfaceMaterials.test.ts](../../apps/web/src/store/surfaceMaterials.test.ts) (object, part, group, locked, mesh), [MaterialPicker.test.tsx](../../apps/web/src/app/MaterialPicker.test.tsx) (object, part and multi-selection panels), [materials-apply.spec.ts](../../e2e/materials-apply.spec.ts).
 - [interiorPoint.test.ts](../../packages/geometry/src/interiorPoint.test.ts) - bbox centre, L shapes in every orientation, degenerate input.
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - `resolveResize` (cabinet 80 to 120 cm and edge cases).
 - [ObjectInspector.test.tsx](../../apps/web/src/objects/ObjectInspector.test.tsx), [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - L-shape arm fields and "L-shape arms" (`fitShape` keeps the arms, `withLArm` ranges).
@@ -97,7 +99,7 @@ Web UI:
 - `includeInPlanExport` is stored and tickable but unused, because no plan export exists.
 - Part rotation is stored and applied in 3D, but `partBox` ignores it, so sizes, resize, drill-in and clearance ignore it.
 - Kind "platform" is never created. Column and beam sizes and the beam height (2500) are fixed numbers, not the ceiling height.
-- `Part.materialId` only switches between two hard-coded colours. No material library.
+- `Part.materialId` is the part's library material (see [materials.md](materials.md)); the 3D view draws its colour and roughness, or its textures for a photo material. `partGeometry` gives every parametric shape metre-based UVs (1 UV unit = 1 m, as on walls and floors): box faces span their real width and height, a cylinder side spans its circumference by its height and its caps their diameter, and the extruded L-shape and wedge already used metres. A calibrated texture therefore tiles at its real size on objects too. Applying to an object sets it on every part in one commit ("Set object material"), skips locked objects, and leaves imported mesh parts alone: they keep their embedded materials. The plan view ignores materials. A library copy keeps `materialId` through `PartTemplate`, so it refers to the global library by id.
 - No part add, delete or reorder; the parts tree is read-only.
 - Groups have no W/D/H inspector and no rotation pivot of their own; they have no tilt or pivot, only swivel and elevation.
 - The plan still draws each part's upright footprint; only collision, snapping and hit testing use the larger leaning box, which is conservative (centred on the origin, sized for the worst corner).

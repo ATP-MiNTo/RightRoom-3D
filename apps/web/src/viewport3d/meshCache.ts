@@ -3,7 +3,7 @@ import type { Id } from '@rp/schema';
 import { BufferAttribute, BufferGeometry } from 'three';
 import type { BuildResponse, CeilingReport, LevelMeshes } from '../workers/geometryProtocol';
 
-export type WallKind = 'wall' | 'trim' | 'glass';
+export type WallKind = 'trim' | 'glass';
 
 export const toGeometry = (m: MeshData): BufferGeometry => {
   const g = new BufferGeometry();
@@ -21,6 +21,7 @@ export const toGeometry = (m: MeshData): BufferGeometry => {
 export class MeshCache {
   private walls = new Map<Id, WallChunk>();
   private mergedCache = new Map<WallKind, MeshData>();
+  private mergedWallCache: Record<string, MeshData> | null = null;
   level: LevelMeshes | null = null;
   swings: MeshData | null = null;
   version = 0;
@@ -35,12 +36,14 @@ export class MeshCache {
     }
     if (res.swings) this.swings = res.swings;
     this.mergedCache.clear();
+    this.mergedWallCache = null;
     this.version++;
   }
 
   reset(): void {
     this.walls.clear();
     this.mergedCache.clear();
+    this.mergedWallCache = null;
     this.level = null;
     this.swings = null;
     this.report = null;
@@ -54,6 +57,24 @@ export class MeshCache {
       this.mergedCache.set(kind, m);
     }
     return m;
+  }
+
+  /** The wall surface merged into one mesh per material id (`NO_MATERIAL` for unassigned). */
+  mergedWalls(): Record<string, MeshData> {
+    if (!this.mergedWallCache) {
+      const groups = new Map<string, MeshData[]>();
+      for (const chunk of this.walls.values()) {
+        for (const [key, mesh] of Object.entries(chunk.wall)) {
+          const list = groups.get(key);
+          if (list) list.push(mesh);
+          else groups.set(key, [mesh]);
+        }
+      }
+      this.mergedWallCache = Object.fromEntries(
+        [...groups].map(([key, list]) => [key, mergeMesh(list)]),
+      );
+    }
+    return this.mergedWallCache;
   }
 
   get wallCount(): number {

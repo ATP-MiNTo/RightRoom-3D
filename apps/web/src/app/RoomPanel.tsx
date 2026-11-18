@@ -7,7 +7,14 @@ import { roomBaseHeight, sectionsInRoom } from '../store/roomCeilings';
 import { roomSize } from '../store/roomSize';
 import { useRoom, useRoomDerived } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
+import {
+  floorMaterialOf,
+  roomWallsMaterialOf,
+  setFloorMaterial,
+  setRoomWallsMaterial,
+} from '../store/surfaceMaterials';
 import { LengthField, TextField } from './fields';
+import { MaterialPicker } from './MaterialPicker';
 import { CheckWithHint, HintGroup, hintIdFor } from './InfoHint';
 
 function CeilingSections({ roomId, inner }: { roomId: Id; inner: { x: number; y: number }[] }) {
@@ -58,6 +65,28 @@ function CeilingSections({ roomId, inner }: { roomId: Id; inner: { x: number; y:
   );
 }
 
+/** Floor and all-walls material pickers for a room (the walls one sets every inner face). */
+function RoomMaterials({ roomId }: { roomId: Id }) {
+  const floor = useProjectStore((s) => floorMaterialOf(s.project, roomId));
+  const walls = useProjectStore((s) => roomWallsMaterialOf(s.project, s.derived, roomId));
+  return (
+    <>
+      <MaterialPicker
+        id="floor-material"
+        label="Floor material"
+        value={floor}
+        onChange={(m) => setFloorMaterial(roomId, m)}
+      />
+      <MaterialPicker
+        id="room-walls-material"
+        label="All walls of this room"
+        value={walls}
+        onChange={(m) => setRoomWallsMaterial(roomId, m)}
+      />
+    </>
+  );
+}
+
 export const RoomPanel = memo(function RoomPanel({ id }: { id: Id }) {
   const room = useRoom(id);
   const derived = useRoomDerived(id);
@@ -76,6 +105,7 @@ export const RoomPanel = memo(function RoomPanel({ id }: { id: Id }) {
         testId="room-name"
         onCommit={(name) => renameRoom(id, name)}
       />
+      <RoomMaterials roomId={id} />
       {derived && (
         <>
           <LengthField

@@ -2,6 +2,9 @@ import { current, produce, type Draft } from 'immer';
 import {
   MIN_WALL_LENGTH,
   applyNewSection,
+  checkMove,
+  setCentreLength,
+  fitTypedLoop,
   orthoIntersectAll,
   totalArea,
   detectRooms,
@@ -17,6 +20,7 @@ import {
 } from '@rp/geometry';
 import {
   newId,
+  faceKey,
   KIND_FIELDS,
   MAX_LEAF_SPLIT,
   MIN_LEAF_SPLIT,
@@ -97,6 +101,13 @@ function nodeAt(draft: Draft<Project>, p: Vec2): Id {
       ...(w.grow ? { grow: w.grow } : {}),
     };
     w.endNodeId = nodeId;
+    // The new piece looks into the same rooms, so it takes the face materials of the old one.
+    for (const v of Object.values(draft.variants)) {
+      for (const side of ['left', 'right'] as const) {
+        const material = v.faceMaterials[faceKey(w.id, side)];
+        if (material) v.faceMaterials[faceKey(tailId, side)] = material;
+      }
+    }
     // Openings follow the part of the wall they sit on; one that straddles the cut is removed.
     for (const o of Object.values(draft.openings)) {
       if (o.wallId !== w.id) continue;
@@ -118,8 +129,23 @@ const defaultFaces = (): Wall['faces'] => ({
   right: { skirting: { ...DEFAULT_SKIRTING } },
 });
 
-/** Adds one axis-aligned wall; returns false (with a message) if it is not valid. */
-export function drawWall(from: Vec2, to: Vec2, thickness: number): boolean {
+/** True when exactly one wall ends at the node at `p`, so the node can slide along that wall. */
+export function canRetarget(p: Vec2): boolean {
+  const g = graphOf(state().project);
+  const id = Object.keys(g.nodes).find((n) => g.nodes[n]!.x === p.x && g.nodes[n]!.y === p.y);
+  return id !== undefined && (topologyFor(g).get(id) ?? []).length === 1;
+}
+
+/**
+ * Adds one axis-aligned wall; returns false (with a message) if it is not valid. `retarget` moves
+ * the end node of the wall just drawn to its true place in the same commit (see `canRetarget`).
+ */
+export function drawWall(
+  from: Vec2,
+  to: Vec2,
+  thickness: number,
+  retarget?: { from: Vec2; to: Vec2 },
+): boolean {
   const a = { x: roundMm(from.x), y: roundMm(from.y) };
   const b = { x: roundMm(to.x), y: roundMm(to.y) };
   if (a.x !== b.x && a.y !== b.y) return fail('Walls must run along the grid axes');
@@ -130,6 +156,12 @@ export function drawWall(from: Vec2, to: Vec2, thickness: number): boolean {
   return state().commit(
     'Draw wall',
     (draft) => {
+      if (retarget) {
+        const node = Object.values(draft.nodes).find(
+          (n) => n.pos.x === retarget.from.x && n.pos.y === retarget.from.y,
+        );
+        if (node) node.pos = { x: roundMm(retarget.to.x), y: roundMm(retarget.to.y) };
+      }
       const startId = nodeAt(draft, a);
       const endId = nodeAt(draft, b);
       if (startId === endId) return;
@@ -226,6 +258,86 @@ export function setWallInnerLength(wallId: Id, roomId: Id, innerLen: number): bo
   const detected = detectRooms(g).find((d) => d.key === key);
   if (!detected) return fail('That room is not closed any more');
   return applyMove('Change wall length', setInnerLength(g, detected, wallId, roundMm(innerLen)));
+}
+
+/** One wall of a chain being drawn: where it ran, and the room-side length typed for it, if any. */
+export interface TypedChainWall {
+  from: Vec2;
+  to: Vec2;
+  typed: number | null;
+}
+
+const UNKEPT = 'The typed lengths could not all be kept, so the walls stay as drawn';
+
+/**
+ * Closes a loop of the chain with its last wall, from `last` back to the loop's first node, in one
+ * commit. The chain is drawn before its corners are known, so first every typed wall of the loop
+ * is fitted to exactly its typed room-side length (`fitTypedLoop`; the untyped walls take up the
+ * rest), moving the loop's nodes. `chain` is the loop's walls as they are in the project, `typed`
+ * and `thickness` are for those walls and the closing one, and `aligned` is `last` moved onto the
+ * closing wall's line. Nothing changes, and the message shows, when the typed lengths cannot all
+ * be kept.
+ */
+export function closeChainLoop(
+  chain: readonly TypedChainWall[],
+  last: Vec2,
+  aligned: Vec2,
+  typed: readonly (number | null)[],
+  thickness: readonly number[],
+): boolean {
+  const p = state().project;
+  const g = graphOf(p);
+  const nodeAtPos = new Map<string, Id>();
+  for (const [id, pos] of Object.entries(g.nodes)) nodeAtPos.set(`${pos.x},${pos.y}`, id);
+  const ids = [...chain.map((w) => w.from), last].map((q) => nodeAtPos.get(`${q.x},${q.y}`));
+  const nodeIds = ids.filter((id): id is Id => id !== undefined);
+  // The chain may predate an undo or an edit; only fit walls that are still there.
+  if (nodeIds.length !== ids.length) return false;
+  const points = [...chain.map((w) => w.from), aligned];
+  const fit = fitTypedLoop(points, typed, thickness);
+  if ('error' in fit) return fail(UNKEPT);
+  const moved: Record<Id, Vec2> = {};
+  nodeIds.forEach((id, i) => {
+    const to = fit.points[i]!;
+    const was = g.nodes[id]!;
+    if (to.x !== was.x || to.y !== was.y) moved[id] = to;
+  });
+  const checked = checkMove(g, moved);
+  if ('error' in checked) return fail(UNKEPT);
+  const fitted = Object.keys(moved).length > 0;
+  return state().commit(
+    fitted ? 'Fit typed lengths' : 'Draw wall',
+    (draft) => {
+      const before = Object.fromEntries(
+        Object.keys(moved).map((id) => [id, { ...draft.nodes[id]!.pos }]),
+      );
+      for (const [id, pos] of Object.entries(moved)) draft.nodes[id]!.pos = { x: pos.x, y: pos.y };
+      reanchorOpenings(draft, before);
+      const a = nodeIds[nodeIds.length - 1]!;
+      const b = nodeIds[0]!;
+      const exists = Object.values(draft.walls).some(
+        (w) =>
+          (w.startNodeId === a && w.endNodeId === b) || (w.startNodeId === b && w.endNodeId === a),
+      );
+      if (exists || a === b) return;
+      const id = newId();
+      draft.walls[id] = {
+        id,
+        levelId: levelIdOf(draft),
+        startNodeId: a,
+        endNodeId: b,
+        thickness: thickness[thickness.length - 1]!,
+        faces: defaultFaces(),
+      };
+    },
+    { structural: true },
+  );
+}
+
+/** The centre-line length: from node to node, whatever the corners and thicknesses are. */
+export function setWallCentreLength(wallId: Id, centreLen: number): boolean {
+  const g = graphOf(state().project);
+  return applyMove('Change wall length', setCentreLength(g, wallId, roundMm(centreLen)));
 }
 
 /** Moves a wall sideways; both rooms on either side resize. */

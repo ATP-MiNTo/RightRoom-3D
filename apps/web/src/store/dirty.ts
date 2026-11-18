@@ -1,6 +1,6 @@
 import type { Patch } from 'immer';
 import { hasFloorSwing } from '@rp/geometry';
-import type { Id, Project, Vec2 } from '@rp/schema';
+import { parseFaceKey, type Id, type Project, type Vec2 } from '@rp/schema';
 
 export interface DirtySet {
   /** Walls whose mesh must be rebuilt. */
@@ -59,7 +59,8 @@ const bounds = (pts: readonly Vec2[]) => ({
 /**
  * Which walls a set of patches can affect. Node and wall edits dirty the walls around them
  * (joints depend on neighbours), openings dirty their wall, rooms dirty their walls (trim sides),
- * and ceiling edits dirty the walls near the old and new polygon.
+ * and ceiling edits dirty the walls near the old and new polygon. A face material dirties only
+ * its wall, and a floor or ceiling material only the level meshes.
  */
 export function computeDirty(before: Project, after: Project, patches: readonly Patch[]): DirtySet {
   const d = emptyDirty();
@@ -126,8 +127,30 @@ export function computeDirty(before: Project, after: Project, patches: readonly 
       }
       case 'ceilings': {
         d.level = true;
+        // a material change moves nothing: only the level meshes regroup
+        if (patch.path.length === 3 && patch.path[2] === 'materialId') break;
         for (const c of [before.ceilings[id], after.ceilings[id]])
           if (c) ceilingBoxes.push(bounds(c.polygon));
+        break;
+      }
+      case 'variants': {
+        const field = patch.path[2];
+        if (field === 'floorMaterialId') {
+          d.level = true;
+        } else if (field === 'faceMaterials' && patch.path.length >= 4) {
+          // one face changed: only its wall is rebuilt
+          const face = parseFaceKey(String(patch.path[3]));
+          if (face) d.walls.add(face.wallId);
+        } else {
+          // a variant added, removed or replaced: every wall it paints, and the floors
+          d.level = true;
+          for (const v of [before.variants[id], after.variants[id]])
+            if (v)
+              for (const key of Object.keys(v.faceMaterials)) {
+                const face = parseFaceKey(key);
+                if (face) d.walls.add(face.wallId);
+              }
+        }
         break;
       }
       default:

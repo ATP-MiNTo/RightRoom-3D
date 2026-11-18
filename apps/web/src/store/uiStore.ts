@@ -8,6 +8,8 @@ import { readLocal, writeLocal } from '../persistence/localPrefs';
 export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling' | 'measure';
 export type RotationStep = 1 | 15 | 90;
 export type PropsTab = 'properties' | 'items';
+/** What a wall length means when typed and shown: the room-side face, or the centre line. */
+export type LengthMode = 'inner' | 'centre';
 
 export interface Selection {
   kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'room' | 'object' | 'light';
@@ -56,6 +58,17 @@ function loadQuality(): Quality {
   );
 }
 
+const LENGTH_MODE_KEY = 'rp.lengthMode';
+
+/** Lengths are room-side (inner) unless the device chose the centre line. */
+function loadLengthMode(): LengthMode {
+  return readLocal<LengthMode>(
+    LENGTH_MODE_KEY,
+    (raw) => (raw === 'centre' ? 'centre' : 'inner'),
+    'inner',
+  );
+}
+
 export interface UiState {
   tool: Tool;
   selection: Selection;
@@ -76,6 +89,8 @@ export interface UiState {
    * never saved: the slider commits `site.dateTime` once on release and clears this.
    */
   previewDateTime: string | null;
+  /** Whether wall lengths are room-side or centre-line lengths (per device). */
+  lengthMode: LengthMode;
   /** Drawing grid in mm: 10, 50, 100, or 0 for off. */
   planGrid: 0 | 10 | 50 | 100;
   rotationStep: RotationStep;
@@ -86,6 +101,13 @@ export interface UiState {
   /** Rooms whose panel shows the list of ceiling sections. UI only, never saved. */
   ceilingSectionsOpen: Record<Id, boolean>;
   wallThickness: number;
+  /** Whether the Materials dialog is open. UI only, never saved. */
+  materialsOpen: boolean;
+  /**
+   * The open calibration popup: the stored original photo to calibrate and, when calibrating an
+   * existing photo material again, that material's id. UI only, never saved.
+   */
+  calibration: { originalAssetId: string; materialId?: Id; name?: string } | null;
   message: string;
   /** App colour preference (per device) and the system scheme. The theme is `selectTheme`. */
   themePref: ThemePref;
@@ -104,12 +126,16 @@ export interface UiState {
   setDoorSwings: (on: boolean) => void;
   setQuality: (q: Quality) => void;
   setPreviewDateTime: (iso: string | null) => void;
+  setLengthMode: (mode: LengthMode) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
   setRotationStep: (r: RotationStep) => void;
   setOpeningKind: (k: OpeningKind) => void;
   setCeilingHeight: (h: number) => void;
   setCeilingScope: (roomId: Id | null) => void;
   setCeilingSectionsOpen: (roomId: Id, open: boolean) => void;
+  setMaterialsOpen: (open: boolean) => void;
+  openCalibration: (target: { originalAssetId: string; materialId?: Id; name?: string }) => void;
+  closeCalibration: () => void;
   setMessage: (m: string) => void;
   setThemePref: (p: ThemePref) => void;
   setSystemDark: (dark: boolean) => void;
@@ -135,6 +161,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   doorSwings: loadDoorSwings(),
   quality: loadQuality(),
   previewDateTime: null,
+  lengthMode: loadLengthMode(),
   planGrid: 10,
   rotationStep: 15,
   openingKind: 'swingDoor',
@@ -142,6 +169,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   ceilingScope: null,
   ceilingSectionsOpen: {},
   wallThickness: 100,
+  materialsOpen: false,
+  calibration: null,
   message: '',
   themePref: loadThemePref(),
   systemDark: systemPrefersDark(),
@@ -184,6 +213,10 @@ export const useUiStore = create<UiState>()((set, get) => ({
     set({ quality });
   },
   setPreviewDateTime: (previewDateTime) => set({ previewDateTime }),
+  setLengthMode: (lengthMode) => {
+    writeLocal(LENGTH_MODE_KEY, lengthMode);
+    set({ lengthMode });
+  },
   setPlanGrid: (planGrid) => set({ planGrid }),
   setRotationStep: (rotationStep) => set({ rotationStep }),
   setOpeningKind: (openingKind) => set({ openingKind }),
@@ -195,6 +228,9 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setCeilingScope: (ceilingScope) => set({ ceilingScope }),
   setCeilingSectionsOpen: (roomId, open) =>
     set((s) => ({ ceilingSectionsOpen: { ...s.ceilingSectionsOpen, [roomId]: open } })),
+  setMaterialsOpen: (materialsOpen) => set({ materialsOpen }),
+  openCalibration: (calibration) => set({ calibration }),
+  closeCalibration: () => set({ calibration: null }),
   setMessage: (message) => set({ message }),
   setThemePref: (themePref) => {
     saveThemePref(themePref);

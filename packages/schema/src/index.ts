@@ -6,3 +6,4 @@ export * from './lights';
 export * from './migrate';
 export * from './zod';
 export * from './integrity';
+export * from './faces';

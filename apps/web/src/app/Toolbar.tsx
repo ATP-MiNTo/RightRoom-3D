@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useProjectStore } from '../store/projectStore';
-import { useUiStore, type Quality, type Tool } from '../store/uiStore';
+import { useUiStore, type LengthMode, type Quality, type Tool } from '../store/uiStore';
 import { ImportGlb } from '../objects/ImportGlb';
 import { addPreset } from '../objects/actions';
 import { CITIES, cityAt } from '../lights/cities';
@@ -99,14 +99,17 @@ const PRESETS: PresetId[] = ['box', 'cylinder', 'lshape', 'panel', 'wedge', 'cab
 export function Toolbar({
   onProjects,
   onLibrary,
+  onMaterials,
 }: {
   onProjects: () => void;
   onLibrary: () => void;
+  onMaterials: () => void;
 }) {
   const tool = useUiStore((s) => s.tool);
   const openingKind = useUiStore((s) => s.openingKind);
   const ceilingHeight = useUiStore((s) => s.ceilingHeight);
   const planGrid = useUiStore((s) => s.planGrid);
+  const lengthMode = useUiStore((s) => s.lengthMode);
   const helpers = useUiStore((s) => s.helpers);
   const helpersOn = HELPERS.filter((h) => helpers[h.key]).length;
   const rotationStep = useUiStore((s) => s.rotationStep);
@@ -218,6 +221,21 @@ export function Toolbar({
           <option value={0}>Off</option>
         </select>
       </div>
+      <div className="group" role="group" aria-label="Length mode">
+        <FieldLabel htmlFor="length-mode" hint="length-mode">
+          Lengths
+        </FieldLabel>
+        <select
+          id="length-mode"
+          aria-describedby={hintIdFor('length-mode')}
+          data-testid="length-mode"
+          value={lengthMode}
+          onChange={(e) => useUiStore.getState().setLengthMode(e.target.value as LengthMode)}
+        >
+          <option value="inner">Room face</option>
+          <option value="centre">Centre line</option>
+        </select>
+      </div>
       <div className="group" role="group" aria-label="Add object">
         {PRESETS.map((p) => (
           <button type="button" key={p} data-testid={`add-${p}`} onClick={() => addObject(p)}>
@@ -227,6 +245,9 @@ export function Toolbar({
         <ImportGlb />
         <button type="button" data-testid="open-library" onClick={onLibrary}>
           Library
+        </button>
+        <button type="button" data-testid="open-materials" onClick={onMaterials}>
+          Materials
         </button>
       </div>
       <div className="group" role="group" aria-label="Add lamp">
