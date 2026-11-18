@@ -17,6 +17,7 @@ import {
   setWallTrim,
   updateOpening,
 } from './actions';
+import { addLight, setDateTime, setLightKelvin, setMood, setSite } from '../lights/actions';
 import { describeEntry } from './history';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
@@ -282,6 +283,32 @@ describe('describeEntry on openings, ceilings and rooms', () => {
       after: 'Kitchen',
       targetName: 'Kitchen',
     });
+  });
+});
+
+describe('describeEntry on lights and the sky', () => {
+  it('names a new lamp, then records field edits', () => {
+    drawRect(5000, 4000);
+    const id = addLight('spot', 2000, 2000)!;
+    expect(last()).toMatchObject({ targetKind: 'light', targetId: id });
+    expect(setLightKelvin(id, 3000)).toBe(true);
+    expect(last()).toMatchObject({
+      targetKind: 'light',
+      targetId: id,
+      field: 'preset',
+      before: 'warm',
+      after: 'custom',
+    });
+  });
+
+  it('records mood and site as project-level rows with no target id', () => {
+    setMood('night');
+    expect(last()).toMatchObject({ targetKind: 'project', targetId: null, field: 'mood' });
+    setSite({ lat: 51.5, lng: -0.1 });
+    expect(last()).toMatchObject({ targetKind: 'project', targetId: null });
+    expect(last().field).toMatch(/^site\.|lat|lng/);
+    setDateTime('2026-06-21T05:00:00.000Z');
+    expect(last().targetId).toBeNull();
   });
 });
 

@@ -12,7 +12,8 @@
   "dependencies": {
     "@rp/schema": "workspace:*",
     "@rp/units": "workspace:*",
-    "earcut": "3.2.4"
+    "earcut": "3.2.4",
+    "suncalc": "2.1.4"
   },
   "devDependencies": {
     "@types/earcut": "3.2.4"

@@ -188,3 +188,31 @@ describe('material groups', () => {
     expect(hex(mesh)).toBe(SURFACES.wall.material.color);
   });
 });
+
+describe('level surface shadows', () => {
+  const s = createSurfaces();
+  const quad = () => polygonMesh(room, 0, 'up');
+  syncGroups(s, 'wall', { [NO_MATERIAL]: quad() });
+  syncGroups(s, 'floor', { [NO_MATERIAL]: quad() });
+  syncGroups(s, 'ceiling', { [NO_MATERIAL]: quad() });
+  const first = (surface: 'wall' | 'floor' | 'ceiling') => [...s.groups[surface].values()][0]!;
+
+  it('lets glass and the door swing overlay neither cast nor receive, so light passes through windows', () => {
+    for (const key of ['glass', 'swing'] as const) {
+      expect(s.fixed[key].castShadow, key).toBe(false);
+      expect(s.fixed[key].receiveShadow, key).toBe(false);
+    }
+  });
+
+  it('makes walls, trim, ceilings and bulkheads cast and receive, so nothing lights through them', () => {
+    for (const mesh of [first('wall'), first('ceiling'), s.fixed.trim, s.fixed.bulkhead]) {
+      expect(mesh.castShadow, mesh.name).toBe(true);
+      expect(mesh.receiveShadow, mesh.name).toBe(true);
+    }
+  });
+
+  it('lets floors receive only: nothing lies under them, and casting would cause acne', () => {
+    expect(first('floor').castShadow).toBe(false);
+    expect(first('floor').receiveShadow).toBe(true);
+  });
+});

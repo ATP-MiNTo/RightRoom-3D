@@ -1,3 +1,4 @@
+import { LIGHT_KINDS } from './lights';
 import { parseFaceKey } from './faces';
 import type { Project } from './types';
 
@@ -82,6 +83,16 @@ export function checkIntegrity(p: Project): string[] {
     for (const cid of o.childObjectIds ?? []) {
       if (!p.objects[cid]) problems.push(`object ${o.id}: unknown child ${cid}`);
     }
+  }
+  for (const l of Object.values(p.lights)) {
+    if (!LIGHT_KINDS.includes(l.kind))
+      problems.push(`light ${l.id}: unknown kind ${String(l.kind)}`);
+    if (l.roomId !== undefined && !p.rooms[l.roomId])
+      problems.push(`light ${l.id}: unknown room ${l.roomId}`);
+    if (l.variantId !== undefined && !p.variants[l.variantId])
+      problems.push(`light ${l.id}: unknown variant ${l.variantId}`);
+    if (l.variantId !== undefined && l.roomId === undefined)
+      problems.push(`light ${l.id}: has a variant but no room`);
   }
   for (const part of Object.values(p.parts)) {
     if (!p.objects[part.objectId])

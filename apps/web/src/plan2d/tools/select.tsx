@@ -5,6 +5,7 @@ import { useProjectStore } from '../../store/projectStore';
 import { useUiStore } from '../../store/uiStore';
 import { usePlanView } from '../viewStore';
 import { beginDrag, type DragController } from '../objectDrag';
+import { beginLampDrag, type LampDrag } from '../lampDrag';
 import { beginOpeningDrag, type OpeningDrag } from '../openingDrag';
 import type { PlanPointer, PlanTool } from './types';
 import { partAtPoint } from '../hitTest';
@@ -13,6 +14,7 @@ type Gesture =
   | { kind: 'pan'; lastPx: Vec2 }
   | { kind: 'room'; id: Id; startPx: Vec2 }
   | { kind: 'object'; id: Id; startPx: Vec2; startMm: Vec2; controller: DragController | null }
+  | { kind: 'light'; id: Id; startPx: Vec2; startMm: Vec2; controller: LampDrag | null }
   | { kind: 'opening'; startPx: Vec2; startMm: Vec2; id: Id; drag: OpeningDrag | null }
   | null;
 
@@ -66,6 +68,17 @@ export const selectTool: PlanTool = {
         : null;
       return;
     }
+    if (t?.kind === 'light') {
+      const sel = ui.selection;
+      const already = sel.kind === 'light' && sel.ids.includes(t.id);
+      if (p.ctrl) ui.toggleSelect('light', t.id);
+      else if (!already) ui.select('light', [t.id]);
+      const after = useUiStore.getState().selection;
+      gesture = after.ids.includes(t.id)
+        ? { kind: 'light', id: t.id, startPx: p.px, startMm: p.mm, controller: null }
+        : null;
+      return;
+    }
     if (t?.kind === 'room') {
       // A click selects the room on release; a drag past the threshold pans instead.
       gesture = p.ctrl ? null : { kind: 'room', id: t.id, startPx: p.px };
@@ -102,6 +115,24 @@ export const selectTool: PlanTool = {
       o.drag.move(p.mm);
       return;
     }
+    if (gesture.kind === 'light') {
+      const g = gesture;
+      if (!g.controller) {
+        if (Math.hypot(p.px.x - g.startPx.x, p.px.y - g.startPx.y) < DRAG_THRESHOLD_PX) return;
+        const s = useProjectStore.getState();
+        g.controller = beginLampDrag(
+          s.project,
+          s.derived,
+          useUiStore.getState().helpers,
+          useUiStore.getState().selection.ids,
+          g.id,
+          g.startMm,
+        );
+        if (!g.controller) return;
+      }
+      g.controller.move(p.mm, p.alt);
+      return;
+    }
     const g = gesture;
     if (!g.controller) {
       if (Math.hypot(p.px.x - g.startPx.x, p.px.y - g.startPx.y) < DRAG_THRESHOLD_PX) return;
@@ -123,6 +154,7 @@ export const selectTool: PlanTool = {
     gesture = null;
     if (g?.kind === 'room') useUiStore.getState().select('room', [g.id]);
     if (g?.kind === 'object' && g.controller) g.controller.end();
+    if (g?.kind === 'light' && g.controller) g.controller.end();
     if (g?.kind === 'opening') g.drag?.end();
   },
   dblclick: (p) => {
@@ -136,6 +168,7 @@ export const selectTool: PlanTool = {
   cancel: () => {
     const was = gesture !== null;
     if (gesture?.kind === 'object') gesture.controller?.cancel();
+    if (gesture?.kind === 'light') gesture.controller?.cancel();
     if (gesture?.kind === 'opening') gesture.drag?.cancel();
     gesture = null;
     return was;

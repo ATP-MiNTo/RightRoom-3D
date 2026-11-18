@@ -49,7 +49,7 @@ const PartMesh = memo(function PartMesh({ id, highlight }: { id: Id; highlight: 
         <GlbPart assetId={part.shape.assetId} size={part.shape.size} />
       ) : (
         geometry && (
-          <mesh geometry={geometry}>
+          <mesh geometry={geometry} castShadow receiveShadow>
             <meshStandardMaterial
               // a texture appearing changes the shader, so remount instead of patching
               key={textures ? 'textured' : 'flat'}

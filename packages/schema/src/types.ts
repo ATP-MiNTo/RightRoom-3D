@@ -139,16 +139,31 @@ export interface Part {
   resize: { x: AxisRule; y: AxisRule; z: AxisRule };
   splitGroup?: string;
 }
+export type LightKind = 'ceiling' | 'pendant' | 'wall' | 'floor' | 'table' | 'spot' | 'strip';
+export type LightPreset = 'warm' | 'day' | 'coolDay' | 'moon' | 'custom';
+/**
+ * A lamp. Window sources (sun and moon through an opening) are not stored: the sun and moon are
+ * project-level lights derived from `Project.site`.
+ */
 export interface LightSource {
   id: Id;
+  /** The variant of `roomId`; absent together with it. */
   variantId?: Id;
-  kind: string;
-  roomId: Id;
+  kind: LightKind;
+  /** Absent when the lamp stands outside every room. */
+  roomId?: Id;
+  /** x and z are the plan point; y is the height above the floor in mm. */
   position: Vec3;
+  /** Degrees about the vertical, like an object's swivel: which way a wall lamp faces, and a strip's run. */
+  yaw?: number;
   on: boolean;
+  /** 0 (dark) to 1 (full). */
   brightness: number;
-  preset: string;
+  preset: LightPreset;
+  /** 1800 to 10000. For a named preset it is that preset's temperature. */
   kelvin: number;
+  /** Degrees, from 10 to 120. Only on a spot or a pendant. */
+  beamAngle?: number;
 }
 export interface Asset {
   id: Id;
@@ -214,7 +229,7 @@ export interface Project {
 }
 
 export type HistoryTargetKind =
-  'object' | 'part' | 'wall' | 'opening' | 'ceiling' | 'room' | 'node' | 'project';
+  'object' | 'part' | 'wall' | 'opening' | 'ceiling' | 'room' | 'node' | 'light' | 'project';
 
 export interface HistoryEntry {
   projectId: Id;

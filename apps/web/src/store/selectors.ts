@@ -9,6 +9,7 @@ export const useOpening = (id: Id) => useProjectStore((s) => s.project.openings[
 export const useCeiling = (id: Id) => useProjectStore((s) => s.project.ceilings[id]);
 export const useRoom = (id: Id) => useProjectStore((s) => s.project.rooms[id]);
 export const useObject = (id: Id) => useProjectStore((s) => s.project.objects[id]);
+export const useLight = (id: Id) => useProjectStore((s) => s.project.lights[id]);
 export const usePart = (id: Id) => useProjectStore((s) => s.project.parts[id]);
 export const useFootprint = (id: Id) => useProjectStore((s) => s.derived.footprints[id]);
 export const useRoomDerived = (id: Id) => useProjectStore((s) => s.derived.rooms[id]);
@@ -21,3 +22,4 @@ export const useCeilingIds = () =>
 export const useRoomIds = () => useProjectStore(useShallow((s) => Object.keys(s.project.rooms)));
 export const useObjectIds = () =>
   useProjectStore(useShallow((s) => Object.keys(s.project.objects)));
+export const useLightIds = () => useProjectStore(useShallow((s) => Object.keys(s.project.lights)));

@@ -4,14 +4,14 @@ Status: Partial. PRD: [Lighting](../PRD.md#lighting), [Room builder](../PRD.md#r
 
 ## Purpose
 
-The 3D pane is lazy-loaded by the shell. It renders the level as one mesh per material id for walls, floors and ceilings, and one mesh per surface type for trim, glass, bulkheads and door swings, plus every visible object's parts, with orbit controls and on-demand rendering (`frameloop="demand"`). The camera frames the plan when a project loads. Object drags show a transient preview position. An object can be moved in this view: a double-click arms it, a drag moves it over the floor and a Shift-drag changes its height. Lights and tone mapping are described in [environment-lighting.md](environment-lighting.md).
+The 3D pane is lazy-loaded by the shell. It renders the level as one mesh per material id for walls, floors and ceilings, and one mesh per surface type for trim, glass, bulkheads and door swings, plus every visible object's parts, with orbit controls and on-demand rendering (`frameloop="demand"`). The camera frames the plan when a project loads. Object drags show a transient preview position. An object can be moved in this view: a double-click arms it, a drag moves it over the floor and a Shift-drag changes its height. Lamps, the sun and moon, shadows, the quality level and tone mapping are described in [environment-lighting.md](environment-lighting.md). The `ViewportModule` also carries the time, date and mood overlay.
 
-Library materials are drawn on wall faces, floors, ceiling sections and object parts (see [materials.md](materials.md)): colour fills as colour and roughness, photo materials with their albedo and normal textures at the real size (1 UV unit is 1 m, so `repeat = 1000 / realSize`), and as flat grey while the textures load or if an asset is missing. Not built (PRD): KTX2 and GPU texture size by quality level, walk and top-down cameras, render quality levels, compare overlay, ceiling height gauge. The canvas background follows the app theme (see [app-theme.md](app-theme.md)).
+Library materials are drawn on wall faces, floors, ceiling sections and object parts (see [materials.md](materials.md)): colour fills as colour and roughness, photo materials with their albedo and normal textures at the real size (1 UV unit is 1 m, so `repeat = 1000 / realSize`), and as flat grey while the textures load or if an asset is missing. Not built (PRD): KTX2 and GPU texture size by quality level, walk and top-down cameras, ambient occlusion, compare overlay, ceiling height gauge. The canvas background follows the app theme (see [app-theme.md](app-theme.md)).
 
 ## Data model
 
 - No persisted 3D settings except one per-device preference: `doorSwings` in [uiStore.ts](../../apps/web/src/store/uiStore.ts) (`rp.doorSwings` in `localStorage`, on by default), whether the door swing areas show. Camera and view state are not saved.
-- The canvas background colour comes from `VIEWPORT_BG[selectTheme(s)]` in [theme.ts](../../apps/web/src/store/theme.ts), read from `themePref` and `systemDark` in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Surfaces and lights do not depend on the theme.
+- The canvas background colour comes from `VIEWPORT_BG[selectTheme(s)]` in [theme.ts](../../apps/web/src/store/theme.ts), read from `themePref` and `systemDark` in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Surfaces and lights do not depend on the theme. The pixel ratio comes from the per-device quality level (`rp.quality`).
 - Default surface colours and material options are constants in `SURFACES` in [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx). A surface with a library material uses that material's colour (`materialColorHex`) and roughness instead; a photo material with loaded textures sets `map` and `normalMap` and a white base colour (`styleMaterial`).
 - `Part.materialId` picks the part's library material in [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) (`PartMesh` reads it with `useMaterial` and the textures with `textureCache.get`, re-rendering through `useSyncExternalStore` when they arrive); without one, or when the material is missing, the part uses `DEFAULT_PART_COLOUR` and `DEFAULT_PART_ROUGHNESS`.
 - `useSceneVersion {version, lastMeshUpdateMs}` in [geometryClient.ts](../../apps/web/src/viewport3d/geometryClient.ts); the `meshCache` singleton in [meshCache.ts](../../apps/web/src/viewport3d/meshCache.ts); the `objectGroups` map in ObjectMesh.tsx.
@@ -23,6 +23,7 @@ Web viewport:
 - [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props; takes a `redrawKey` string prop), `Scene`, `CameraFit`, `Background` (theme-dependent clear colour; it calls `invalidate` when the colour changes because rendering is on demand), `LayoutRedraw` (takes the `redrawKey` prop and invalidates the on-demand canvas whenever it changes; the viewport does not import the layout store, see [layout.md](layout.md)).
 - [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - `createSurfaces`, `syncGroups` (one mesh per material id for walls, floors and ceilings), `restyleGroups` (colour, roughness and textures from the library), `materialGroupsInfo` (E2E: colour, roughness, whether `map` and `normalMap` are set, the albedo `repeat` and the `uvSpan` of the group's UVs), `setGeometry`, the swap effect, `useSwingVisibility`, disposal.
 - `ViewportModule` in [Shell.tsx](../../apps/web/src/app/Shell.tsx) - the "Door swings" toggle button over the pane; see [openings.md](openings.md).
+- [Lights.tsx](../../apps/web/src/viewport3d/Lights.tsx), [LampMesh.tsx](../../apps/web/src/viewport3d/LampMesh.tsx), [lightApply.ts](../../apps/web/src/viewport3d/lightApply.ts) - the scene's lights; see [environment-lighting.md](environment-lighting.md).
 - [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx) - `ObjectMesh`, `PartMesh`, `Outline`: position, orientation, mirror scale, part rotation, material colour and roughness; the selection highlight.
 - [MoveObject3d.tsx](../../apps/web/src/viewport3d/MoveObject3d.tsx) - `MoveObject3d` (inside the Canvas, renders nothing; listens on the canvas element) and `objectClientPoint` (E2E only). [moveMath.ts](../../apps/web/src/viewport3d/moveMath.ts) - pure `rayToFloor`, `elevationFromRay`, `pickObject`. [highlight.ts](../../apps/web/src/viewport3d/highlight.ts) - `highlightOf`. [move3d.ts](../../apps/web/src/store/move3d.ts) - the Escape hook (`escapeMove3d`).
 - [partGeometry.ts](../../apps/web/src/viewport3d/partGeometry.ts) - `partGeometry` for box, cylinder, L-shape (outline from `shapeFootprint`) and wedge; every UV is in metres.
@@ -60,6 +61,7 @@ Geometry:
 - UVs are world metres (1 UV unit = 1 m) on walls, floors, ceilings and every parametric part, so a texture repeats at its real size everywhere. Textures are owned by `textureCache`: components never dispose them, the cache does when a material is deleted or its photo or tiling changes, and it reads all the assets that are missing in one batch.
 - A photo material draws the flat fallback colour while loading and when an asset is missing; it never throws.
 - Floors and bulkheads are double-sided so they read as solid from below.
+- Shadow flags: walls, trim, ceilings, bulkheads and every object part cast; glass and door swings neither cast nor receive; floors receive only. `createSurfaces` sets them per surface.
 - The door swing surface is translucent (opacity 0.25) with `depthWrite` off and sits 2 mm above the floor. The toggle only changes its `visible` flag and requests a frame; it never rebuilds geometry.
 
 ## Tests
@@ -67,7 +69,8 @@ Geometry:
 - [Viewport.test.tsx](../../apps/web/src/viewport3d/Viewport.test.tsx) - with react-three-fiber mocked: demand frameloop, and one `invalidate` per `redrawKey` change.
 - [MoveObject3d.test.tsx](../../apps/web/src/viewport3d/MoveObject3d.test.tsx) - with react-three-fiber mocked and a real camera and raycaster: arming by double-click, disarming, orbit switched off only on the armed object, floor and Shift drags, Escape, a locked object. [moveMath.test.ts](../../apps/web/src/viewport3d/moveMath.test.ts), [highlight.test.ts](../../apps/web/src/viewport3d/highlight.test.ts).
 - [move-3d.spec.ts](../../e2e/move-3d.spec.ts) - double-click, drag, Shift-drag and Escape in the real 3D pane.
-- [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - level surface materials, the door swing surface and its visibility following the toggle, and the material groups (one mesh per id, colours, fallbacks, disposal, restyle without new geometry).
+- [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - level surface materials, shadow flags, the door swing surface and its visibility following the toggle, and the material groups (one mesh per id, colours, fallbacks, disposal, restyle without new geometry).
+- [lightApply.test.ts](../../apps/web/src/viewport3d/lightApply.test.ts) - the writes into three.js lights.
 - [materials-apply.spec.ts](../../e2e/materials-apply.spec.ts) - material groups and colours in the real 3D view, a colour edit with no geometry rebuild. [materials-photo.spec.ts](../../e2e/materials-photo.spec.ts) - a photo material on a floor: map, normal map and repeat in the real view, 6 tiles across 360 cm.
 - [textureCache.test.ts](../../apps/web/src/viewport3d/textureCache.test.ts) - the cache and photo groups.
 - [glbFit.test.ts](../../apps/web/src/viewport3d/glbFit.test.ts), [objectTransform.test.ts](../../apps/web/src/viewport3d/objectTransform.test.ts), [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts).
@@ -77,7 +80,7 @@ Geometry:
 
 - The `Viewport` is unmounted while the 3D maker is open, so only one WebGL canvas exists; the maker has its own preview canvas (see [maker.md](maker.md)).
 - Textures are WebP at the baked size, not KTX2 with a size per quality level (M4 and M5). Exterior wall faces, trim, glass, bulkheads, wall tops and ends, and imported GLB parts do not take library materials (see [materials.md](materials.md)).
-- No walk or top-down camera, no camera switch animation, no quality levels, no adaptive frame guard, no pixel-ratio control.
+- No walk or top-down camera, no camera switch animation, no adaptive frame guard. The pixel ratio follows the quality level only.
 - No ceiling height gauge.
 - `objectMatrix` is used only by tests; it mirrors the steps `ObjectMesh` takes.
 - No compare overlay (variants are not built).

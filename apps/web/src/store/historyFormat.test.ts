@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryEntry } from '@rp/schema';
-import { dayHeading, formatHistoryRow, formatTime } from './historyFormat';
+import { createEmptyProject } from '@rp/schema';
+import { drawWall } from './actions';
+import { addLight, setLightBrightness } from '../lights/actions';
+import { dayHeading, formatHistoryRow, formatTime, liveNamesOf } from './historyFormat';
+import { useProjectStore } from './projectStore';
 
 const entry = (over: Partial<HistoryEntry>): HistoryEntry => ({
   projectId: 'p',
@@ -150,5 +154,41 @@ describe('time and day headings', () => {
     const older = dayHeading(new Date(2026, 9, 2, 12, 0).toISOString(), now);
     expect(older).not.toMatch(/Today|Yesterday/);
     expect(older).toMatch(/2/);
+  });
+});
+
+describe('light rows', () => {
+  const lamp = (over: Partial<HistoryEntry>) =>
+    entry({ targetKind: 'light', targetId: 'l1', targetName: 'Pendant', ...over });
+  const names = { l1: 'Pendant' };
+
+  it('words power, colour, temperature and brightness', () => {
+    expect(formatHistoryRow(lamp({ field: 'on', before: true, after: false }), names).text).toBe(
+      'Pendant · Power (On → Off)',
+    );
+    expect(formatHistoryRow(lamp({ field: 'kelvin', before: 2700, after: 4100 }), names).text).toBe(
+      'Pendant · Temperature (2700 K → 4100 K)',
+    );
+    expect(
+      formatHistoryRow(lamp({ field: 'brightness', before: 0.8, after: 0.5 }), names).text,
+    ).toBe('Pendant · Brightness (80% → 50%)');
+    expect(
+      formatHistoryRow(lamp({ field: 'preset', before: 'warm', after: 'moon' }), names).text,
+    ).toMatch(/^Pendant · Colour \(.+ → .+\)$/);
+  });
+
+  it('names lamps live by kind and leaves deleted ones out', () => {
+    useProjectStore.getState().loadProject(createEmptyProject('Test'));
+    drawWall({ x: 0, y: 0 }, { x: 4000, y: 0 }, 100);
+    drawWall({ x: 4000, y: 0 }, { x: 4000, y: 3000 }, 100);
+    drawWall({ x: 4000, y: 3000 }, { x: 0, y: 3000 }, 100);
+    drawWall({ x: 0, y: 3000 }, { x: 0, y: 0 }, 100);
+    const id = addLight('pendant', 1000, 1000)!;
+    setLightBrightness(id, 0.4);
+    const s = useProjectStore.getState();
+    const rows = s.history.entries;
+    const live2 = liveNamesOf([...rows, lamp({ targetId: 'gone' })], s.project, s.derived);
+    expect(live2[id]).toBe('Pendant lamp');
+    expect('gone' in live2).toBe(false);
   });
 });

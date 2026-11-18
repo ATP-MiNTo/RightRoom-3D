@@ -1,0 +1,249 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { createEmptyProject } from '@rp/schema';
+import { siteClock } from '@rp/geometry';
+import { drawWall } from '../store/actions';
+import { useDragStore } from '../store/dragStore';
+import { useProjectStore } from '../store/projectStore';
+import { useUiStore } from '../store/uiStore';
+import { SkyControls } from './SkyControls';
+import { Toolbar } from './Toolbar';
+
+const store = () => useProjectStore.getState();
+const site = () => store().project.site;
+
+const BANGKOK_8AM = '2026-03-20T01:00:00.000Z';
+
+beforeEach(() => {
+  localStorage.clear();
+  store().loadProject(createEmptyProject('Test'));
+  useUiStore.setState({ message: '', quality: 3, previewDateTime: null });
+  useUiStore.getState().clearSelection();
+  useDragStore.getState().clear();
+});
+
+const drawRoom = () => {
+  drawWall({ x: 0, y: 0 }, { x: 4100, y: 0 }, 100);
+  drawWall({ x: 4100, y: 0 }, { x: 4100, y: 3600 }, 100);
+  drawWall({ x: 4100, y: 3600 }, { x: 0, y: 3600 }, 100);
+  drawWall({ x: 0, y: 3600 }, { x: 0, y: 0 }, 100);
+};
+
+describe('Toolbar: Add lamp', () => {
+  const toolbar = () =>
+    render(
+      <Toolbar
+        onProjects={() => undefined}
+        onLibrary={() => undefined}
+        onMaterials={() => undefined}
+      />,
+    );
+
+  it('has one button for each of the seven kinds', () => {
+    toolbar();
+    const group = screen.getByRole('group', { name: 'Add lamp' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Ceiling', 'Pendant', 'Wall', 'Floor', 'Table', 'Spotlight', 'LED strip']);
+  });
+
+  it('adds the lamp in the first room and selects it', () => {
+    drawRoom();
+    toolbar();
+    fireEvent.click(screen.getByTestId('add-lamp-spot'));
+    const [id] = Object.keys(store().project.lights);
+    expect(store().project.lights[id!]).toMatchObject({ kind: 'spot', on: true });
+    expect(useUiStore.getState().selection).toMatchObject({ kind: 'light', ids: [id] });
+  });
+
+  it('asks for a room first when there is none', () => {
+    toolbar();
+    fireEvent.click(screen.getByTestId('add-lamp-ceiling'));
+    expect(Object.keys(store().project.lights)).toHaveLength(0);
+    expect(useUiStore.getState().message).toMatch(/Draw a room first/);
+    expect(useUiStore.getState().selection.kind).toBe('none');
+  });
+});
+
+describe('Toolbar: quality', () => {
+  it('shows the stored level, offers 1 to 5 and saves the choice per device', () => {
+    render(
+      <Toolbar
+        onProjects={() => undefined}
+        onLibrary={() => undefined}
+        onMaterials={() => undefined}
+      />,
+    );
+    const select = screen.getByTestId<HTMLSelectElement>('quality');
+    expect(select.value).toBe('3');
+    expect([...select.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5']);
+    fireEvent.change(select, { target: { value: '5' } });
+    expect(useUiStore.getState().quality).toBe(5);
+    expect(localStorage.getItem('rp.quality')).toBe('5');
+    expect(screen.getByTestId('hint-quality')).toBeInTheDocument();
+  });
+});
+
+describe('Toolbar: Site', () => {
+  const open = () => {
+    render(
+      <Toolbar
+        onProjects={() => undefined}
+        onLibrary={() => undefined}
+        onMaterials={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('site-menu'));
+  };
+
+  it('lists the built-in cities and starts on Bangkok', () => {
+    open();
+    const city = screen.getByTestId<HTMLSelectElement>('site-city');
+    expect(city.value).toBe('Bangkok');
+    expect([...city.options].map((o) => o.textContent)).toEqual([
+      'Bangkok',
+      'Chiang Mai',
+      'Phuket',
+      'Singapore',
+      'London',
+      'New York',
+      'Tokyo',
+      'Sydney',
+    ]);
+  });
+
+  it('picking a city sets latitude and longitude in one step, keeping the clock time', () => {
+    store().commit('t', (d) => {
+      d.site.dateTime = BANGKOK_8AM;
+    });
+    open();
+    const rows = store().history.entries.length;
+    fireEvent.change(screen.getByTestId('site-city'), { target: { value: 'London' } });
+    expect(site()).toMatchObject({ lat: 51.5074, lng: -0.1278 });
+    expect(siteClock(site().dateTime, site().lng)).toEqual({ date: '2026-03-20', minutes: 480 });
+    expect(store().history.entries.length).toBe(rows + 1);
+    expect(screen.getByTestId('site-lat')).toHaveValue('51.5074');
+  });
+
+  it('edits latitude, longitude and north, and shows Custom for another place', () => {
+    open();
+    const commit = (testId: string, value: string) => {
+      const el = screen.getByTestId(testId);
+      fireEvent.focus(el);
+      fireEvent.change(el, { target: { value } });
+      fireEvent.keyDown(el, { key: 'Enter' });
+    };
+    commit('site-lat', '20');
+    expect(site().lat).toBe(20);
+    expect(screen.getByTestId<HTMLSelectElement>('site-city').value).toBe('custom');
+    commit('site-lng', '90');
+    expect(site().lng).toBe(90);
+    commit('site-north', '45');
+    expect(site().northDeg).toBe(45);
+  });
+
+  it('refuses a latitude out of range with a message', () => {
+    open();
+    const el = screen.getByTestId('site-lat');
+    fireEvent.focus(el);
+    fireEvent.change(el, { target: { value: '120' } });
+    fireEvent.keyDown(el, { key: 'Enter' });
+    expect(site().lat).toBe(13.7563);
+    expect(useUiStore.getState().message).toMatch(/Latitude/);
+  });
+});
+
+describe('SkyControls', () => {
+  const setTime = (iso: string) =>
+    store().commit('t', (d) => {
+      d.site.dateTime = iso;
+    });
+
+  it('shows the site clock for the stored instant, with Sun by day', () => {
+    setTime(BANGKOK_8AM);
+    render(<SkyControls />);
+    expect(screen.getByTestId('time-of-day')).toHaveValue('480');
+    expect(screen.getByTestId('time-of-day-value')).toHaveTextContent('08:00');
+    expect(screen.getByTestId('sky-date')).toHaveValue('2026-03-20');
+    expect(screen.getByTestId('sky-body')).toHaveTextContent('Sun');
+  });
+
+  it('steps in 5 minutes over one day', () => {
+    render(<SkyControls />);
+    const slider = screen.getByTestId('time-of-day');
+    expect(slider).toHaveAttribute('step', '5');
+    expect(slider).toHaveAttribute('min', '0');
+    expect(slider).toHaveAttribute('max', '1435');
+  });
+
+  it('scrubbing previews through the UI store and commits site.dateTime once on release', () => {
+    setTime(BANGKOK_8AM);
+    render(<SkyControls />);
+    const rows = store().history.entries.length;
+    const slider = screen.getByTestId('time-of-day');
+    fireEvent.input(slider, { target: { value: '600' } });
+    expect(useUiStore.getState().previewDateTime).toBe('2026-03-20T03:00:00.000Z');
+    fireEvent.input(slider, { target: { value: '1020' } });
+    expect(useUiStore.getState().previewDateTime).toBe('2026-03-20T10:00:00.000Z');
+    expect(screen.getByTestId('time-of-day-value')).toHaveTextContent('17:00');
+    // nothing committed yet
+    expect(site().dateTime).toBe(BANGKOK_8AM);
+    expect(store().history.entries.length).toBe(rows);
+    fireEvent.change(slider);
+    expect(site().dateTime).toBe('2026-03-20T10:00:00.000Z');
+    expect(useUiStore.getState().previewDateTime).toBeNull();
+    expect(store().history.entries.length).toBe(rows + 1);
+    expect(store().history.entries.at(-1)!.label).toBe('Set date and time');
+    store().undo();
+    expect(site().dateTime).toBe(BANGKOK_8AM);
+  });
+
+  it('shows Moon when only the moon is up', () => {
+    // find a Bangkok time in the evening of the date with the sun down and the moon up
+    render(<SkyControls />);
+    let seen = false;
+    for (let m = 1080; m < 1440 && !seen; m += 60) {
+      act(() => {
+        setTime(`2026-03-20T${String(Math.floor((m - 420) / 60)).padStart(2, '0')}:00:00.000Z`);
+      });
+      seen = screen.getByTestId('sky-body').textContent === 'Moon';
+    }
+    expect(seen).toBe(true);
+  });
+
+  it('commits a new date at the same clock time', () => {
+    setTime(BANGKOK_8AM);
+    render(<SkyControls />);
+    fireEvent.change(screen.getByTestId('sky-date'), { target: { value: '2026-06-21' } });
+    expect(site().dateTime).toBe('2026-06-21T01:00:00.000Z');
+  });
+
+  it('switches the mood with one commit each, and marks the current one', () => {
+    render(<SkyControls />);
+    expect(screen.getByTestId('mood-day')).toHaveAttribute('aria-pressed', 'true');
+    const rows = store().history.entries.length;
+    fireEvent.click(screen.getByTestId('mood-night'));
+    expect(store().project.environment.mood).toBe('night');
+    expect(screen.getByTestId('mood-night')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('mood-day')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByTestId('mood-evening'));
+    expect(store().project.environment.mood).toBe('evening');
+    expect(store().history.entries.length).toBe(rows + 2);
+    fireEvent.click(screen.getByTestId('mood-evening'));
+    expect(store().history.entries.length).toBe(rows + 2);
+  });
+
+  it('follows the site when the place changes', () => {
+    setTime(BANGKOK_8AM);
+    render(<SkyControls />);
+    act(() => {
+      store().commit('t', (d) => {
+        d.site.lng = 0;
+      });
+    });
+    // the same instant reads 01:00 on a UTC+0 clock
+    expect(screen.getByTestId('time-of-day-value')).toHaveTextContent('01:00');
+  });
+});

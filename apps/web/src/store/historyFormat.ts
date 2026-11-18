@@ -2,6 +2,7 @@ import type { HistoryEntry, Id, Project } from '@rp/schema';
 import { formatLength } from '@rp/units';
 import { wallName } from './history';
 import type { Derived } from './derived';
+import { LIGHT_KIND_LABEL, LIGHT_PRESET_LABEL } from '../lights/kinds';
 import { OPENING_KIND_LABEL } from './openingKinds';
 
 /**
@@ -16,7 +17,16 @@ export interface HistoryRowText {
   title: string;
 }
 
-type Kind = 'length' | 'angle' | 'string' | 'boolean' | 'count' | 'percent' | { enum: Words };
+type Kind =
+  | 'length'
+  | 'angle'
+  | 'string'
+  | 'boolean'
+  | 'count'
+  | 'percent'
+  | 'fraction'
+  | 'kelvin'
+  | { enum: Words };
 type Words = Readonly<Record<string, string>>;
 
 const SIDE: Words = { left: 'Left', right: 'Right' };
@@ -45,6 +55,11 @@ const FIELDS: Record<string, [label: string, kind: Kind]> = {
   leafSplit: ['Leaf split', 'percent'],
   panels: ['Panels', 'count'],
   fixedPanel: ['Fixed panel', { enum: { ...SIDE, none: 'None' } }],
+  on: ['Power', 'boolean'],
+  preset: ['Colour', { enum: LIGHT_PRESET_LABEL }],
+  kelvin: ['Temperature', 'kelvin'],
+  brightness: ['Brightness', 'fraction'],
+  beamAngle: ['Beam angle', 'angle'],
 };
 
 const TRIM = /^faces\.(?:left|right)\.(skirting|crown)\.(height|depth)$/;
@@ -69,6 +84,10 @@ function formatValue(kind: Kind, v: unknown): string | null {
       return num(v) ? `${Math.round(v * 10) / 10}°` : null;
     case 'percent':
       return num(v) ? `${v}%` : null;
+    case 'fraction':
+      return num(v) ? `${Math.round(v * 100)}%` : null;
+    case 'kelvin':
+      return num(v) ? `${Math.round(v)} K` : null;
     case 'count':
       return num(v) ? String(v) : null;
     case 'boolean':
@@ -153,6 +172,9 @@ export function liveNamesOf(
         break;
       case 'ceiling':
         if (project.ceilings[id]) out[id] = null;
+        break;
+      case 'light':
+        if (project.lights[id]) out[id] = LIGHT_KIND_LABEL[project.lights[id].kind];
         break;
     }
   }

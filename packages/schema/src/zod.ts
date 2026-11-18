@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasBeamAngle, MAX_BEAM_ANGLE, MAX_KELVIN, MIN_BEAM_ANGLE, MIN_KELVIN } from './lights';
 import { migrateProject } from './migrate';
 import type { HistoryEntry, LibraryItem, Material, Project } from './types';
 
@@ -113,16 +114,30 @@ export const objectSchema = z.object({
   locked: z.boolean(),
   hidden: z.boolean(),
 });
-export const lightSchema = z.object({
-  id,
-  variantId: id.optional(),
-  kind: z.string(),
-  roomId: id,
-  position: vec3,
-  on: z.boolean(),
-  brightness: z.number(),
-  preset: z.string(),
-  kelvin: z.number(),
+export const lightSchema = z
+  .object({
+    id,
+    variantId: id.optional(),
+    kind: z.enum(['ceiling', 'pendant', 'wall', 'floor', 'table', 'spot', 'strip']),
+    roomId: id.optional(),
+    position: vec3,
+    yaw: z.number().gte(0).lt(360).optional(),
+    on: z.boolean(),
+    brightness: z.number().min(0).max(1),
+    preset: z.enum(['warm', 'day', 'coolDay', 'moon', 'custom']),
+    kelvin: z.number().min(MIN_KELVIN).max(MAX_KELVIN),
+    beamAngle: z.number().min(MIN_BEAM_ANGLE).max(MAX_BEAM_ANGLE).optional(),
+  })
+  .refine((l) => l.beamAngle === undefined || hasBeamAngle(l.kind), {
+    message: 'only a spot or a pendant has a beam angle',
+    path: ['beamAngle'],
+  });
+
+const siteSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  northDeg: z.number().min(0).max(360),
+  dateTime: z.iso.datetime(),
 });
 
 export const projectSchema = z.object({
@@ -130,12 +145,7 @@ export const projectSchema = z.object({
   id,
   name: z.string(),
   units: z.literal('metric'),
-  site: z.object({
-    lat: z.number(),
-    lng: z.number(),
-    northDeg: z.number(),
-    dateTime: z.string(),
-  }),
+  site: siteSchema,
   levels: z.record(z.string(), levelSchema),
   nodes: z.record(z.string(), nodeSchema),
   walls: z.record(z.string(), wallSchema),
@@ -235,7 +245,17 @@ export const historyEntrySchema = z.object({
   seq: z.number().int().nonnegative(),
   at: z.string(),
   label: z.string(),
-  targetKind: z.enum(['object', 'part', 'wall', 'opening', 'ceiling', 'room', 'node', 'project']),
+  targetKind: z.enum([
+    'object',
+    'part',
+    'wall',
+    'opening',
+    'ceiling',
+    'room',
+    'node',
+    'light',
+    'project',
+  ]),
   targetId: id.nullable(),
   targetName: z.string().optional(),
   field: z.string().nullable(),

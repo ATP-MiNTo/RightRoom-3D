@@ -46,6 +46,10 @@ type GroupedKey = (typeof GROUPED)[number];
 /** Surfaces drawn as a single mesh each. */
 const FIXED = ['trim', 'glass', 'bulkhead', 'swing'] as const;
 type FixedKey = (typeof FIXED)[number];
+type SurfaceKey = GroupedKey | FixedKey;
+
+const NO_CAST: ReadonlySet<SurfaceKey> = new Set(['glass', 'floor', 'swing']);
+const NO_RECEIVE: ReadonlySet<SurfaceKey> = new Set(['glass', 'swing']);
 
 /** Shows or hides a mesh without touching its geometry. */
 function setVisible(mesh: Mesh, visible: boolean): void {
@@ -104,6 +108,10 @@ export function createSurfaces(): Surfaces {
     const { name, material } = SURFACES[key];
     const mesh = new Mesh(undefined, new MeshStandardMaterial(material));
     mesh.name = name;
+    // Glass lets light through and the door swing overlay is not a surface; floors only receive,
+    // as nothing lies under them.
+    mesh.castShadow = !NO_CAST.has(key);
+    mesh.receiveShadow = !NO_RECEIVE.has(key);
     group.add(mesh);
     fixed[key] = mesh;
   }
@@ -146,6 +154,8 @@ export function syncGroups(
     styleMaterial(material, surface, key);
     const created = new Mesh(toGeometry(mesh), material);
     created.name = `${SURFACES[surface].name}:${key}`;
+    created.castShadow = !NO_CAST.has(surface);
+    created.receiveShadow = !NO_RECEIVE.has(surface);
     surfaces.group.add(created);
     map.set(key, created);
   }

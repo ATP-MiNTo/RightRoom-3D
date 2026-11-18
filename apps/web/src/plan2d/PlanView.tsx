@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent 
 import { useProjectStore } from '../store/projectStore';
 import {
   useCeilingIds,
+  useLightIds,
   useObjectIds,
   useOpeningIds,
   useRoomIds,
@@ -13,6 +14,7 @@ import {
   DimensionLabels,
   GridLayer,
   GroupOutline,
+  LampSymbol,
   ObjectRect,
   OpeningSymbol,
   RoomFill,
@@ -60,6 +62,7 @@ export function PlanView() {
   const ceilingIds = useCeilingIds();
   const roomIds = useRoomIds();
   const objectIds = useObjectIds();
+  const lightIds = useLightIds();
   const groupIds = useProjectStore((s) =>
     Object.keys(s.project.objects)
       .filter((id) => s.project.objects[id]!.childObjectIds)
@@ -190,6 +193,9 @@ export function PlanView() {
         ))}
         {objectIds.map((id) => (
           <ObjectRect key={id} id={id} />
+        ))}
+        {lightIds.map((id) => (
+          <LampSymbol key={id} id={id} />
         ))}
         {groupIds
           .split(',')

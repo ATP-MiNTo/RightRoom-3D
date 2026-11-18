@@ -64,7 +64,33 @@ interface RpHooks {
         faceMaterials: Record<string, string>;
       }
     >;
+    lights: Record<
+      string,
+      {
+        id: string;
+        kind: string;
+        on: boolean;
+        preset: string;
+        kelvin: number;
+        brightness: number;
+        position: { x: number; y: number; z: number };
+      }
+    >;
+    site: { lat: number; lng: number; northDeg: number; dateTime: string };
+    environment: { mood: string };
     id: string;
+  };
+  lighting: () => {
+    ambient: number | null;
+    sun: { visible: boolean; intensity: number; castShadow: boolean } | null;
+    moon: { visible: boolean; intensity: number; castShadow: boolean } | null;
+    sunElevation: number | null;
+    sunAzimuth: number | null;
+    moonElevation: number | null;
+    lamps: Record<
+      string,
+      { type: string; visible: boolean; intensity: number; castShadow: boolean; color: number[] }
+    >;
   };
   getUi: () => {
     select: (kind: string, ids: string[]) => void;

@@ -120,6 +120,32 @@ export const HINTS = {
   'multi-align':
     'Lines the selected objects up by their left, middle or right edges (X) or their top, middle or bottom edges on the plan (Z).',
 
+  'light-kind':
+    'What sort of lamp this is; it was chosen when the lamp was added and cannot change.',
+  'light-on': 'Switches the lamp on or off; an off lamp adds no light to the room.',
+  'light-preset':
+    'A named colour of light: Warm is orange, Day neutral, Cool day bluish, Moon a pale blue; Custom keeps the temperature you set.',
+  'light-kelvin':
+    'The colour temperature in kelvin: lower is warmer and more orange, higher is cooler and bluer; moving it sets the colour to Custom.',
+  'light-brightness': 'How strong the lamp is, from 0% (dark) to 100% (full).',
+  'light-beam':
+    'How wide the cone of light is, from 10 to 120 degrees; a narrow beam makes a small bright pool.',
+  'light-yaw':
+    'Turns the lamp about its vertical axis, in degrees; a wall lamp faces away from its wall and a strip runs along its length.',
+
+  quality:
+    'How detailed the 3D view is, from 1 (fastest) to 5 (best); it sets resolution and how many lamps cast shadows, and is kept on this device.',
+  'site-city': 'A place to take the latitude and longitude from; choose Custom to type your own.',
+  'site-lat': 'Degrees north of the equator, from -90 to 90; it sets how high the sun climbs.',
+  'site-lng':
+    'Degrees east of Greenwich, from -180 to 180; it sets the site clock, one hour for every 15 degrees.',
+  'site-north':
+    'How far north lies clockwise from the top of the plan, from 0 to 360 degrees; at 0 north is up the plan and the morning sun is on its right.',
+  'time-of-day': 'The time on the site clock; drag it to move the sun and moon across the sky.',
+  'sky-date': 'The date on the site clock, which sets how high and how long the sun runs.',
+  'sky-mood':
+    'How much ambient light the room keeps: Day all of it, Evening a quarter with the sun dimmed, Night almost none, so only the moon and lamps light it.',
+
   'length-mode':
     'Room face measures a wall between the room-side faces, like a tape; Centre line measures from corner point to corner point.',
   grid: 'The spacing that points snap to when you draw or measure on the plan; Off lets you place them freely.',

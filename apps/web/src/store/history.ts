@@ -1,9 +1,19 @@
 import type { Patch } from 'immer';
 import { orthoIntersectionArea } from '@rp/geometry';
-import type { HistoryEntry, HistoryTargetKind, Id, Opening, Part, Project, Wall } from '@rp/schema';
+import type {
+  HistoryEntry,
+  HistoryTargetKind,
+  Id,
+  LightSource,
+  Opening,
+  Part,
+  Project,
+  Wall,
+} from '@rp/schema';
 import { objectSize } from '../objects/partBox';
 import type { Derived } from './derived';
 import { graphOf, topologyFor } from './graph';
+import { LIGHT_KIND_LABEL } from '../lights/kinds';
 import { OPENING_KIND_LABEL } from './openingKinds';
 import { roomNamesOnFaces } from './wallRooms';
 
@@ -33,10 +43,11 @@ const KIND_BY_TABLE: Record<string, HistoryTargetKind> = {
   ceilings: 'ceiling',
   rooms: 'room',
   nodes: 'node',
+  lights: 'light',
 };
 
 /** The patch the entry is described by: the most user-facing entity touched. */
-const PRIORITY = ['walls', 'openings', 'objects', 'parts', 'ceilings', 'nodes', 'rooms'];
+const PRIORITY = ['walls', 'openings', 'objects', 'lights', 'parts', 'ceilings', 'nodes', 'rooms'];
 function primaryPatch(patches: readonly Patch[]): Patch | undefined {
   let best: Patch | undefined;
   let rank = Infinity;
@@ -325,6 +336,42 @@ function objectTarget(patches: Patch[], inverse: Patch[], c: DescribeContext): T
   return null;
 }
 
+const LIGHT_KEYS: [string, (l: LightSource) => unknown][] = [
+  ['position.y', (l) => l.position.y],
+  ['rotation.y', (l) => l.yaw],
+  ['on', (l) => l.on],
+  ['preset', (l) => l.preset],
+  ['kelvin', (l) => l.kelvin],
+  ['brightness', (l) => l.brightness],
+  ['beamAngle', (l) => l.beamAngle],
+];
+
+/** A lamp edit: a move first, then the first of height, swivel, power, colour, brightness, beam. */
+function lightTarget(patches: Patch[], inverse: Patch[], c: DescribeContext): Target | null {
+  for (const id of idsAt(patches, 'lights')) {
+    const op = wholeChange(patches, 'lights', id);
+    const l = c.after.lights[id] ?? c.before.lights[id];
+    if (!l) continue;
+    const name = LIGHT_KIND_LABEL[l.kind];
+    if (op) return wholeTarget('light', id, name, op, patches, inverse);
+    const a = c.before.lights[id]!;
+    const b = c.after.lights[id]!;
+    if (a.position.x !== b.position.x || a.position.z !== b.position.z) {
+      return {
+        targetKind: 'light',
+        targetId: id,
+        targetName: name,
+        field: 'position',
+        before: { ...a.position },
+        after: { ...b.position },
+      };
+    }
+    const diff = firstDiff(a, b, LIGHT_KEYS);
+    if (diff) return { targetKind: 'light', targetId: id, targetName: name, ...diff };
+  }
+  return null;
+}
+
 const flatHeight = (p: Project, id: Id): number | null => {
   const shape = p.ceilings[id]?.shape;
   return shape?.kind === 'flat' ? shape.height : null;
@@ -390,6 +437,7 @@ export function describeEntry(
     movedWallTarget(patches, ctx) ??
     openingTarget(patches, inverse, ctx) ??
     objectTarget(patches, inverse, ctx) ??
+    lightTarget(patches, inverse, ctx) ??
     ceilingTarget(patches, inverse, ctx) ??
     roomTarget(patches, ctx);
   if (smart) {
@@ -406,8 +454,13 @@ export function describeEntry(
   const first = primaryPatch(patches);
   const table = first?.path[0] as string | undefined;
   const targetKind = (table && KIND_BY_TABLE[table]) || 'project';
-  const targetId = first && first.path.length > 1 ? String(first.path[1]) : null;
-  const field = first && first.path.length > 2 ? first.path.slice(2).join('.') : null;
+  // site and environment are project-level values, not entities: the path after the table is the field
+  const projectLevel = table === 'site' || table === 'environment';
+  const targetId = first && first.path.length > 1 && !projectLevel ? String(first.path[1]) : null;
+  const field =
+    first && first.path.length > 2 - (projectLevel ? 1 : 0)
+      ? first.path.slice(projectLevel ? 1 : 2).join('.')
+      : null;
   return {
     projectId,
     seq,
