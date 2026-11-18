@@ -152,6 +152,7 @@ interface RpHooks {
   getWallSnap: () => { kind: string; point: { x: number; y: number }; targetId?: string } | null;
   flushSave: () => Promise<void>;
   ready: () => boolean;
+  bootstrapped: () => boolean;
 }
 
 declare global {
@@ -286,3 +287,16 @@ export async function drawStandardRoom(
 
 export const waitSaved = (page: Page) =>
   expect(page.getByTestId('save-status')).toHaveText('Saved');
+
+/** Opens the toolbar's Lighting menu (it opens on hover) and returns once its panel shows. */
+export async function openLighting(page: Page) {
+  await page.getByTestId('lighting-menu').hover();
+  await expect(page.getByTestId('lighting-panel')).toBeVisible();
+}
+
+/** Adds a lamp of this kind from the Lighting menu; the menu closes itself afterwards. */
+export async function clickAddLamp(page: Page, kind: string) {
+  await openLighting(page);
+  await page.getByTestId(`add-lamp-${kind}`).click();
+  await expect(page.getByTestId('lighting-panel')).toBeHidden();
+}

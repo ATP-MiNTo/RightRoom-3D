@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dragMm, drawStandardRoom, openApp, project, reloadApp, tool, waitSaved } from './helpers';
+import {
+  clickAddLamp,
+  dragMm,
+  drawStandardRoom,
+  openApp,
+  project,
+  reloadApp,
+  tool,
+  waitSaved,
+} from './helpers';
 
 const lighting = (page: Page) => page.evaluate(() => window.__RP_TEST__.lighting());
 const lampId = async (page: Page) => Object.keys((await project(page)).lights)[0]!;
@@ -7,7 +16,7 @@ const lampId = async (page: Page) => Object.keys((await project(page)).lights)[0
 test('a lamp lights the room, and its colour and power follow the panel', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  await page.getByTestId('add-lamp-ceiling').click();
+  await clickAddLamp(page, 'ceiling');
   await expect.poll(async () => Object.keys((await project(page)).lights).length).toBe(1);
   const id = await lampId(page);
   await expect(page.getByTestId('light-panel')).toBeVisible();
@@ -37,7 +46,7 @@ test('a lamp lights the room, and its colour and power follow the panel', async 
 test('mood and time of day change the sky and survive a reload', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  await page.getByTestId('add-lamp-table').click();
+  await clickAddLamp(page, 'table');
   await expect.poll(async () => Object.keys((await project(page)).lights).length).toBe(1);
 
   await page.getByTestId('sky-date').fill('2026-03-03');
@@ -91,7 +100,7 @@ async function floor(page: Page, points: [number, number][]): Promise<number[]> 
 }
 
 async function addLamp(page: Page, kind: Kind) {
-  await page.getByTestId(`add-lamp-${kind}`).click();
+  await clickAddLamp(page, kind);
   await expect.poll(async () => Object.keys((await project(page)).lights).length).toBe(1);
   const id = await lampId(page);
   await expect.poll(async () => (await lighting(page)).lamps[id]?.visible).toBe(true);
@@ -309,7 +318,7 @@ test('Snap to ceiling lowers a lamp back under the ceiling in one step', async (
   await expect.poll(async () => (await project(page)).lights[id]!.position.y).toBe(1000);
   expect((await page.evaluate(() => window.__RP_TEST__.getHistory())).cursor).toBe(cursor - 1);
   // a wall lamp has no such button
-  await page.getByTestId('add-lamp-wall').click();
+  await clickAddLamp(page, 'wall');
   await expect(page.getByTestId('light-snap-ceiling')).toHaveCount(0);
 });
 

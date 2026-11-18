@@ -3,60 +3,26 @@ import { PlanView } from '../plan2d/PlanView';
 import { PropsModule } from './PropsModule';
 import { ProjectsDialog } from './ProjectsDialog';
 import { SaveStatus } from './SaveStatus';
-import { SkyControls } from './SkyControls';
 import { Toolbar } from './Toolbar';
-import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { useLayoutStore } from './layoutStore';
 import { ModuleFrame } from './ModuleFrame';
 import { PaneGrid } from './PaneGrid';
 import { installShortcuts } from './shortcuts';
 import { useAppView } from './appViewStore';
+import { PhoneShell } from './PhoneShell';
+import { usePhone } from './useMediaQuery';
+import { ViewportModule } from './ViewportModule';
 
-const Viewport = lazy(() => import('../viewport3d/Viewport'));
 const MakerView = lazy(() => import('../maker/MakerView'));
 const MaterialsDialog = lazy(() => import('./MaterialsDialog'));
 const CalibrationDialog = lazy(() => import('../materials/CalibrationDialog'));
 
-/**
- * Tells the on-demand canvas when a layout change may have shown it again. It subscribes here, not
- * in `Viewport`, so the 3D view does not depend on the layout store.
- */
-function ViewportModule() {
-  const redrawKey = useLayoutStore((s) => {
-    const { left, topRight, bottomRight } = s.slots;
-    return `${s.mode}|${s.primary}|${left},${topRight},${bottomRight}`;
-  });
-  const doorSwings = useUiStore((s) => s.doorSwings);
-  const setDoorSwings = useUiStore((s) => s.setDoorSwings);
-  const armedId = useUiStore((s) => s.armedObject);
-  const armed = useProjectStore((s) => armedId !== null && !!s.project.objects[armedId]);
-  return (
-    <>
-      <Suspense fallback={<p className="hint">Loading 3D view…</p>}>
-        <Viewport redrawKey={redrawKey} />
-      </Suspense>
-      <button
-        type="button"
-        className="viewport-toggle"
-        data-testid="door-swings-toggle"
-        aria-pressed={doorSwings}
-        title="Show where doors swing open on the floor"
-        onClick={() => setDoorSwings(!doorSwings)}
-      >
-        Door swings
-      </button>
-      <SkyControls />
-      {armed && (
-        <p className="viewport-hint" role="status" data-testid="move3d-hint">
-          Drag to move, Shift-drag for height, Esc to stop
-        </p>
-      )}
-    </>
-  );
+/** The phone width gets the view-only shell; everything wider the full editor. */
+export function Shell() {
+  return usePhone() ? <PhoneShell /> : <DesktopShell />;
 }
 
-export function Shell() {
+function DesktopShell() {
   const [projects, setProjects] = useState(false);
   const [library, setLibrary] = useState(false);
   const materials = useUiStore((s) => s.materialsOpen);

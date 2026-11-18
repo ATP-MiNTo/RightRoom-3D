@@ -206,6 +206,8 @@ export function installTestHooks(): void {
       document.querySelector('[data-testid="measure-readout"]')?.textContent ?? null,
     /** True once the app has mounted and keyboard shortcuts are listening. */
     ready: () => isBootstrapDone() && shortcutsInstalled(),
+    /** True once the project has loaded; unlike `ready` it does not need the shortcuts (the phone shell has none). */
+    bootstrapped: () => isBootstrapDone(),
     flushSave,
   };
   (window as unknown as { __RP_TEST__: typeof hooks }).__RP_TEST__ = hooks;

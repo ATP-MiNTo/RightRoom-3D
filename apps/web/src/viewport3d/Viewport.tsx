@@ -48,15 +48,15 @@ function Background() {
   return <color attach="background" args={[color]} />;
 }
 
-function Scene({ redrawKey }: { redrawKey: string }) {
+function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }) {
   const ids = useObjectIds();
   return (
     <>
       <CameraFit />
       <LayoutRedraw redrawKey={redrawKey} />
       <Lights />
-      <MoveObject3d />
-      <MoveLamp3d />
+      {editable && <MoveObject3d />}
+      {editable && <MoveLamp3d />}
       <LevelGeometry />
       {ids.map((id) => (
         <ObjectMesh key={id} id={id} />
@@ -67,9 +67,16 @@ function Scene({ redrawKey }: { redrawKey: string }) {
 
 /**
  * The 3D view. Renders on demand: only when the scene or the camera changes, or `redrawKey`
- * changes (the parent changes it when a layout change may have shown the view again).
+ * changes (the parent changes it when a layout change may have shown the view again). With
+ * `editable` false (the phone) nothing can be moved, so a double-click arms nothing.
  */
-export default function Viewport({ redrawKey }: { redrawKey: string }) {
+export default function Viewport({
+  redrawKey,
+  editable = true,
+}: {
+  redrawKey: string;
+  editable?: boolean;
+}) {
   useEffect(() => startGeometry(), []);
   const dpr = useUiStore((s) => QUALITY_LEVELS[s.quality].dpr);
   return (
@@ -85,7 +92,7 @@ export default function Viewport({ redrawKey }: { redrawKey: string }) {
       }
     >
       <Background />
-      <Scene redrawKey={redrawKey} />
+      <Scene redrawKey={redrawKey} editable={editable} />
       <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />
     </Canvas>
   );

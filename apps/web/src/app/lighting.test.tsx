@@ -29,8 +29,20 @@ const drawRoom = () => {
   drawWall({ x: 0, y: 3600 }, { x: 0, y: 0 }, 100);
 };
 
-describe('Toolbar: Add lamp', () => {
-  const toolbar = () =>
+/** Renders the toolbar and opens its Lighting menu, the one place for lamps, quality and site. */
+const openLighting = () => {
+  render(
+    <Toolbar
+      onProjects={() => undefined}
+      onLibrary={() => undefined}
+      onMaterials={() => undefined}
+    />,
+  );
+  fireEvent.click(screen.getByTestId('lighting-menu'));
+};
+
+describe('Toolbar: Lighting menu', () => {
+  it('is the only lighting control in the bar until opened', () => {
     render(
       <Toolbar
         onProjects={() => undefined}
@@ -38,6 +50,35 @@ describe('Toolbar: Add lamp', () => {
         onMaterials={() => undefined}
       />,
     );
+    expect(screen.getByTestId('lighting-menu')).toHaveTextContent('Lighting');
+    expect(screen.queryByTestId('add-lamp-ceiling')).toBeNull();
+    expect(screen.queryByTestId('quality')).toBeNull();
+    expect(screen.queryByTestId('site-menu')).toBeNull();
+    fireEvent.click(screen.getByTestId('lighting-menu'));
+    for (const id of [
+      'add-lamp-ceiling',
+      'quality',
+      'site-city',
+      'site-lat',
+      'site-lng',
+      'site-north',
+    ]) {
+      expect(screen.getByTestId(id)).toBeInTheDocument();
+    }
+  });
+
+  it('closes after a lamp is added and stays open while a select is used', () => {
+    drawRoom();
+    openLighting();
+    fireEvent.change(screen.getByTestId('quality'), { target: { value: '4' } });
+    expect(screen.getByTestId('lighting-panel')).toBeVisible();
+    fireEvent.click(screen.getByTestId('add-lamp-pendant'));
+    expect(screen.getByTestId('lighting-panel')).not.toBeVisible();
+  });
+});
+
+describe('Toolbar: Add lamp', () => {
+  const toolbar = openLighting;
 
   it('has one button for each of the seven kinds', () => {
     toolbar();
@@ -69,13 +110,7 @@ describe('Toolbar: Add lamp', () => {
 
 describe('Toolbar: quality', () => {
   it('shows the stored level, offers 1 to 5 and saves the choice per device', () => {
-    render(
-      <Toolbar
-        onProjects={() => undefined}
-        onLibrary={() => undefined}
-        onMaterials={() => undefined}
-      />,
-    );
+    openLighting();
     const select = screen.getByTestId<HTMLSelectElement>('quality');
     expect(select.value).toBe('3');
     expect([...select.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5']);
@@ -87,16 +122,7 @@ describe('Toolbar: quality', () => {
 });
 
 describe('Toolbar: Site', () => {
-  const open = () => {
-    render(
-      <Toolbar
-        onProjects={() => undefined}
-        onLibrary={() => undefined}
-        onMaterials={() => undefined}
-      />,
-    );
-    fireEvent.click(screen.getByTestId('site-menu'));
-  };
+  const open = openLighting;
 
   it('lists the built-in cities and starts on Bangkok', () => {
     open();
