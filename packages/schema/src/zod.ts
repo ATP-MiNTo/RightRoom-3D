@@ -239,6 +239,7 @@ export const historyEntrySchema = z.object({
   targetId: id.nullable(),
   targetName: z.string().optional(),
   field: z.string().nullable(),
+  lengthMode: z.literal('centre').optional(),
   before: z.unknown(),
   after: z.unknown(),
   patches: z.array(patchSchema),

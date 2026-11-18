@@ -8,6 +8,8 @@ import { readLocal, writeLocal } from '../persistence/localPrefs';
 export type Tool = 'select' | 'wall' | 'opening' | 'column' | 'beam' | 'ceiling' | 'measure';
 export type RotationStep = 1 | 15 | 90;
 export type PropsTab = 'properties' | 'items';
+/** What a wall length means when typed and shown: the room-side face, or the centre line. */
+export type LengthMode = 'inner' | 'centre';
 
 export interface Selection {
   kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'room' | 'object';
@@ -37,6 +39,17 @@ function loadDoorSwings(): boolean {
   return readLocal(DOOR_SWINGS_KEY, (raw) => raw !== 'false', true);
 }
 
+const LENGTH_MODE_KEY = 'rp.lengthMode';
+
+/** Lengths are room-side (inner) unless the device chose the centre line. */
+function loadLengthMode(): LengthMode {
+  return readLocal<LengthMode>(
+    LENGTH_MODE_KEY,
+    (raw) => (raw === 'centre' ? 'centre' : 'inner'),
+    'inner',
+  );
+}
+
 export interface UiState {
   tool: Tool;
   selection: Selection;
@@ -50,6 +63,8 @@ export interface UiState {
   helpers: HelperSettings;
   /** Show the translucent door swing areas on the 3D floor (per device). */
   doorSwings: boolean;
+  /** Whether wall lengths are room-side or centre-line lengths (per device). */
+  lengthMode: LengthMode;
   /** Drawing grid in mm: 10, 50, 100, or 0 for off. */
   planGrid: 0 | 10 | 50 | 100;
   rotationStep: RotationStep;
@@ -78,6 +93,7 @@ export interface UiState {
   setPropsTab: (tab: PropsTab) => void;
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
   setDoorSwings: (on: boolean) => void;
+  setLengthMode: (mode: LengthMode) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
   setRotationStep: (r: RotationStep) => void;
   setOpeningKind: (k: OpeningKind) => void;
@@ -108,6 +124,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   propsTab: 'properties',
   helpers: loadHelpers(),
   doorSwings: loadDoorSwings(),
+  lengthMode: loadLengthMode(),
   planGrid: 10,
   rotationStep: 15,
   openingKind: 'swingDoor',
@@ -151,6 +168,10 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setDoorSwings: (doorSwings) => {
     writeLocal(DOOR_SWINGS_KEY, String(doorSwings));
     set({ doorSwings });
+  },
+  setLengthMode: (lengthMode) => {
+    writeLocal(LENGTH_MODE_KEY, lengthMode);
+    set({ lengthMode });
   },
   setPlanGrid: (planGrid) => set({ planGrid }),
   setRotationStep: (rotationStep) => set({ rotationStep }),

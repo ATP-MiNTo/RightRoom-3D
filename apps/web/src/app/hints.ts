@@ -7,6 +7,8 @@ const CEILING_RANGE = `${formatLength(MIN_CEILING_HEIGHT)} to ${formatLength(MAX
 export const HINTS = {
   'wall-length':
     "How long the wall is along its room-side face, like measuring with a tape; changing it moves the wall's far end.",
+  'wall-length-centre':
+    "How long the wall is along its centre line, from corner to corner; changing it moves the wall's far end.",
   'wall-thickness':
     'How thick the wall is; it grows or shrinks equally on both sides of the drawn line, so the room-side face moves too.',
   'wall-offset':
@@ -118,6 +120,8 @@ export const HINTS = {
   'multi-align':
     'Lines the selected objects up by their left, middle or right edges (X) or their top, middle or bottom edges on the plan (Z).',
 
+  'length-mode':
+    'Room face measures a wall between the room-side faces, like a tape; Centre line measures from corner point to corner point.',
   grid: 'The spacing that points snap to when you draw or measure on the plan; Off lets you place them freely.',
   'opening-tool-type': 'The kind of door or window you will place next.',
   'rotate-by':
