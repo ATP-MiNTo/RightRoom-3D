@@ -1,19 +1,19 @@
 # 3D viewport
 
-Status: Partial. PRD: [Lighting](../PRD.md#lighting), [Room builder](../PRD.md#room-builder), [Textures and calibration](../PRD.md#textures-and-calibration). Related: [app-theme.md](app-theme.md), [environment-lighting.md](environment-lighting.md), [derived-state-and-workers.md](derived-state-and-workers.md), [objects.md](objects.md), [glb-import.md](glb-import.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md).
+Status: Partial. PRD: [Lighting](../PRD.md#lighting), [Room builder](../PRD.md#room-builder), [Textures and calibration](../PRD.md#textures-and-calibration). Related: [app-theme.md](app-theme.md), [materials.md](materials.md), [environment-lighting.md](environment-lighting.md), [derived-state-and-workers.md](derived-state-and-workers.md), [objects.md](objects.md), [glb-import.md](glb-import.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md).
 
 ## Purpose
 
 The 3D pane is lazy-loaded by the shell. It renders the level as one mesh per surface type (walls, trim, glass, floors, ceilings, bulkheads, door swings) plus every visible object's parts, with orbit controls and on-demand rendering (`frameloop="demand"`). The camera frames the plan when a project loads. Object drags show a transient preview position. An object can be moved in this view: a double-click arms it, a drag moves it over the floor and a Shift-drag changes its height. Lights and tone mapping are described in [environment-lighting.md](environment-lighting.md).
 
-Not built (PRD): textures and the material library, walk and top-down cameras, render quality levels, compare overlay, ceiling height gauge. Surfaces use fixed colours. The canvas background follows the app theme (see [app-theme.md](app-theme.md)).
+Not built (PRD): textures, walk and top-down cameras, render quality levels, compare overlay, ceiling height gauge. Surfaces use fixed colours. A `Material` type and a library of colour fills exist (see [materials.md](materials.md)), but the 3D view does not read them yet. The canvas background follows the app theme (see [app-theme.md](app-theme.md)).
 
 ## Data model
 
 - No persisted 3D settings except one per-device preference: `doorSwings` in [uiStore.ts](../../apps/web/src/store/uiStore.ts) (`rp.doorSwings` in `localStorage`, on by default), whether the door swing areas show. Camera and view state are not saved.
 - The canvas background colour comes from `VIEWPORT_BG[selectTheme(s)]` in [theme.ts](../../apps/web/src/store/theme.ts), read from `themePref` and `systemDark` in [uiStore.ts](../../apps/web/src/store/uiStore.ts). Surfaces and lights do not depend on the theme.
 - Surface colours and material options are constants in `SURFACES` in [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx).
-- `Part.materialId` only picks one of two hard-coded colours in [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx). There is no `Material` type.
+- `Part.materialId` only picks one of two hard-coded colours in [ObjectMesh.tsx](../../apps/web/src/viewport3d/ObjectMesh.tsx). `Part.materialId` does not yet refer to the material library (see [materials.md](materials.md)).
 - `useSceneVersion {version, lastMeshUpdateMs}` in [geometryClient.ts](../../apps/web/src/viewport3d/geometryClient.ts); the `meshCache` singleton in [meshCache.ts](../../apps/web/src/viewport3d/meshCache.ts); the `objectGroups` map in ObjectMesh.tsx.
 
 ## Code map
@@ -69,7 +69,7 @@ Geometry:
 ## Known gaps and decisions
 
 - The `Viewport` is unmounted while the 3D maker is open, so only one WebGL canvas exists; the maker has its own preview canvas (see [maker.md](maker.md)).
-- No textures or material library; surfaces are fixed colours.
+- No textures; the 3D view does not read the material library ([materials.md](materials.md)) yet, so surfaces are fixed colours.
 - No walk or top-down camera, no camera switch animation, no quality levels, no adaptive frame guard, no pixel-ratio control.
 - No ceiling height gauge.
 - `objectMatrix` is used only by tests; it mirrors the steps `ObjectMesh` takes.

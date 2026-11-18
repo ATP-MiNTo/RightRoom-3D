@@ -123,6 +123,9 @@ test('shortcuts still work while a divider has focus', async ({ page }) => {
   await openSnap();
   const before = await clearance.isChecked();
   const { x, y } = await grab(page, 'splitter-plan');
+  // Leave the Snap menu first so its open panel does not sit over the divider.
+  await page.mouse.move(5, 400);
+  await expect(page.getByLabel('Snap options')).toBeHidden();
   await page.mouse.click(x, y);
   await expect(page.getByTestId('splitter-plan')).toBeFocused();
 

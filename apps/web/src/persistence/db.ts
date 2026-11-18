@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { HistoryEntry, LibraryItem } from '@rp/schema';
+import type { HistoryEntry, LibraryItem, Material } from '@rp/schema';
 
 export interface ProjectRow {
   id: string;
@@ -32,6 +32,7 @@ export class RoomPlannerDb extends Dexie {
   history!: Dexie.Table<HistoryEntry, [string, number]>;
   snapshots!: EntityTable<SnapshotRow, 'id'>;
   meta!: EntityTable<MetaRow, 'key'>;
+  materials!: EntityTable<Material, 'id'>;
 
   constructor(name = 'room-planner') {
     super(name);
@@ -43,6 +44,8 @@ export class RoomPlannerDb extends Dexie {
       snapshots: 'id',
       meta: 'key',
     });
+    // Adds the library-global materials store; every version 1 store carries over unchanged.
+    this.version(2).stores({ materials: 'id' });
   }
 }
 

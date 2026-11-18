@@ -88,9 +88,11 @@ const PRESETS: PresetId[] = ['box', 'cylinder', 'lshape', 'panel', 'wedge', 'cab
 export function Toolbar({
   onProjects,
   onLibrary,
+  onMaterials,
 }: {
   onProjects: () => void;
   onLibrary: () => void;
+  onMaterials: () => void;
 }) {
   const tool = useUiStore((s) => s.tool);
   const openingKind = useUiStore((s) => s.openingKind);
@@ -226,6 +228,9 @@ export function Toolbar({
         <ImportGlb />
         <button type="button" data-testid="open-library" onClick={onLibrary}>
           Library
+        </button>
+        <button type="button" data-testid="open-materials" onClick={onMaterials}>
+          Materials
         </button>
       </div>
       <div className="group helpers" role="group" aria-label="Placement helpers">

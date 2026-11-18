@@ -6,6 +6,7 @@ import { getDb } from '../persistence/db';
 import { openProject } from '../persistence/load';
 import { createProject, lastProjectId, setLastProject } from '../persistence/projects';
 import { guarded } from '../persistence/storage';
+import { loadMaterials } from '../store/materialStore';
 import { useProjectStore } from '../store/projectStore';
 import { cancelAllTools } from '../plan2d/PlanView';
 import { useUiStore } from '../store/uiStore';
@@ -40,6 +41,7 @@ export async function bootstrap(): Promise<void> {
     const db = getDb();
     autosave?.stop();
     autosave = startAutosave(useProjectStore, db);
+    await loadMaterials();
     const lastId = await guarded('Could not read saved projects', () => lastProjectId(db));
     if (lastId && (await switchProject(lastId))) return;
     const fresh =

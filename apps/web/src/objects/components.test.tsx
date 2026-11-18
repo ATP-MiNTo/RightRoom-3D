@@ -42,7 +42,13 @@ describe('PartsTree', () => {
 
 describe('Toolbar length mode', () => {
   it('offers Room face and Centre line, defaults to the room face and stores the choice', () => {
-    render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);
+    render(
+      <Toolbar
+        onProjects={() => undefined}
+        onLibrary={() => undefined}
+        onMaterials={() => undefined}
+      />,
+    );
     const select = screen.getByLabelText('Lengths');
     expect(select).toHaveValue('inner');
     expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
@@ -61,7 +67,13 @@ describe('Toolbar length mode', () => {
 
 describe('Toolbar placement helpers', () => {
   const renderBar = () =>
-    render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);
+    render(
+      <Toolbar
+        onProjects={() => undefined}
+        onLibrary={() => undefined}
+        onMaterials={() => undefined}
+      />,
+    );
 
   const openSnap = () => fireEvent.pointerEnter(screen.getByRole('button', { name: /^Snap/ }));
   const NAMES = ['surfaceSnap', 'edgeSnap', 'alignGuides', 'gridSnap', 'clearance', 'collision'];

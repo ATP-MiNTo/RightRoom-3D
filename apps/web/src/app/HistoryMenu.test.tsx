@@ -12,7 +12,13 @@ import { Toolbar } from './Toolbar';
 const store = () => useProjectStore.getState();
 const rename = (name: string) => store().commit(name, (d) => void (d.name = name));
 const renderBar = () =>
-  render(<Toolbar onProjects={() => undefined} onLibrary={() => undefined} />);
+  render(
+    <Toolbar
+      onProjects={() => undefined}
+      onLibrary={() => undefined}
+      onMaterials={() => undefined}
+    />,
+  );
 const open = () => fireEvent.click(screen.getByTestId('history-menu'));
 
 beforeEach(() => {

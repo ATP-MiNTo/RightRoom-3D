@@ -1009,3 +1009,39 @@ fieldset {
   box-shadow: 0 4px 16px var(--shadow);
   z-index: 5;
 }
+
+.materials-dialog {
+  min-width: 520px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+}
+.material-row {
+  flex-wrap: wrap;
+}
+.material-row .swatch {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.material-row .material-name {
+  flex: 1;
+  min-width: 120px;
+}
+.material-row .rough {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+}
+.hex-input {
+  width: 72px;
+  font-family: monospace;
+}
+.material-add {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 0;
+}

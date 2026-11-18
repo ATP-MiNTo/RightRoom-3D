@@ -14,6 +14,7 @@ import { useAppView } from './appViewStore';
 
 const Viewport = lazy(() => import('../viewport3d/Viewport'));
 const MakerView = lazy(() => import('../maker/MakerView'));
+const MaterialsDialog = lazy(() => import('./MaterialsDialog'));
 
 /**
  * Tells the on-demand canvas when a layout change may have shown it again. It subscribes here, not
@@ -55,6 +56,7 @@ function ViewportModule() {
 export function Shell() {
   const [projects, setProjects] = useState(false);
   const [library, setLibrary] = useState(false);
+  const [materials, setMaterials] = useState(false);
   const view = useAppView((s) => s.view);
   useEffect(() => installShortcuts(), []);
 
@@ -64,6 +66,7 @@ export function Shell() {
         <Toolbar
           onProjects={() => setProjects((v) => !v)}
           onLibrary={() => setLibrary((v) => !v)}
+          onMaterials={() => setMaterials((v) => !v)}
         />
       )}
       <p className="narrow-note">
@@ -100,6 +103,11 @@ export function Shell() {
         </span>
       </footer>
       {projects && <ProjectsDialog onClose={() => setProjects(false)} />}
+      {materials && (
+        <Suspense fallback={null}>
+          <MaterialsDialog onClose={() => setMaterials(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

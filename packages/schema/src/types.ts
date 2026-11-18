@@ -236,3 +236,56 @@ export interface HistoryEntry {
   patches: Patch[];
   inverse: Patch[];
 }
+
+/** A point in image-normalised coordinates: x and y in 0..1 across the original photo, y down. */
+export type ImagePoint = { x: number; y: number };
+
+/**
+ * Every slider and pick of the calibration popup, so reopening it re-runs the pipeline from the
+ * original photo. Roughness lives on the Material, not here.
+ */
+export interface CalibrationSettings {
+  /** Four corners dragged onto the material, clockwise from top-left; the photo is flattened to them. */
+  perspective: { corners: [ImagePoint, ImagePoint, ImagePoint, ImagePoint] };
+  /** Optional line drawn over a known length; the authoritative size is the material's `realSize`. */
+  scale: { line?: { a: ImagePoint; b: ImagePoint; length: Mm } };
+  /** Eyedropper pick on something white or grey in reality, the per-channel gain it gives, and exposure. */
+  neutralLight: {
+    picked?: ImagePoint;
+    gain: { r: number; g: number; b: number };
+    exposure: number;
+  };
+  /** Strength 0..1 of the large-scale brightness flattening; 0 is off. */
+  evenOut: number;
+  /** Hue shift in degrees, -180..180. */
+  hue: number;
+  /** Saturation adjustment, -1 (grey) .. 1 (double); 0 is unchanged. */
+  saturation: number;
+  /** Tile-edge blending; `blendWidth` is the fraction of the tile, 0..0.5. */
+  seamless: { on: boolean; blendWidth: number };
+  /** Normal-map strength 0..1 from the photo; 0 is off. */
+  relief: number;
+}
+
+export type MaterialTiling = 'repeat' | 'mirror' | 'stretch';
+
+export type MaterialSource =
+  | { kind: 'color'; hex: string }
+  | {
+      kind: 'photo';
+      originalAssetId: Id;
+      albedoAssetId: Id;
+      normalAssetId?: Id;
+      realSize: { w: Mm; h: Mm };
+      tiling: MaterialTiling;
+      calibration: CalibrationSettings;
+    };
+
+/** A library-global surface material. Not part of Project, so it has no schemaVersion of its own. */
+export interface Material {
+  id: Id;
+  name: string;
+  source: MaterialSource;
+  /** three.js convention: 0 glossy .. 1 matte. */
+  roughness: number;
+}
