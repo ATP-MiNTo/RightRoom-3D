@@ -7,6 +7,7 @@ import {
   rotateObjects,
   ungroupObjects,
 } from '../objects/actions';
+import { deleteLights, moveLights, rotateLights } from '../lights/actions';
 import { deleteWalls, deleteOpening, previewDeleteWalls } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore, type Tool } from '../store/uiStore';
@@ -98,6 +99,7 @@ export function handleKey(e: KeyboardEvent): void {
     return;
   }
   const objects = ui.selection.kind === 'object' ? ui.selection.ids : [];
+  const lights = ui.selection.kind === 'light' ? ui.selection.ids : [];
   if (mod && key === 'g') {
     e.preventDefault();
     if (e.shiftKey) ungroupObjects(objects);
@@ -122,7 +124,9 @@ export function handleKey(e: KeyboardEvent): void {
     e.preventDefault();
     const sel = ui.selection;
     if (sel.kind === 'object') deleteObjects(sel.ids);
-    else if (sel.kind === 'opening') sel.ids.forEach((id) => deleteOpening(id));
+    else if (sel.kind === 'light') {
+      if (deleteLights(sel.ids)) ui.clearSelection();
+    } else if (sel.kind === 'opening') sel.ids.forEach((id) => deleteOpening(id));
     else if (sel.kind === 'wall') {
       const lost = previewDeleteWalls(sel.ids);
       if (
@@ -141,17 +145,19 @@ export function handleKey(e: KeyboardEvent): void {
     rotateObjects(objects, e.shiftKey ? -ui.rotationStep : ui.rotationStep);
     return;
   }
-  if (key.startsWith('arrow') && objects.length) {
+  if (key === 'r' && lights.length) {
+    rotateLights(lights, e.shiftKey ? -ui.rotationStep : ui.rotationStep);
+    return;
+  }
+  if (key.startsWith('arrow') && (objects.length || lights.length)) {
     e.preventDefault();
     const d = e.shiftKey ? 100 : 10;
-    moveObjects(
-      objects,
-      {
-        x: key === 'arrowleft' ? -d : key === 'arrowright' ? d : 0,
-        z: key === 'arrowup' ? -d : key === 'arrowdown' ? d : 0,
-      },
-      'Nudge objects',
-    );
+    const delta = {
+      x: key === 'arrowleft' ? -d : key === 'arrowright' ? d : 0,
+      z: key === 'arrowup' ? -d : key === 'arrowdown' ? d : 0,
+    };
+    if (objects.length) moveObjects(objects, delta, 'Nudge objects');
+    else moveLights(lights, delta);
     return;
   }
   const tool = TOOL_KEYS[key];

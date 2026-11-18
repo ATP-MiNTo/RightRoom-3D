@@ -1,13 +1,16 @@
 import type { ReactNode } from 'react';
 import { useProjectStore } from '../store/projectStore';
-import { useUiStore, type Tool } from '../store/uiStore';
+import { useUiStore, type Quality, type Tool } from '../store/uiStore';
 import { ImportGlb } from '../objects/ImportGlb';
 import { addPreset } from '../objects/actions';
+import { CITIES, cityAt } from '../lights/cities';
+import { LIGHT_KIND_LIST } from '../lights/kinds';
+import { addLight, setSite } from '../lights/actions';
 import { defaultPlacement } from '../objects/defaultPlacement';
 import { PRESET_LABELS, type PresetId } from '../objects/presets';
-import type { OpeningKind } from '@rp/schema';
+import type { LightKind, OpeningKind } from '@rp/schema';
 import type { HelperSettings } from '@rp/geometry';
-import { LengthField } from './fields';
+import { LengthField, NumberField } from './fields';
 import { MODES, MODE_NAMES, type LayoutMode } from './layout';
 import { useLayoutStore } from './layoutStore';
 import { escapeKey } from './shortcuts';
@@ -83,6 +86,14 @@ const THEMES: { pref: ThemePref; title: string; label: string; icon?: ReactNode 
   { pref: 'dark', title: 'Dark theme', label: 'Dark', icon: MOON },
 ];
 
+const QUALITY_NAMES: Record<Quality, string> = {
+  1: '1 (fastest)',
+  2: '2',
+  3: '3',
+  4: '4',
+  5: '5 (best)',
+};
+
 const PRESETS: PresetId[] = ['box', 'cylinder', 'lshape', 'panel', 'wedge', 'cabinet', 'shelf'];
 
 export function Toolbar({
@@ -104,6 +115,12 @@ export function Toolbar({
   const canRedo = useProjectStore((s) => s.history.cursor < s.history.lastSeq);
   const name = useProjectStore((s) => s.project.name);
   const layoutMode = useLayoutStore((s) => s.mode);
+  const quality = useUiStore((s) => s.quality);
+  const addLamp = (kind: LightKind) => {
+    const at = defaultPlacement();
+    const id = addLight(kind, at.x, at.z);
+    if (id) useUiStore.getState().select('light', [id]);
+  };
   const addObject = (preset: PresetId) => {
     const at = defaultPlacement();
     const id = addPreset(preset, at.x, at.z);
@@ -212,6 +229,38 @@ export function Toolbar({
           Library
         </button>
       </div>
+      <div className="group" role="group" aria-label="Add lamp">
+        {LIGHT_KIND_LIST.map(([kind, label]) => (
+          <button
+            type="button"
+            key={kind}
+            data-testid={`add-lamp-${kind}`}
+            title={`Add ${label.toLowerCase()}`}
+            onClick={() => addLamp(kind)}
+          >
+            {label.replace(/ lamp$/, '')}
+          </button>
+        ))}
+      </div>
+      <div className="group" role="group" aria-label="Lighting">
+        <FieldLabel htmlFor="quality" hint="quality">
+          Quality
+        </FieldLabel>
+        <select
+          id="quality"
+          aria-describedby={hintIdFor('quality')}
+          data-testid="quality"
+          value={quality}
+          onChange={(e) => useUiStore.getState().setQuality(Number(e.target.value) as Quality)}
+        >
+          {([1, 2, 3, 4, 5] as const).map((q) => (
+            <option key={q} value={q}>
+              {QUALITY_NAMES[q]}
+            </option>
+          ))}
+        </select>
+        <SiteMenu />
+      </div>
       <div className="group helpers" role="group" aria-label="Placement helpers">
         <HoverMenu label={`Snap (${helpersOn}/${HELPERS.length})`} panelLabel="Snap options">
           {HELPERS.map(({ key, label, hint }) => (
@@ -316,5 +365,61 @@ export function Toolbar({
         </div>
       </div>
     </header>
+  );
+}
+
+/** The project's place and north angle, with a short built-in list of cities (no network). */
+function SiteMenu() {
+  const site = useProjectStore((s) => s.project.site);
+  const city = cityAt(site.lat, site.lng);
+  return (
+    <HoverMenu label="Site" panelLabel="Site" buttonTestId="site-menu" panelTestId="site-panel">
+      <div className="field">
+        <FieldLabel htmlFor="site-city" hint="site-city">
+          Place
+        </FieldLabel>
+        <select
+          id="site-city"
+          aria-describedby={hintIdFor('site-city')}
+          data-testid="site-city"
+          value={city?.name ?? 'custom'}
+          onChange={(e) => {
+            const c = CITIES.find((x) => x.name === e.target.value);
+            if (c) setSite({ lat: c.lat, lng: c.lng });
+          }}
+        >
+          {CITIES.map((c) => (
+            <option key={c.name} value={c.name}>
+              {c.name}
+            </option>
+          ))}
+          {!city && <option value="custom">Custom</option>}
+        </select>
+      </div>
+      <NumberField
+        label="Latitude"
+        hint="site-lat"
+        testId="site-lat"
+        suffix="°"
+        value={site.lat}
+        onCommit={(lat) => setSite({ lat })}
+      />
+      <NumberField
+        label="Longitude"
+        hint="site-lng"
+        testId="site-lng"
+        suffix="°"
+        value={site.lng}
+        onCommit={(lng) => setSite({ lng })}
+      />
+      <NumberField
+        label="North"
+        hint="site-north"
+        testId="site-north"
+        suffix="°"
+        value={site.northDeg}
+        onCommit={(northDeg) => setSite({ northDeg })}
+      />
+    </HoverMenu>
   );
 }

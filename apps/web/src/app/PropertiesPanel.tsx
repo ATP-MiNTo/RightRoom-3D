@@ -43,9 +43,10 @@ import { useUiStore } from '../store/uiStore';
 import { gapsOf } from '../store/graph';
 import { OPENING_KINDS } from '../store/openingKinds';
 import { endLabels, faceLabels } from '../store/wallRooms';
-import { LengthField } from './fields';
+import { LengthField, SelectField } from './fields';
 import type { HintKey } from './hints';
 import { MessageBanner } from './MessageBanner';
+import { LightPanel, LightsPanel } from './LightPanel';
 import { RoomPanel } from './RoomPanel';
 import { CheckWithHint, FieldLabel, hintIdFor, HintGroup } from './InfoHint';
 
@@ -231,36 +232,6 @@ function splitOptions(current: number): [string, string][] {
   const values = [50, 55, 60, 65, 70, 75, 80];
   if (!values.includes(current)) values.push(current);
   return values.sort((x, y) => x - y).map((v) => [String(v), `${v}%`]);
-}
-
-function SelectField(props: {
-  id: string;
-  label: string;
-  hint: HintKey;
-  value: string;
-  options: [string, string][];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="field">
-      <FieldLabel htmlFor={props.id} hint={props.hint}>
-        {props.label}
-      </FieldLabel>
-      <select
-        id={props.id}
-        aria-describedby={hintIdFor(props.id)}
-        data-testid={props.id}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-      >
-        {props.options.map(([v, label]) => (
-          <option key={v} value={v}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
 }
 
 const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
@@ -466,7 +437,9 @@ export function PropertiesPanel() {
     <aside className="properties" aria-label="Properties" data-testid="properties">
       <MessageBanner />
       {selection.kind === 'none' && (
-        <p className="hint">Select a room, wall, opening, ceiling section or object to edit it.</p>
+        <p className="hint">
+          Select a room, wall, opening, ceiling section, object or lamp to edit it.
+        </p>
       )}
       {selection.kind === 'wall' && first && selection.ids.length === 1 && <WallPanel id={first} />}
       {selection.kind === 'wall' && selection.ids.length > 1 && (
@@ -480,6 +453,12 @@ export function PropertiesPanel() {
       )}
       {selection.kind === 'object' && selection.ids.length > 1 && (
         <MultiSelectPanel ids={selection.ids} />
+      )}
+      {selection.kind === 'light' && selection.ids.length === 1 && first && (
+        <LightPanel id={first} />
+      )}
+      {selection.kind === 'light' && selection.ids.length > 1 && (
+        <LightsPanel ids={selection.ids} />
       )}
     </aside>
   );

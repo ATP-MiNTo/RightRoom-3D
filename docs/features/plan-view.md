@@ -16,7 +16,7 @@ Differences from the PRD: no box selection, no plan PNG or PDF export, no compar
 
 - `PlanView {scale, originX, originY, width, height, setSize, zoomAt, panBy, setScale, fit}` and `MIN_SCALE`, `MAX_SCALE` in [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts). Not persisted.
 - `PlanPointer {mm, px, target, ctrl, shift, alt, button}` and `PlanTool {down, move, up, dblclick?, cancel, Overlay}` (`cancel` returns true when something was in progress) in [types.ts](../../apps/web/src/plan2d/tools/types.ts).
-- `Tool`, `Selection {kind: none|wall|opening|ceiling|room|object, ids, partId}` and `planGrid` (0, 10, 50 or 100; default 10) in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
+- `Tool`, `Selection {kind: none|wall|opening|ceiling|room|object|light, ids, partId}` and `planGrid` (0, 10, 50 or 100; default 10) in [uiStore.ts](../../apps/web/src/store/uiStore.ts).
 - While `ceilingScope` is set (the Room panel's Draw on plan), `RoomFill` dims every other room; see [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md).
 - Module-level tool state: `useWallTool` (wall.tsx), `useMeasure` (measure.tsx), `useCeilingDraft` (placement.tsx), the `gesture` variable (select.tsx).
 
@@ -25,11 +25,12 @@ Differences from the PRD: no box selection, no plan PNG or PDF export, no compar
 Web UI:
 
 - [PlanView.tsx](../../apps/web/src/plan2d/PlanView.tsx) - the SVG, `TOOLS` table, `cancelAllTools` (true when any tool had work in progress), `targetOf`, pointer, wheel and double-click wiring, fit on load.
-- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `GridLayer`, `RoomFill`, `WallShape`, `OpeningSymbol`, `CeilingShape`, `DimensionLabels`, `ObjectRect`, `GroupOutline`.
+- [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - `GridLayer`, `RoomFill`, `WallShape`, `OpeningSymbol`, `CeilingShape`, `DimensionLabels`, `ObjectRect`, `GroupOutline`, `LampSymbol` (a `g` with `data-kind="light"` and `data-id`, placed with `translate` and `rotate(-yaw)`, classes `lamp-on`, `lamp-off`, `lamp-selected`).
 - [viewStore.ts](../../apps/web/src/plan2d/viewStore.ts) - `usePlanView`, `screenToMm`, `mmToScreen`.
 - [hitTest.ts](../../apps/web/src/plan2d/hitTest.ts) - `partAtPoint`: part drill-in only.
 - [snapping.ts](../../apps/web/src/plan2d/snapping.ts) - plan snap helpers: `snapToGrid`, `nearestNode`, `nearestOnWall`, `snapPlanPoint` (used by the opening, column, beam and ceiling tools and the measure tool's grid fallback), `axisDirection`. `axisLock` is unused. The wall tool uses `snapWallPoint` instead; see [wall-snapping.md](wall-snapping.md).
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - `selectTool`, `selectTarget`, drag threshold, the pending room click, guides overlay.
+- [lampDrag.ts](../../apps/web/src/plan2d/lampDrag.ts) - `beginLampDrag`: object-style snapping for lamps, with a drag-store preview; see [environment-lighting.md](environment-lighting.md).
 - [openingDrag.ts](../../apps/web/src/plan2d/openingDrag.ts) - dragging a door or window along its wall; see [openings.md](openings.md).
 - [OpeningGaps.tsx](../../apps/web/src/plan2d/OpeningGaps.tsx) - the gap dimensions of a selected or dragged opening; see [openings.md](openings.md).
 - `OpeningSymbol` in [shapes.tsx](../../apps/web/src/plan2d/shapes.tsx) - one symbol per opening kind (leaves, arcs, panel lines, slide arrows); see [openings.md](openings.md).
@@ -43,7 +44,7 @@ Web UI:
 ## Key flows
 
 1. Pointer events on the SVG go to the current tool. The tool is read from the store on every event, so a click right after a tool switch is not lost. `toPointer` converts client pixels to mm through `viewStore`.
-2. Select: clicking an object selects its group or itself (`clickTarget`); Ctrl toggles; a drag beyond 4 px starts `beginDrag`. Clicking a wall, opening or ceiling selects it (`selectTarget`). Dragging an opening beyond 4 px slides it along its wall and commits once on release ([openings.md](openings.md)). Clicking empty space clears the selection and starts a pan. Pressing on a room selects nothing yet: on release without a drag the room is selected (Room panel, highlighted fill); once the pointer has moved 4 px the gesture becomes a pan from the press point and the selection is cleared. Ctrl-click on a room does nothing. Double-click on an object drills into the part under the pointer (`partAtPoint`).
+2. Select: clicking an object selects its group or itself (`clickTarget`); Ctrl toggles; a drag beyond 4 px starts `beginDrag`. Clicking a wall, opening or ceiling selects it (`selectTarget`). Dragging an opening beyond 4 px slides it along its wall and commits once on release ([openings.md](openings.md)). Clicking a lamp selects it (Ctrl toggles); a drag beyond 4 px moves the selected lamps with `beginLampDrag` and commits once on release; Escape during the drag abandons it ([environment-lighting.md](environment-lighting.md)). Clicking empty space clears the selection and starts a pan. Pressing on a room selects nothing yet: on release without a drag the room is selected (Room panel, highlighted fill); once the pointer has moved 4 px the gesture becomes a pan from the press point and the selection is cleared. Ctrl-click on a room does nothing. Double-click on an object drills into the part under the pointer (`partAtPoint`).
 3. Wall drawing snap: the wall tool calls `snapWallPoint` on every move and click, with pixel radii. See [wall-snapping.md](wall-snapping.md). Other placement tools still use `snapPlanPoint`: an existing node, then a wall centre line (radius 100 mm), then the grid.
 4. Measure: two clicks set a and b; `snapMeasure` snaps to inner room corners within 100 mm, else to the grid. With the grid Off nothing snaps, corners included: the point is the raw position in whole millimetres, as the grid hint says.
 5. Fit on load: a subscription on change kind `load` fits the node bounding box.
@@ -62,6 +63,7 @@ Web UI:
 - Wall tool tests are listed in [wall-snapping.md](wall-snapping.md).
 - [measure.test.ts](../../apps/web/src/plan2d/tools/measure.test.ts) - `snapMeasure` with the grid Off and on.
 - [hitTest.test.ts](../../apps/web/src/plan2d/hitTest.test.ts), [snapping.test.ts](../../apps/web/src/plan2d/snapping.test.ts), [objectDrag.test.ts](../../apps/web/src/plan2d/objectDrag.test.ts).
+- [lampDrag.test.ts](../../apps/web/src/plan2d/lampDrag.test.ts), [selectLight.test.ts](../../apps/web/src/plan2d/tools/selectLight.test.ts), [LampSymbol.test.tsx](../../apps/web/src/plan2d/LampSymbol.test.tsx) - lamps in the plan.
 - [plan-cursor.spec.ts](../../e2e/plan-cursor.spec.ts) - computed cursor over objects and walls in each tool.
 - [plan-footprints.spec.ts](../../e2e/plan-footprints.spec.ts) - circle and L polygon on the plan, and hit testing inside a circle.
 - [selectRoom.test.ts](../../apps/web/src/plan2d/tools/selectRoom.test.ts), [room-select.spec.ts](../../e2e/room-select.spec.ts) - room selection and the pan rule; see [rooms.md](rooms.md).

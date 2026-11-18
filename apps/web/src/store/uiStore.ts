@@ -10,7 +10,7 @@ export type RotationStep = 1 | 15 | 90;
 export type PropsTab = 'properties' | 'items';
 
 export interface Selection {
-  kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'room' | 'object';
+  kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'room' | 'object' | 'light';
   ids: Id[];
   /** When drilled into an object, the selected part. */
   partId: Id | null;
@@ -37,6 +37,25 @@ function loadDoorSwings(): boolean {
   return readLocal(DOOR_SWINGS_KEY, (raw) => raw !== 'false', true);
 }
 
+const QUALITY_KEY = 'rp.quality';
+export type Quality = 1 | 2 | 3 | 4 | 5;
+export const DEFAULT_QUALITY: Quality = 3;
+
+export const isQuality = (v: unknown): v is Quality =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 5;
+
+/** The render quality level this device chose, 1 to 5; anything else in storage reads as 3. */
+function loadQuality(): Quality {
+  return readLocal(
+    QUALITY_KEY,
+    (raw) => {
+      const n = Number(raw);
+      return isQuality(n) ? n : DEFAULT_QUALITY;
+    },
+    DEFAULT_QUALITY,
+  );
+}
+
 export interface UiState {
   tool: Tool;
   selection: Selection;
@@ -50,6 +69,13 @@ export interface UiState {
   helpers: HelperSettings;
   /** Show the translucent door swing areas on the 3D floor (per device). */
   doorSwings: boolean;
+  /** Render quality level 1 to 5 (per device). */
+  quality: Quality;
+  /**
+   * The instant the sun and moon are drawn for while the time slider is being dragged. UI only,
+   * never saved: the slider commits `site.dateTime` once on release and clears this.
+   */
+  previewDateTime: string | null;
   /** Drawing grid in mm: 10, 50, 100, or 0 for off. */
   planGrid: 0 | 10 | 50 | 100;
   rotationStep: RotationStep;
@@ -76,6 +102,8 @@ export interface UiState {
   setPropsTab: (tab: PropsTab) => void;
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
   setDoorSwings: (on: boolean) => void;
+  setQuality: (q: Quality) => void;
+  setPreviewDateTime: (iso: string | null) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
   setRotationStep: (r: RotationStep) => void;
   setOpeningKind: (k: OpeningKind) => void;
@@ -105,6 +133,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   propsTab: 'properties',
   helpers: loadHelpers(),
   doorSwings: loadDoorSwings(),
+  quality: loadQuality(),
+  previewDateTime: null,
   planGrid: 10,
   rotationStep: 15,
   openingKind: 'swingDoor',
@@ -148,6 +178,12 @@ export const useUiStore = create<UiState>()((set, get) => ({
     writeLocal(DOOR_SWINGS_KEY, String(doorSwings));
     set({ doorSwings });
   },
+  setQuality: (quality) => {
+    if (!isQuality(quality)) return;
+    writeLocal(QUALITY_KEY, String(quality));
+    set({ quality });
+  },
+  setPreviewDateTime: (previewDateTime) => set({ previewDateTime }),
   setPlanGrid: (planGrid) => set({ planGrid }),
   setRotationStep: (rotationStep) => set({ rotationStep }),
   setOpeningKind: (openingKind) => set({ openingKind }),

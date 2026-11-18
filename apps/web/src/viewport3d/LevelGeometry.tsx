@@ -40,6 +40,9 @@ export const SURFACES = {
 type SurfaceKey = keyof typeof SURFACES;
 const KEYS = Object.keys(SURFACES) as SurfaceKey[];
 
+const NO_CAST: ReadonlySet<SurfaceKey> = new Set(['glass', 'floor', 'swing']);
+const NO_RECEIVE: ReadonlySet<SurfaceKey> = new Set(['glass', 'swing']);
+
 /** Shows or hides a mesh without touching its geometry. */
 function setVisible(mesh: Mesh, visible: boolean): void {
   mesh.visible = visible;
@@ -58,13 +61,17 @@ export function useSwingVisibility(mesh: Mesh, invalidate: () => void): void {
 }
 
 /** One mesh per material for the whole level; geometry is swapped in as chunks arrive. */
-function createSurfaces(): { group: Group; meshes: Record<SurfaceKey, Mesh> } {
+export function createSurfaces(): { group: Group; meshes: Record<SurfaceKey, Mesh> } {
   const group = new Group();
   const meshes = {} as Record<SurfaceKey, Mesh>;
   for (const key of KEYS) {
     const { name, material } = SURFACES[key];
     const mesh = new Mesh(undefined, new MeshStandardMaterial(material));
     mesh.name = name;
+    // Glass lets light through and the door swing overlay is not a surface; floors only receive,
+    // as nothing lies under them.
+    mesh.castShadow = !NO_CAST.has(key);
+    mesh.receiveShadow = !NO_RECEIVE.has(key);
     group.add(mesh);
     meshes[key] = mesh;
   }

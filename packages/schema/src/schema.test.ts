@@ -4,6 +4,13 @@ import {
   SchemaValidationError,
   checkIntegrity,
   isDoorKind,
+  DEFAULT_BEAM_ANGLE,
+  LIGHT_KINDS,
+  LIGHT_PRESETS,
+  PRESET_KELVIN,
+  hasBeamAngle,
+  isCeilingKind,
+  lightBeamAngle,
   KIND_FIELDS,
   hasHinge,
   hasLeaves,
@@ -535,5 +542,154 @@ describe('library item maker source', () => {
       100,
     );
     expect(() => parseLibraryItem(item({ version: 1, shapes: many(101) }))).toThrow();
+  });
+});
+
+describe('lights and site', () => {
+  const lamp = (over: Record<string, unknown> = {}) => ({
+    id: 'l1',
+    kind: 'ceiling',
+    position: { x: 100, y: 2400, z: 200 },
+    on: true,
+    brightness: 0.6,
+    preset: 'warm',
+    kelvin: 2700,
+    ...over,
+  });
+  const withLight = (over: Record<string, unknown> = {}) => {
+    const p = JSON.parse(JSON.stringify(sample())) as Record<string, unknown>;
+    p.lights = { l1: lamp(over) };
+    return p;
+  };
+
+  it('accepts a lamp with no room and one with every optional field', () => {
+    expect(parseProject(withLight()).lights.l1!.roomId).toBeUndefined();
+    const full = parseProject(
+      withLight({ kind: 'spot', roomId: 'r1', yaw: 90, beamAngle: 60, preset: 'custom' }),
+    );
+    expect(full.lights.l1).toMatchObject({ kind: 'spot', beamAngle: 60, yaw: 90 });
+  });
+
+  it('accepts every kind and preset', () => {
+    for (const kind of LIGHT_KINDS) expect(() => parseProject(withLight({ kind }))).not.toThrow();
+    for (const preset of LIGHT_PRESETS)
+      expect(() => parseProject(withLight({ preset }))).not.toThrow();
+  });
+
+  it('rejects an unknown kind or preset, including the unbuilt window kind', () => {
+    expect(() => parseProject(withLight({ kind: 'window' }))).toThrow(SchemaValidationError);
+    expect(() => parseProject(withLight({ kind: 'lava' }))).toThrow();
+    expect(() => parseProject(withLight({ preset: 'neon' }))).toThrow();
+  });
+
+  it('keeps kelvin from 1800 to 10000 and brightness from 0 to 1', () => {
+    expect(() => parseProject(withLight({ kelvin: 1800 }))).not.toThrow();
+    expect(() => parseProject(withLight({ kelvin: 10000 }))).not.toThrow();
+    expect(() => parseProject(withLight({ kelvin: 1799 }))).toThrow();
+    expect(() => parseProject(withLight({ kelvin: 10001 }))).toThrow();
+    expect(() => parseProject(withLight({ brightness: 0 }))).not.toThrow();
+    expect(() => parseProject(withLight({ brightness: 1 }))).not.toThrow();
+    expect(() => parseProject(withLight({ brightness: -0.1 }))).toThrow();
+    expect(() => parseProject(withLight({ brightness: 1.1 }))).toThrow();
+  });
+
+  it('allows a beam angle from 10 to 120 on a spot or pendant only', () => {
+    expect(() => parseProject(withLight({ kind: 'pendant', beamAngle: 10 }))).not.toThrow();
+    expect(() => parseProject(withLight({ kind: 'spot', beamAngle: 120 }))).not.toThrow();
+    expect(() => parseProject(withLight({ kind: 'spot', beamAngle: 9 }))).toThrow();
+    expect(() => parseProject(withLight({ kind: 'spot', beamAngle: 121 }))).toThrow();
+    expect(() => parseProject(withLight({ kind: 'floor', beamAngle: 45 }))).toThrow(/beam angle/);
+  });
+
+  it('keeps the yaw in [0, 360) and the position whole millimetres', () => {
+    expect(() => parseProject(withLight({ yaw: 359.5 }))).not.toThrow();
+    expect(() => parseProject(withLight({ yaw: 360 }))).toThrow();
+    expect(() => parseProject(withLight({ yaw: -1 }))).toThrow();
+    expect(() => parseProject(withLight({ position: { x: 0.5, y: 0, z: 0 } }))).toThrow();
+  });
+
+  const withSite = (site: Record<string, unknown>) => {
+    const p = JSON.parse(JSON.stringify(sample())) as { site: Record<string, unknown> };
+    Object.assign(p.site, site);
+    return p;
+  };
+
+  it('range-checks the site', () => {
+    expect(() => parseProject(withSite({ lat: 90, lng: -180, northDeg: 360 }))).not.toThrow();
+    expect(() => parseProject(withSite({ lat: 90.1 }))).toThrow();
+    expect(() => parseProject(withSite({ lat: -91 }))).toThrow();
+    expect(() => parseProject(withSite({ lng: 180.5 }))).toThrow();
+    expect(() => parseProject(withSite({ lng: -181 }))).toThrow();
+    expect(() => parseProject(withSite({ northDeg: -1 }))).toThrow();
+    expect(() => parseProject(withSite({ northDeg: 361 }))).toThrow();
+  });
+
+  it('wants dateTime to be a valid ISO instant', () => {
+    expect(() => parseProject(withSite({ dateTime: '2026-03-20T05:00:00.000Z' }))).not.toThrow();
+    expect(() => parseProject(withSite({ dateTime: 'yesterday' }))).toThrow();
+    expect(() => parseProject(withSite({ dateTime: '2026-13-40T00:00:00Z' }))).toThrow();
+    expect(() => parseProject(withSite({ dateTime: '' }))).toThrow();
+  });
+
+  it('parses a history entry for a light', () => {
+    const entry = {
+      projectId: 'p',
+      seq: 1,
+      at: '2026-01-01T00:00:00.000Z',
+      label: 'Add lamp',
+      targetKind: 'light',
+      targetId: 'l1',
+      field: null,
+      before: null,
+      after: null,
+      patches: [],
+      inverse: [],
+    };
+    expect(parseHistoryEntry(entry).targetKind).toBe('light');
+  });
+
+  it('exposes the lamp helpers', () => {
+    expect(isCeilingKind('pendant')).toBe(true);
+    expect(isCeilingKind('strip')).toBe(true);
+    expect(isCeilingKind('floor')).toBe(false);
+    expect(isCeilingKind('wall')).toBe(false);
+    expect(hasBeamAngle('spot')).toBe(true);
+    expect(hasBeamAngle('ceiling')).toBe(false);
+    expect(lightBeamAngle({})).toBe(DEFAULT_BEAM_ANGLE);
+    expect(lightBeamAngle({ beamAngle: 30 })).toBe(30);
+    expect(PRESET_KELVIN).toEqual({ warm: 2700, day: 5000, coolDay: 6500, moon: 4100 });
+  });
+
+  describe('integrity', () => {
+    const problemsFor = (over: Record<string, unknown>) => {
+      const p = sample();
+      p.lights.l1 = lamp(over) as unknown as Project['lights'][string];
+      return checkIntegrity(p).filter((x) => x.startsWith('light'));
+    };
+
+    it('passes a lamp with no room and a lamp in a real room', () => {
+      expect(problemsFor({})).toEqual([]);
+      const p = sample();
+      p.rooms.r1 = {
+        id: 'r1',
+        levelId: Object.keys(p.levels)[0]!,
+        name: 'Room',
+        wallIds: ['w1'],
+        variantIds: ['v1'],
+        activeVariantId: 'v1',
+      };
+      p.variants.v1 = { id: 'v1', roomId: 'r1', name: 'A', faceMaterials: {} };
+      p.lights.l1 = lamp({ roomId: 'r1', variantId: 'v1' }) as unknown as Project['lights'][string];
+      expect(checkIntegrity(p).filter((x) => x.startsWith('light'))).toEqual([]);
+    });
+
+    it('reports an unknown room, variant or kind, and a variant without a room', () => {
+      expect(problemsFor({ roomId: 'nope' })).toEqual(['light l1: unknown room nope']);
+      expect(problemsFor({ variantId: 'nope' })).toEqual([
+        'light l1: unknown variant nope',
+        'light l1: has a variant but no room',
+      ]);
+      expect(problemsFor({ kind: 'window' })).toEqual(['light l1: unknown kind window']);
+    });
   });
 });

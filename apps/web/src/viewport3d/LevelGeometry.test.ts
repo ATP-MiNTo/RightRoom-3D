@@ -2,7 +2,7 @@ import { polygonMesh } from '@rp/geometry';
 import { DoubleSide, FrontSide, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { SURFACES, useSwingVisibility } from './LevelGeometry';
+import { SURFACES, createSurfaces, useSwingVisibility } from './LevelGeometry';
 import { useUiStore } from '../store/uiStore';
 import { toGeometry } from './meshCache';
 
@@ -69,5 +69,28 @@ describe('door swing surface', () => {
     expect(mesh.visible).toBe(true);
     // flipping never rebuilds: the same geometry stays in the mesh
     expect(mesh.geometry).toBe(geometry);
+  });
+});
+
+describe('level surface shadows', () => {
+  const { meshes } = createSurfaces();
+
+  it('lets glass and the door swing overlay neither cast nor receive, so light passes through windows', () => {
+    for (const key of ['glass', 'swing'] as const) {
+      expect(meshes[key].castShadow, key).toBe(false);
+      expect(meshes[key].receiveShadow, key).toBe(false);
+    }
+  });
+
+  it('makes walls, trim, ceilings and bulkheads cast and receive, so nothing lights through them', () => {
+    for (const key of ['wall', 'trim', 'ceiling', 'bulkhead'] as const) {
+      expect(meshes[key].castShadow, key).toBe(true);
+      expect(meshes[key].receiveShadow, key).toBe(true);
+    }
+  });
+
+  it('lets floors receive only: nothing lies under them, and casting would cause acne', () => {
+    expect(meshes.floor.castShadow).toBe(false);
+    expect(meshes.floor.receiveShadow).toBe(true);
   });
 });

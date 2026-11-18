@@ -2,6 +2,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useEffect } from 'react';
 import { ACESFilmicToneMapping } from 'three';
+import { QUALITY_LEVELS } from '../lights/quality';
 import { selectTheme, VIEWPORT_BG } from '../store/theme';
 import { useUiStore } from '../store/uiStore';
 import { useProjectStore } from '../store/projectStore';
@@ -68,9 +69,12 @@ function Scene({ redrawKey }: { redrawKey: string }) {
  */
 export default function Viewport({ redrawKey }: { redrawKey: string }) {
   useEffect(() => startGeometry(), []);
+  const dpr = useUiStore((s) => QUALITY_LEVELS[s.quality].dpr);
   return (
     <Canvas
       frameloop="demand"
+      dpr={dpr}
+      shadows="percentage"
       data-testid="viewport3d"
       camera={{ position: [6, 7, 9], fov: 50, near: 0.1, far: 200 }}
       gl={{ antialias: true, toneMapping: ACESFilmicToneMapping }}

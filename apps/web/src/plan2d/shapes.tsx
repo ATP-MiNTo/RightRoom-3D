@@ -7,6 +7,7 @@ import { useProjectStore } from '../store/projectStore';
 import {
   useCeiling,
   useFootprint,
+  useLight,
   useObject,
   useOpening,
   useRoomDerived,
@@ -15,6 +16,7 @@ import {
 import { useUiStore, type Selection } from '../store/uiStore';
 import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
+import { LIGHT_HALF, STRIP_LENGTH, STRIP_WIDTH } from '../lights/kinds';
 import { usePlanView } from './viewStore';
 
 const useSelected = (kind: Selection['kind'], id: Id) =>
@@ -424,3 +426,56 @@ export function GroupOutline({ id }: { id: Id }) {
     />
   );
 }
+
+/**
+ * A lamp's plan symbol, drawn in the lamp's own frame (yaw turns it like an object). The faint
+ * outer circle is the click target. A lamp being dragged reads its preview pose instead.
+ */
+export const LampSymbol = memo(function LampSymbol({ id }: { id: Id }) {
+  const light = useLight(id);
+  const pose = useDragStore((s) => s.lightPoses[id]);
+  const selected = useSelected('light', id);
+  if (!light) return null;
+  const pos = pose?.position ?? light.position;
+  const yaw = pose ? (pose.yaw ?? 0) : (light.yaw ?? 0);
+  const cls = ['lamp', light.on ? 'lamp-on' : 'lamp-off', selected ? 'lamp-selected' : ''].join(
+    ' ',
+  );
+  const [hx, hz] = LIGHT_HALF[light.kind];
+  const reach = Math.max(hx, hz) + 60;
+  return (
+    <g
+      transform={`translate(${pos.x} ${pos.z}) rotate(${-yaw})`}
+      data-kind="light"
+      data-id={id}
+      data-testid={`light-${id}`}
+    >
+      <circle r={reach} className="lamp-hit" />
+      {light.kind === 'strip' ? (
+        <rect
+          x={-STRIP_LENGTH / 2}
+          y={-STRIP_WIDTH / 2}
+          width={STRIP_LENGTH}
+          height={STRIP_WIDTH}
+          className={cls}
+        />
+      ) : light.kind === 'wall' ? (
+        <>
+          <rect x={-hx} y={-hz} width={hx * 2} height={hz * 2} className={cls} />
+          <line x1={0} y1={hz} x2={0} y2={hz + 70} className={cls} />
+        </>
+      ) : (
+        <>
+          <circle r={hx} className={cls} />
+          {light.kind === 'pendant' && <circle r={hx * 0.4} className={cls} />}
+          {(light.kind === 'floor' || light.kind === 'spot') && (
+            <path
+              d={`M ${-hx * 0.6} 0 H ${hx * 0.6} M 0 ${-hx * 0.6} V ${hx * 0.6}`}
+              className={cls}
+            />
+          )}
+        </>
+      )}
+    </g>
+  );
+});

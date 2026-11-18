@@ -3,6 +3,7 @@ import { PlanView } from '../plan2d/PlanView';
 import { PropsModule } from './PropsModule';
 import { ProjectsDialog } from './ProjectsDialog';
 import { SaveStatus } from './SaveStatus';
+import { SkyControls } from './SkyControls';
 import { Toolbar } from './Toolbar';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
@@ -43,6 +44,7 @@ function ViewportModule() {
       >
         Door swings
       </button>
+      <SkyControls />
       {armed && (
         <p className="viewport-hint" role="status" data-testid="move3d-hint">
           Drag to move, Shift-drag for height, Esc to stop

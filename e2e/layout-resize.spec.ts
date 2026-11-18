@@ -122,6 +122,9 @@ test('shortcuts still work while a divider has focus', async ({ page }) => {
   const clearance = page.getByTestId('helper-clearance');
   await openSnap();
   const before = await clearance.isChecked();
+  // the menu closes shortly after the pointer leaves; with a taller toolbar it could cover the divider
+  await page.mouse.move(800, 500);
+  await expect(clearance).toBeHidden();
   const { x, y } = await grab(page, 'splitter-plan');
   await page.mouse.click(x, y);
   await expect(page.getByTestId('splitter-plan')).toBeFocused();

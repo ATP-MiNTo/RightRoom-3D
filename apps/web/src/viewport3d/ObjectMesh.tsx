@@ -37,7 +37,7 @@ const PartMesh = memo(function PartMesh({ id, highlight }: { id: Id; highlight: 
         <GlbPart assetId={part.shape.assetId} size={part.shape.size} />
       ) : (
         geometry && (
-          <mesh geometry={geometry}>
+          <mesh geometry={geometry} castShadow receiveShadow>
             <meshStandardMaterial
               color={part.materialId ? '#c0a080' : '#b9a58a'}
               roughness={0.7}

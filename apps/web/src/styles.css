@@ -246,6 +246,27 @@ main[data-layout-mode='split'] {
   font-size: 12px;
   padding: 2px 8px;
 }
+.sky-controls {
+  position: absolute;
+  top: 36px;
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 12px;
+}
+.sky-controls .field {
+  grid-template-columns: 4em 1fr auto;
+  margin: 1px 0;
+}
+.sky-body {
+  justify-self: end;
+  color: var(--muted);
+}
 .viewport-hint {
   position: absolute;
   left: 8px;
@@ -639,6 +660,25 @@ footer {
 .clearance-hit {
   fill: color-mix(in srgb, var(--danger) 18%, transparent);
   stroke: var(--danger);
+}
+.lamp {
+  fill: color-mix(in srgb, var(--warn-text) 18%, var(--panel));
+  stroke: var(--ink);
+  stroke-width: calc(var(--px) * 1.2px);
+}
+.lamp.lamp-on {
+  fill: color-mix(in srgb, var(--warn-text) 55%, var(--panel));
+}
+.lamp.lamp-selected {
+  stroke: var(--accent);
+  stroke-width: calc(var(--px) * 2.5px);
+}
+.lamp-hit {
+  fill: transparent;
+  stroke: none;
+}
+.plan-svg.tool-select .lamp-hit {
+  cursor: move;
 }
 .group-outline {
   fill: none;

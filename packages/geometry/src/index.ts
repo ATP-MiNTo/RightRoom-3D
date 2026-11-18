@@ -29,3 +29,5 @@ export * from './openingGaps';
 export * from './swingSectors';
 export * from './tiltedExtent';
 export * from './maker';
+export * from './kelvin';
+export * from './sunMoon';

@@ -13,7 +13,13 @@ export function GlbPart({ assetId, size }: { assetId: string; size: Vec3 }) {
     let alive = true;
     parseGlb(assetId)
       .then((m) => {
-        if (alive) setModel({ scene: m.scene.clone(true), bounds: m.bounds });
+        if (!alive) return;
+        const scene = m.scene.clone(true);
+        scene.traverse((o) => {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        });
+        setModel({ scene, bounds: m.bounds });
       })
       .catch((e: unknown) => console.error(e));
     return () => {

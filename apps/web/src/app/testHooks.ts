@@ -3,12 +3,14 @@ import { flushSave, isBootstrapDone } from './bootstrap';
 import { shortcutsInstalled } from './shortcuts';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
+import { lampLights, skyLights } from '../viewport3d/lightRegistry';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
 import { screenToMm, mmToScreen, usePlanView } from '../plan2d/viewStore';
 import { useWallTool } from '../plan2d/tools/wall';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
+import { sunMoonDirection } from '@rp/geometry';
 
 /**
  * Only installed in builds made with `vite build --mode e2e` (pnpm build:e2e), which sets VITE_E2E to 1. Lets Playwright read timings, geometry
@@ -42,6 +44,40 @@ export function installTestHooks(): void {
             overlapArea: r.overlapArea,
           }
         : null;
+    },
+    /**
+     * What the scene holds for lighting: the sky lights as rendered, the sun and moon positions
+     * for the current site and time, and every lamp's light.
+     */
+    lighting: () => {
+      const { project } = useProjectStore.getState();
+      const { previewDateTime } = useUiStore.getState();
+      const sky = sunMoonDirection({
+        ...project.site,
+        dateTime: previewDateTime ?? project.site.dateTime,
+      });
+      const dir = (l: typeof skyLights.sun) =>
+        l && { visible: l.visible, intensity: l.intensity, castShadow: l.castShadow };
+      return {
+        ambient: skyLights.hemi?.intensity ?? null,
+        sun: dir(skyLights.sun),
+        moon: dir(skyLights.moon),
+        sunElevation: sky?.sun.elevation ?? null,
+        sunAzimuth: sky?.sun.azimuth ?? null,
+        moonElevation: sky?.moon.elevation ?? null,
+        lamps: Object.fromEntries(
+          [...lampLights].map(([id, l]) => [
+            id,
+            {
+              type: l.type,
+              visible: l.visible,
+              intensity: l.intensity,
+              castShadow: l.castShadow,
+              color: [l.color.r, l.color.g, l.color.b],
+            },
+          ]),
+        ),
+      };
     },
     /** World bounding box of a rendered object, in mm. */
     objectBox: (id: string) => {
