@@ -13,6 +13,8 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- A simple brass knob on both faces of every door leaf. On a swing door it sits on the side opposite the hinge and moves when the Hinge setting changes; a double door has one on each leaf at the meeting edge, and a sliding door a handle on the leading edge of each sliding panel. [#25](https://github.com/ATP-MiNTo/RightRoom-3D/pull/25)
+- An Opacity slider for windows, from 0 percent (clear, as before) to 100 percent (solid). It makes the pane more opaque, dims the daylight the window lets in, and from 50 percent also blocks the sun and moon. [#25](https://github.com/ATP-MiNTo/RightRoom-3D/pull/25)
 - The phone sidebar picks the nearest preset site from the device position the first time it opens, and shows the site in use. The position itself is never stored. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
 - An Environment light checkbox over the 3D view. On, only the sun, moon and sky light through
   windows in exterior walls lights a room, so a room with no such window and no lamp on is dark.

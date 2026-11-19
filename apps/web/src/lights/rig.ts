@@ -101,10 +101,19 @@ export function skyLevel(mood: Mood, sunElevation: number | null, moonShare: num
   };
 }
 
-/** Intensity of the sky light of one window of `widthMm` by `heightMm` at a sky level. */
-export function skyOpeningIntensity(level: number, widthMm: number, heightMm: number): number {
+/**
+ * Intensity of the sky light of one window of `widthMm` by `heightMm` at a sky level. The glass's
+ * `opacity` (percent, 0 clear to 100 solid) takes its share of the light away.
+ */
+export function skyOpeningIntensity(
+  level: number,
+  widthMm: number,
+  heightMm: number,
+  opacity = 0,
+): number {
   const area = (widthMm * heightMm) / 1e6 / SKY_REF_AREA;
-  return SKY_PEAK * level * Math.min(SKY_AREA_MAX, Math.max(SKY_AREA_MIN, area));
+  const clear = 1 - Math.min(100, Math.max(0, opacity)) / 100;
+  return SKY_PEAK * level * Math.min(SKY_AREA_MAX, Math.max(SKY_AREA_MIN, area)) * clear;
 }
 
 /**

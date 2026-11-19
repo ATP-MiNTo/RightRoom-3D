@@ -431,6 +431,19 @@ describe('skyLevel', () => {
     expect(skyOpeningIntensity(0.5, 1200, 1200)).toBeCloseTo(SKY_PEAK / 2, 9);
     expect(skyOpeningIntensity(0, 1200, 1200)).toBe(0);
   });
+
+  it('dims a window by its glass opacity: clear is unchanged, solid gives nothing', () => {
+    const clear = skyOpeningIntensity(1, 1200, 1200);
+    expect(skyOpeningIntensity(1, 1200, 1200, 0)).toBe(clear);
+    expect(skyOpeningIntensity(1, 1200, 1200, 100)).toBe(0);
+    expect(skyOpeningIntensity(1, 1200, 1200, 25)).toBeCloseTo(clear * 0.75, 9);
+    expect(skyOpeningIntensity(1, 1200, 1200, 50)).toBeCloseTo(clear / 2, 9);
+    // the area limits still apply before the dimming
+    expect(skyOpeningIntensity(1, 10000, 3000, 50)).toBeCloseTo(SKY_PEAK * 1.5, 9);
+    // out-of-range values are clamped rather than made negative or brighter
+    expect(skyOpeningIntensity(1, 1200, 1200, 150)).toBe(0);
+    expect(skyOpeningIntensity(1, 1200, 1200, -20)).toBe(clear);
+  });
 });
 
 describe('sky light budget', () => {
@@ -443,6 +456,7 @@ describe('sky light budget', () => {
     ny: 1,
     width: 1200,
     height: 1200,
+    opacity: 0,
   });
 
   it('gives windows half of what the sun and moon leave, at least one, at most eight', () => {

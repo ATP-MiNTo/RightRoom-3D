@@ -5,6 +5,10 @@ import {
   checkIntegrity,
   isDoorKind,
   hasGlass,
+  hasOpacity,
+  glassCasts,
+  opacityBucket,
+  openingOpacity,
   DEFAULT_BEAM_ANGLE,
   DEFAULT_STRIP_LENGTH,
   LAMP_LUMENS,
@@ -490,6 +494,18 @@ describe('opening helpers', () => {
     expect(hasGlass('doubleDoor')).toBe(false);
   });
 
+  it('gives an opacity to windows only, defaulting to clear', () => {
+    expect(hasOpacity('fixedWindow')).toBe(true);
+    expect(hasOpacity('swingDoor')).toBe(false);
+    expect(openingOpacity({})).toBe(0);
+    expect(openingOpacity({ opacity: 35 })).toBe(35);
+  });
+
+  it('rounds opacity to 5 percent buckets and lets a pane cast from 50', () => {
+    expect([0, 2, 3, 47, 48, 52, 100].map(opacityBucket)).toEqual([0, 0, 5, 45, 50, 50, 100]);
+    expect([0, 47, 48, 50, 100].map(glassCasts)).toEqual([false, false, true, true, true]);
+  });
+
   it('defaults a missing swing to in and a missing hinge to left', () => {
     expect(openingSwing({})).toBe('in');
     expect(openingSwing({ swing: 'out' })).toBe('out');
@@ -563,6 +579,16 @@ describe('opening kind fields', () => {
     }
   });
 
+  it('round-trips an opacity and rejects one outside 0 to 100', () => {
+    const p = sample();
+    p.openings.o1 = door({ kind: 'fixedWindow', sill: 900, opacity: 35 });
+    expect(parseProject(JSON.parse(JSON.stringify(p))).openings.o1).toEqual(p.openings.o1);
+    for (const bad of [-1, 101, 12.5]) {
+      p.openings.o1 = door({ kind: 'fixedWindow', opacity: bad });
+      expect(() => parseProject(JSON.parse(JSON.stringify(p)))).toThrow(SchemaValidationError);
+    }
+  });
+
   it('integrity accepts the limits and rejects values outside them', () => {
     const check = (extra: Partial<Opening>) => {
       const p = sample();
@@ -576,6 +602,10 @@ describe('opening kind fields', () => {
     expect(check({ leafSplit: 81 }).join()).toContain('leaf split 81');
     expect(check({ leafSplit: 60.5 }).join()).toContain('leaf split 60.5');
     expect(check({ panels: 5 as never }).join()).toContain('5 panels');
+    expect(check({ kind: 'fixedWindow', opacity: 0 })).toEqual([]);
+    expect(check({ kind: 'fixedWindow', opacity: 100 })).toEqual([]);
+    expect(check({ kind: 'fixedWindow', opacity: 101 }).join()).toContain('opacity 101');
+    expect(check({ kind: 'fixedWindow', opacity: 5.5 }).join()).toContain('opacity 5.5');
   });
 });
 

@@ -62,6 +62,13 @@ describe('formatHistoryRow', () => {
     expect(formatHistoryRow(l, live).text).toBe('Sofa · Locked (Off → On)');
   });
 
+  it('shows an opening opacity as a percent', () => {
+    const o = entry({ targetKind: 'opening', targetId: 'op', field: 'opacity' });
+    expect(formatHistoryRow({ ...o, before: 0, after: 40 }, { op: 'Fixed window' }).text).toBe(
+      'Fixed window · Opacity (0% → 40%)',
+    );
+  });
+
   it('quotes names', () => {
     const e = entry({ field: 'name', before: 'Sofa', after: 'Grey sofa' });
     expect(formatHistoryRow(e, { o1: 'Grey sofa' }).text).toBe(

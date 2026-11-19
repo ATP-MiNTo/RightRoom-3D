@@ -19,6 +19,9 @@ import { innerRoom } from './innerPolygon';
 import type { GraphIn, Poly } from './types';
 import type { MeshData } from './mesh';
 
+/** All the panes of a chunk as one mesh, whatever their opacity group. */
+const glassOf = (c: WallChunk): MeshData => mergeMesh(Object.values(c.glass));
+
 /** Total index count over all material groups of a chunk's wall surface. */
 const wallIndices = (c: WallChunk): number =>
   Object.values(c.wall).reduce((n, m) => n + m.indices.length, 0);
@@ -351,7 +354,8 @@ describe('opening kinds in 3D', () => {
         expect(b.z1).toBeLessThanOrEqual(50);
       }
     }
-    expect(isEmptyMesh(build({ kind: 'slidingDoor' }).glass)).toBe(true);
+    expect(Object.keys(build({ kind: 'slidingDoor' }).glass)).toHaveLength(0);
+    expect(isEmptyMesh(glassOf(build({ kind: 'slidingDoor' })))).toBe(true);
   });
 
   it('keeps sliding panels inside a thin frame', () => {
@@ -361,7 +365,7 @@ describe('opening kinds in 3D', () => {
 
   it('splits a sliding window into one pane per panel, offset the same way', () => {
     const c = build({ kind: 'slidingWindow', width: 1600, sill: 900, height: 1200, panels: 3 });
-    const panes = boxesOf(c.glass);
+    const panes = boxesOf(glassOf(c));
     expect(panes).toHaveLength(3);
     for (const p of panes) expect(p.z1 - p.z0).toBe(6);
     const centres = panes.map((p) => (p.z0 + p.z1) / 2);
@@ -375,13 +379,180 @@ describe('opening kinds in 3D', () => {
     const c = build({ kind: 'casementWindow', width: 1000, sill: 900, height: 1200 });
     // frame 4 + sash 4
     expect(boxesOf(c.trim)).toHaveLength(8);
-    expect(boxesOf(c.glass)).toHaveLength(1);
+    expect(boxesOf(glassOf(c))).toHaveLength(1);
     const plain = build({ kind: 'fixedWindow', width: 1000, sill: 900, height: 1200 });
     expect(boxesOf(plain.trim)).toHaveLength(4);
-    expect(boxesOf(plain.glass)).toHaveLength(1);
-    const [g1] = boxesOf(c.glass);
-    const [g0] = boxesOf(plain.glass);
+    expect(boxesOf(glassOf(plain))).toHaveLength(1);
+    const [g1] = boxesOf(glassOf(c));
+    const [g0] = boxesOf(glassOf(plain));
     expect(g1!.x1 - g1!.x0).toBe(g0!.x1 - g0!.x0 - 90);
+  });
+});
+
+describe('door knobs', () => {
+  const g = square();
+  const topo = topologyOf(g);
+  const build = (o: Partial<OpeningIn>) =>
+    buildWallChunk(g, topo, 'w0', {
+      openings: [{ ...door, ...o }],
+      sections: [],
+      roomSides: { left: false, right: false },
+      faces: { left: {}, right: {} },
+    });
+  // door.offset 1000, frame 50: the leaf spans x 1050..1850
+  const LO = 1050;
+  const HI = 1850;
+
+  it('puts a knob through a swing door leaf, 25 mm proud of both faces, 1000 mm up', () => {
+    const [k, ...more] = boxesOf(build({}).hardware);
+    expect(more).toEqual([]);
+    expect(k).toEqual({ x0: 1740, x1: 1790, y0: 975, y1: 1025, z0: -45, z1: 45 });
+    // the leaf is 40 mm thick, so the knob reaches 25 mm beyond each face
+    expect(k!.z1 - 20).toBe(25);
+    expect(-20 - k!.z0).toBe(25);
+  });
+
+  it('puts the knob at the free edge, opposite the hinge, and follows the Hinge setting', () => {
+    const left = boxesOf(build({ hinge: 'left' }).hardware)[0]!;
+    const right = boxesOf(build({ hinge: 'right' }).hardware)[0]!;
+    const unset = boxesOf(build({}).hardware)[0]!;
+    // hinge left: hinge at the wall-start end (LO), so the knob is near HI
+    expect(HI - left.x1).toBe(60);
+    expect(left.x0).toBeGreaterThan((LO + HI) / 2);
+    // hinge right: hinge at HI, so the knob is near LO
+    expect(right.x0 - LO).toBe(60);
+    expect(right.x1).toBeLessThan((LO + HI) / 2);
+    expect(unset).toEqual(left);
+  });
+
+  it('keeps the knob away from the hinge for every width', () => {
+    for (const width of [400, 900, 1200]) {
+      for (const hinge of ['left', 'right'] as const) {
+        const [k] = boxesOf(build({ width, hinge }).hardware);
+        const lo = 1000 + 50;
+        const hi = 1000 + width - 50;
+        const hingeEdge = hinge === 'left' ? lo : hi;
+        const freeEdge = hinge === 'left' ? hi : lo;
+        const centre = (k!.x0 + k!.x1) / 2;
+        expect(Math.abs(centre - freeEdge), `${width} ${hinge}`).toBeLessThan(
+          Math.abs(centre - hingeEdge),
+        );
+        expect(k!.x0).toBeGreaterThanOrEqual(lo);
+        expect(k!.x1).toBeLessThanOrEqual(hi);
+      }
+    }
+  });
+
+  it('keeps the knob inside the leaf height, clamped when the door is low or has a sill', () => {
+    const [low] = boxesOf(build({ height: 800 }).hardware);
+    // the leaf runs 0..750, so the knob rests on its top rail
+    expect(low!.y1).toBe(750);
+    expect(low!.y1 - low!.y0).toBe(50);
+    const [raised] = boxesOf(build({ sill: 1500, height: 1000 }).hardware);
+    // the leaf runs 1500..2450 above the floor, so the knob rests on its bottom
+    expect(raised!.y0).toBe(1500);
+    const [sill] = boxesOf(build({ sill: 200 }).hardware);
+    expect(sill!.y0).toBe(975);
+  });
+
+  it('skips a leaf too narrow for the knob, and gives windows none', () => {
+    expect(boxesOf(build({ width: 250 }).hardware)).toHaveLength(0);
+    expect(boxesOf(build({ kind: 'fixedWindow', sill: 900 }).hardware)).toHaveLength(0);
+    expect(boxesOf(build({ kind: 'casementWindow', sill: 900 }).hardware)).toHaveLength(0);
+  });
+
+  it('puts one knob on each leaf of a double door at the meeting edge', () => {
+    const w = 1600;
+    const knobs = boxesOf(build({ kind: 'doubleDoor', width: w }).hardware);
+    expect(knobs).toHaveLength(2);
+    // leaves 1050..1800 and 1800..2550: each knob is 60 mm from the meeting edge
+    expect(1800 - knobs[0]!.x1).toBe(60);
+    expect(knobs[1]!.x0 - 1800).toBe(60);
+    for (const k of knobs) expect(k).toMatchObject({ y0: 975, y1: 1025, z0: -45, z1: 45 });
+    // an uneven split moves the meeting edge, and the knobs with it
+    const split = boxesOf(
+      build({ kind: 'doubleDoor', width: w, leafSplit: 60, activeLeaf: 'right' }).hardware,
+    );
+    expect(split[0]!.x1).toBeLessThan(1050 + 600);
+    expect(split[1]!.x0).toBeGreaterThan(1050 + 600 - 1);
+  });
+
+  it('skips the knob of a double door leaf that is too narrow', () => {
+    const knobs = boxesOf(build({ kind: 'doubleDoor', width: 500, leafSplit: 80 }).hardware);
+    expect(knobs).toHaveLength(1);
+  });
+
+  it('puts a handle on the leading edge of each sliding panel that slides, on its own lane', () => {
+    const c = build({ kind: 'slidingDoor', width: 2000, panels: 2, fixedPanel: 'none' });
+    const [a, b] = boxesOf(c.hardware);
+    // panels 1050..2000 and 2000..2950: the first slides towards the start, the second the end
+    expect([a!.x0, a!.x1]).toEqual([1050 + 60, 1050 + 110]);
+    expect([b!.x0, b!.x1]).toEqual([2950 - 110, 2950 - 60]);
+    const lanes = [a, b].map((k) => (k!.z0 + k!.z1) / 2);
+    expect(lanes[0]).not.toBe(lanes[1]);
+  });
+
+  it('gives a fixed sliding panel no handle', () => {
+    const left = boxesOf(
+      build({ kind: 'slidingDoor', width: 2000, panels: 3, fixedPanel: 'left' }).hardware,
+    );
+    expect(left).toHaveLength(2);
+    const none = boxesOf(
+      build({ kind: 'slidingDoor', width: 2000, panels: 3, fixedPanel: 'none' }).hardware,
+    );
+    expect(none).toHaveLength(3);
+  });
+});
+
+describe('window opacity groups', () => {
+  const g = square();
+  const topo = topologyOf(g);
+  const chunk = (openings: OpeningIn[]) =>
+    buildWallChunk(g, topo, 'w0', {
+      openings,
+      sections: [],
+      roomSides: { left: false, right: false },
+      faces: { left: {}, right: {} },
+    });
+  const win = (id: string, offset: number, opacity?: number): OpeningIn => {
+    const o: OpeningIn = { ...window_, id, offset, width: 800 };
+    if (opacity !== undefined) o.opacity = opacity;
+    return o;
+  };
+
+  it('puts a clear window in the 0 group and gives a door no glass', () => {
+    expect(Object.keys(chunk([win('a', 500)]).glass)).toEqual(['0']);
+    expect(chunk([door]).glass).toEqual({});
+  });
+
+  it('groups panes by opacity rounded to 5 percent, one mesh per group', () => {
+    const c = chunk([
+      win('a', 200, 0),
+      win('b', 1100, 52),
+      win('c', 2000, 48),
+      win('d', 3000, 100),
+    ]);
+    expect(Object.keys(c.glass).sort((x, y) => Number(x) - Number(y))).toEqual(['0', '50', '100']);
+    // 48 and 52 both round to 50: one mesh with two panes
+    expect(boxesOf(c.glass['50']!)).toHaveLength(2);
+    expect(boxesOf(c.glass['0']!)).toHaveLength(1);
+  });
+
+  it('keeps every pane of a window in its group, whatever the kind', () => {
+    const sliding: OpeningIn = {
+      ...win('s', 500, 30),
+      kind: 'slidingWindow',
+      width: 1600,
+      panels: 3,
+    };
+    const casement: OpeningIn = { ...win('k', 2500, 30), kind: 'casementWindow' };
+    const c = chunk([sliding, casement]);
+    expect(Object.keys(c.glass)).toEqual(['30']);
+    expect(boxesOf(c.glass['30']!)).toHaveLength(4);
+  });
+
+  it('ignores the opacity of a door', () => {
+    expect(chunk([{ ...door, opacity: 80 }]).glass).toEqual({});
   });
 });
 
@@ -405,7 +576,7 @@ describe('buildWallChunk', () => {
     // 4100 + 50 (corner) long, 100 thick, 2700 high
     expect(wallIndices(c)).toBe(36);
     expect(isEmptyMesh(c.trim)).toBe(true);
-    expect(isEmptyMesh(c.glass)).toBe(true);
+    expect(isEmptyMesh(glassOf(c))).toBe(true);
   });
 
   it('cuts door and window holes and adds frames, leaf and glass', () => {
@@ -422,7 +593,7 @@ describe('buildWallChunk', () => {
       faces,
     });
     expect(wallIndices(c)).toBeGreaterThan(wallIndices(solid));
-    expect(isEmptyMesh(c.glass)).toBe(false);
+    expect(isEmptyMesh(glassOf(c))).toBe(false);
     expect(isEmptyMesh(c.trim)).toBe(false);
   });
 

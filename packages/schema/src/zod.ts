@@ -76,6 +76,7 @@ export const openingSchema = z.object({
   leafSplit: z.number().int().min(50).max(80).optional(),
   panels: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),
   fixedPanel: z.enum(['left', 'right', 'none']).optional(),
+  opacity: z.number().int().min(0).max(100).optional(),
 });
 export const ceilingSchema = z.object({
   id,

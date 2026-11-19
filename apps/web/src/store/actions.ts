@@ -21,9 +21,12 @@ import {
 import {
   newId,
   faceKey,
+  hasOpacity,
   KIND_FIELDS,
   MAX_LEAF_SPLIT,
+  MAX_OPACITY,
   MIN_LEAF_SPLIT,
+  MIN_OPACITY,
   openingActiveLeaf,
   openingFixedPanel,
   openingHinge,
@@ -518,6 +521,7 @@ function applyKindFields(o: Opening, swing: 'in' | 'out' = 'in'): void {
     delete o.panels;
     delete o.fixedPanel;
   }
+  if (!hasOpacity(o.kind)) delete o.opacity;
 }
 
 export function addOpening(
@@ -578,6 +582,14 @@ export function updateOpening(id: Id, patch: Partial<Omit<Opening, 'id' | 'wallI
   }
   if (next.panels !== undefined && ![2, 3, 4].includes(next.panels))
     return fail('Panels has to be 2, 3 or 4');
+  if (next.opacity !== undefined) {
+    const n = next.opacity;
+    if (!hasOpacity(next.kind)) return fail('Only a window has an opacity');
+    if (!Number.isInteger(n) || n < MIN_OPACITY || n > MAX_OPACITY)
+      return fail(`Opacity has to be a whole number from ${MIN_OPACITY} to ${MAX_OPACITY}`);
+    // clear glass is the default, so it is stored as no field at all
+    if (n === MIN_OPACITY) delete next.opacity;
+  }
   return state().commit('Edit opening', (d) => void (d.openings[id] = next));
 }
 

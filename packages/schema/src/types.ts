@@ -86,6 +86,8 @@ export interface Opening {
   panels?: 2 | 3 | 4;
   /** Sliding doors and windows: which end panel stays put, if any. */
   fixedPanel?: 'left' | 'right' | 'none';
+  /** Windows: how opaque the glass is, an integer percent from 0 (clear) to 100 (solid). */
+  opacity?: number;
 }
 export type CeilingShape =
   { kind: 'flat'; height: Mm } | { kind: 'plane'; points: [Vec3, Vec3, Vec3] };

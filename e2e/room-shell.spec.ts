@@ -118,6 +118,45 @@ test('each door and window kind draws a different plan symbol', async ({ page })
   expect(new Set(signatures).size).toBe(kinds.length);
 });
 
+test('the Opacity field is for windows, commits once on release and undoes', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  const opening = async () =>
+    Object.values(
+      (
+        (await project(page)) as unknown as {
+          openings: Record<string, { kind: string; opacity?: number }>;
+        }
+      ).openings,
+    )[0]!;
+  const cursor = () => page.evaluate(() => window.__RP_TEST__.getHistory().cursor);
+
+  await pickOpening(page, 'swingDoor');
+  await clickAt(page, 3000, 1000);
+  await expect(page.getByTestId('opening-panel')).toBeVisible();
+  await expect(page.getByTestId('opening-opacity')).toHaveCount(0);
+
+  // the type menu is a select: turning the door into a window shows the field
+  await page.getByTestId('opening-kind').selectOption('fixedWindow');
+  const slider = page.getByTestId('opening-opacity');
+  await expect(slider).toBeVisible();
+  await expect(slider).toHaveValue('0');
+  const before = await cursor();
+  await slider.fill('60');
+  await expect.poll(async () => (await opening()).opacity).toBe(60);
+  await expect(page.getByTestId('opening-opacity-value')).toHaveText('60%');
+  expect(await cursor()).toBe(before + 1);
+
+  // a door has no glass, so turning it back drops the stored value
+  await page.getByTestId('opening-kind').selectOption('swingDoor');
+  await expect(page.getByTestId('opening-opacity')).toHaveCount(0);
+  expect('opacity' in (await opening())).toBe(false);
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await opening()).kind).toBe('fixedWindow');
+  await expect.poll(async () => (await opening()).opacity).toBe(60);
+});
+
 test('a door shows its gaps to a T wall and a typed gap moves it', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);

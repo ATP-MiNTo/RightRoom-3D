@@ -3,7 +3,7 @@ import type { Id } from '@rp/schema';
 import { BufferAttribute, BufferGeometry } from 'three';
 import type { BuildResponse, CeilingReport, LevelMeshes } from '../workers/geometryProtocol';
 
-export type WallKind = 'trim' | 'glass';
+export type WallKind = 'trim' | 'hardware';
 
 export const toGeometry = (m: MeshData): BufferGeometry => {
   const g = new BufferGeometry();
@@ -22,6 +22,7 @@ export class MeshCache {
   private walls = new Map<Id, WallChunk>();
   private mergedCache = new Map<WallKind, MeshData>();
   private mergedWallCache: Record<string, MeshData> | null = null;
+  private mergedGlassCache: Record<string, MeshData> | null = null;
   level: LevelMeshes | null = null;
   swings: MeshData | null = null;
   version = 0;
@@ -37,6 +38,7 @@ export class MeshCache {
     if (res.swings) this.swings = res.swings;
     this.mergedCache.clear();
     this.mergedWallCache = null;
+    this.mergedGlassCache = null;
     this.version++;
   }
 
@@ -44,6 +46,7 @@ export class MeshCache {
     this.walls.clear();
     this.mergedCache.clear();
     this.mergedWallCache = null;
+    this.mergedGlassCache = null;
     this.level = null;
     this.swings = null;
     this.report = null;
@@ -61,20 +64,26 @@ export class MeshCache {
 
   /** The wall surface merged into one mesh per material id (`NO_MATERIAL` for unassigned). */
   mergedWalls(): Record<string, MeshData> {
-    if (!this.mergedWallCache) {
-      const groups = new Map<string, MeshData[]>();
-      for (const chunk of this.walls.values()) {
-        for (const [key, mesh] of Object.entries(chunk.wall)) {
-          const list = groups.get(key);
-          if (list) list.push(mesh);
-          else groups.set(key, [mesh]);
-        }
-      }
-      this.mergedWallCache = Object.fromEntries(
-        [...groups].map(([key, list]) => [key, mergeMesh(list)]),
-      );
-    }
+    this.mergedWallCache ??= this.mergeGroups((c) => c.wall);
     return this.mergedWallCache;
+  }
+
+  /** The window panes merged into one mesh per opacity bucket (the percent as a string). */
+  mergedGlass(): Record<string, MeshData> {
+    this.mergedGlassCache ??= this.mergeGroups((c) => c.glass);
+    return this.mergedGlassCache;
+  }
+
+  private mergeGroups(pick: (c: WallChunk) => Record<string, MeshData>): Record<string, MeshData> {
+    const groups = new Map<string, MeshData[]>();
+    for (const chunk of this.walls.values()) {
+      for (const [key, mesh] of Object.entries(pick(chunk))) {
+        const list = groups.get(key);
+        if (list) list.push(mesh);
+        else groups.set(key, [mesh]);
+      }
+    }
+    return Object.fromEntries([...groups].map(([key, list]) => [key, mergeMesh(list)]));
   }
 
   get wallCount(): number {

@@ -1,5 +1,6 @@
 import type { Patch } from 'immer';
 import { orthoIntersectionArea } from '@rp/geometry';
+import { hasOpacity, openingOpacity } from '@rp/schema';
 import type {
   HistoryEntry,
   HistoryTargetKind,
@@ -147,6 +148,7 @@ const OPENING_KEYS: [string, (o: Opening) => unknown][] = [
   ['leafSplit', (o) => o.leafSplit],
   ['panels', (o) => o.panels],
   ['fixedPanel', (o) => o.fixedPanel],
+  ['opacity', (o) => (hasOpacity(o.kind) ? openingOpacity(o) : undefined)],
 ];
 
 /** Compares two entities through a fixed list of fields; the first that differs wins. */

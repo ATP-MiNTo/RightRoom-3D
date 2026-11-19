@@ -1,5 +1,6 @@
 import { LIGHT_KINDS } from './lights';
 import { parseFaceKey } from './faces';
+import { MAX_OPACITY, MIN_OPACITY } from './openings';
 import type { Project } from './types';
 
 /** Referential and geometric sanity checks that zod's shape validation cannot express. */
@@ -63,6 +64,14 @@ export function checkIntegrity(p: Project): string[] {
     ) {
       problems.push(
         `opening ${o.id}: leaf split ${o.leafSplit} is not a whole number from 50 to 80`,
+      );
+    }
+    if (
+      o.opacity !== undefined &&
+      (!Number.isInteger(o.opacity) || o.opacity < MIN_OPACITY || o.opacity > MAX_OPACITY)
+    ) {
+      problems.push(
+        `opening ${o.id}: opacity ${o.opacity} is not a whole number from ${MIN_OPACITY} to ${MAX_OPACITY}`,
       );
     }
     if (o.panels !== undefined && ![2, 3, 4].includes(o.panels)) {

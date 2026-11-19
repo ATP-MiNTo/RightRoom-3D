@@ -520,6 +520,61 @@ test('sky light enters only through windows in exterior walls', async ({ page })
   await expect.poll(async () => (await lighting(page)).ambient).toBeGreaterThan(0.5);
 });
 
+test('window opacity dims the sky light, blocks the sun from 50 percent and removes it at 100', async ({
+  page,
+}) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await setEnvLight(page, true);
+  await page.getByTestId('sky-date').fill('2026-03-03');
+  await page.getByTestId('time-of-day').fill('720');
+  await pickOpening(page, 'fixedWindow');
+  await clickAt(page, 4000, 1000);
+  await expect.poll(async () => Object.keys((await lighting(page)).sky).length).toBe(1);
+  const intensity = async () => Object.values((await lighting(page)).sky)[0]?.intensity;
+  const glass = (page2: Page) => page2.evaluate(() => window.__RP_TEST__.glassGroups());
+  const clear = (await intensity())!;
+  expect(clear).toBeGreaterThan(1);
+  // clear glass: one pane group that casts no shadow, so the sun still shines through
+  await expect.poll(async () => (await glass(page)).map((g) => g.bucket)).toEqual([0]);
+  expect((await glass(page))[0]).toMatchObject({
+    opacity: 0.3,
+    castShadow: false,
+    depthWrite: false,
+  });
+
+  const slider = page.getByTestId('opening-opacity');
+  await expect(slider).toBeVisible();
+  await slider.fill('25');
+  await expect.poll(async () => Object.values((await project(page)).openings)[0]!.opacity).toBe(25);
+  await expect.poll(intensity).toBeCloseTo(clear * 0.75, 3);
+  expect((await glass(page)).map((g) => [g.bucket, g.castShadow])).toEqual([[25, false]]);
+
+  // from 50 the pane blocks the sun; the sky light is on the room side so the pane does not shade it
+  await slider.fill('50');
+  await expect.poll(intensity).toBeCloseTo(clear * 0.5, 3);
+  const [half] = await glass(page);
+  expect(half).toMatchObject({ bucket: 50, castShadow: true, depthWrite: false });
+  expect(half!.opacity).toBeCloseTo(0.65, 5);
+  const [light] = Object.values((await lighting(page)).sky);
+  expect(light!.visible).toBe(true);
+  expect(light!.at[2]! * 1000).toBeGreaterThan(1000);
+
+  // solid: no sky light at all, and the pane writes depth
+  await slider.fill('100');
+  await expect.poll(async () => Object.keys((await lighting(page)).sky).length).toBe(0);
+  const [solid] = await glass(page);
+  expect(solid).toMatchObject({ bucket: 100, opacity: 1, depthWrite: true, castShadow: true });
+
+  // back to clear: today's look and light
+  await slider.fill('0');
+  await expect
+    .poll(async () => 'opacity' in Object.values((await project(page)).openings)[0]!)
+    .toBe(false);
+  await expect.poll(intensity).toBeCloseTo(clear, 3);
+  expect((await glass(page)).map((g) => g.bucket)).toEqual([0]);
+});
+
 test('the sun controls fold into the Environment Light menu and unfold again', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);

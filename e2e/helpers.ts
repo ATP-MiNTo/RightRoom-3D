@@ -64,7 +64,7 @@ interface RpHooks {
         faceMaterials: Record<string, string>;
       }
     >;
-    openings: Record<string, { id: string; wallId: string; kind: string }>;
+    openings: Record<string, { id: string; wallId: string; kind: string; opacity?: number }>;
     lights: Record<
       string,
       {
@@ -151,6 +151,13 @@ interface RpHooks {
     normalMap: boolean;
     repeat: { x: number; y: number } | null;
     uvSpan: { u: number; v: number };
+  }[];
+  glassGroups: () => {
+    bucket: number;
+    opacity: number;
+    depthWrite: boolean;
+    castShadow: boolean;
+    receiveShadow: boolean;
   }[];
   objectColors: (id: string) => { color: string; roughness: number; map: boolean }[] | null;
   objectBox: (id: string) => {

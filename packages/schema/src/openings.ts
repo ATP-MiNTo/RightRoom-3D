@@ -6,6 +6,24 @@ export const isDoorKind = (kind: OpeningKind): boolean => kind.endsWith('Door');
 /** Windows carry glass. No door kind does: a door leaf is an opaque slab. */
 export const hasGlass = (kind: OpeningKind): boolean => !isDoorKind(kind);
 
+/** Only windows have an opacity: it is the glass's, and a door leaf is always solid. */
+export const hasOpacity = (kind: OpeningKind): boolean => hasGlass(kind);
+
+export const MIN_OPACITY = 0;
+export const MAX_OPACITY = 100;
+/** Glass is drawn in groups of this many percent, one mesh and material per group. */
+export const OPACITY_STEP = 5;
+/** From this drawn opacity on, a pane blocks the sun and the moon (shadow maps are binary). */
+export const GLASS_CAST_OPACITY = 50;
+
+/** The opacity group a pane is drawn in: the percent rounded to a multiple of `OPACITY_STEP`. */
+export const opacityBucket = (percent: number): number =>
+  Math.round(percent / OPACITY_STEP) * OPACITY_STEP;
+
+/** Whether a pane of this opacity blocks the sun and the moon. */
+export const glassCasts = (percent: number): boolean =>
+  opacityBucket(percent) >= GLASS_CAST_OPACITY;
+
 /** Which optional `Opening` fields each kind uses. Every other field is deleted. */
 export interface OpeningFields {
   swing: boolean;
@@ -47,6 +65,9 @@ export const openingActiveLeaf = (o: Pick<Opening, 'activeLeaf'>): 'left' | 'rig
 
 /** The active leaf's percent of the width. A missing value means 50. */
 export const openingLeafSplit = (o: Pick<Opening, 'leafSplit'>): number => o.leafSplit ?? 50;
+
+/** The glass's opacity in percent. A missing value means 0 (clear). */
+export const openingOpacity = (o: Pick<Opening, 'opacity'>): number => o.opacity ?? 0;
 
 /** Number of sliding panels. A missing value means 2. */
 export const openingPanels = (o: Pick<Opening, 'panels'>): 2 | 3 | 4 => o.panels ?? 2;
