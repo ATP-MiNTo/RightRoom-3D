@@ -12,7 +12,7 @@ export function setMoveDragCancel(fn: (() => void) | null): void {
 }
 
 /**
- * Escape for 3D moving: first abandon a drag in progress, then disarm the armed object.
+ * Escape for 3D moving: first abandon a drag in progress, then disarm the armed object or lamp.
  * Returns true when it did either.
  */
 export function escapeMove3d(): boolean {
@@ -25,6 +25,10 @@ export function escapeMove3d(): boolean {
   const ui = useUiStore.getState();
   if (ui.armedObject) {
     ui.disarmObject();
+    return true;
+  }
+  if (ui.armedLight) {
+    ui.disarmLight();
     return true;
   }
   return false;

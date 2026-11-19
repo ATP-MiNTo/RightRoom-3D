@@ -1,9 +1,18 @@
-import { Box3, type Mesh, type MeshStandardMaterial } from 'three';
+import {
+  Box3,
+  OrthographicCamera,
+  RectAreaLight,
+  SpotLight,
+  Vector3,
+  type Mesh,
+  type MeshStandardMaterial,
+} from 'three';
 import { flushSave, isBootstrapDone } from './bootstrap';
 import { shortcutsInstalled } from './shortcuts';
+import { lampClientPoint } from '../viewport3d/MoveLamp3d';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
-import { lampLights, skyLights } from '../viewport3d/lightRegistry';
+import { lampLights, sceneProbe, skyLights } from '../viewport3d/lightRegistry';
 import { materialGroupsInfo } from '../viewport3d/LevelGeometry';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
@@ -85,10 +94,59 @@ export function installTestHooks(): void {
               intensity: l.intensity,
               castShadow: l.castShadow,
               color: [l.color.r, l.color.g, l.color.b],
+              // world position of the light, and for a spot the world point it aims at (metres,
+              // as the renderer last saw them)
+              at: new Vector3().setFromMatrixPosition(l.matrixWorld).toArray(),
+              width: l instanceof RectAreaLight ? l.width : null,
+              aim:
+                l instanceof SpotLight
+                  ? new Vector3().setFromMatrixPosition(l.target.matrixWorld).toArray()
+                  : null,
             },
           ]),
         ),
       };
+    },
+    /**
+     * Renders the scene once from straight above (the ceilings are one-sided, so they do not hide
+     * the floor) over the plan box and reads back what was drawn: the mean brightness 0..255 of a
+     * small patch at each plan point (mm), and optionally the frame as a PNG data URL. The normal
+     * view is redrawn afterwards.
+     */
+    topDownProbe: (
+      box: { minX: number; minY: number; maxX: number; maxY: number },
+      points: [number, number][],
+      withImage = false,
+    ) => {
+      const st = sceneProbe.get?.();
+      if (!st) return null;
+      const { gl, scene } = st;
+      const el = gl.domElement;
+      const aspect = el.width / el.height;
+      const cx = (box.minX + box.maxX) / 2000;
+      const cz = (box.minY + box.maxY) / 2000;
+      const halfH = Math.max((box.maxY - box.minY) / 2000, (box.maxX - box.minX) / 2000 / aspect);
+      const cam = new OrthographicCamera(-halfH * aspect, halfH * aspect, halfH, -halfH, 0.1, 50);
+      cam.position.set(cx, 20, cz);
+      cam.up.set(0, 0, -1);
+      cam.lookAt(cx, 0, cz);
+      cam.updateMatrixWorld();
+      gl.render(scene, cam);
+      const ctx = gl.getContext();
+      const buf = new Uint8Array(4 * 25);
+      const lum = points.map(([x, z]) => {
+        const px = Math.round(((x / 1000 - cx) / (halfH * aspect) + 1) * 0.5 * el.width);
+        const py = Math.round(((z / 1000 - cz) / halfH + 1) * 0.5 * el.height);
+        // z grows downwards in the image; GL rows count from the bottom
+        ctx.readPixels(px - 2, el.height - py - 3, 5, 5, ctx.RGBA, ctx.UNSIGNED_BYTE, buf);
+        let sum = 0;
+        for (let i = 0; i < 25; i++)
+          sum += 0.2126 * buf[i * 4]! + 0.7152 * buf[i * 4 + 1]! + 0.0722 * buf[i * 4 + 2]!;
+        return sum / 25;
+      });
+      const image = withImage ? el.toDataURL('image/png') : null;
+      st.invalidate();
+      return { lum, image };
     },
     /** The 3D material groups of walls, floors and ceilings: surface, material key, colour, texture and its repeat. */
     materialGroups: materialGroupsInfo,
@@ -121,6 +179,8 @@ export function installTestHooks(): void {
     },
     /** Client coordinates of the centre of a rendered object in the 3D pane. */
     objectClientPoint,
+    /** Client coordinates of the centre of a rendered lamp in the 3D pane. */
+    lampClientPoint,
     /** Client coordinates -> plan mm. */
     toMm: (clientX: number, clientY: number) => {
       const r = planRect();
@@ -146,6 +206,8 @@ export function installTestHooks(): void {
       document.querySelector('[data-testid="measure-readout"]')?.textContent ?? null,
     /** True once the app has mounted and keyboard shortcuts are listening. */
     ready: () => isBootstrapDone() && shortcutsInstalled(),
+    /** True once the project has loaded; unlike `ready` it does not need the shortcuts (the phone shell has none). */
+    bootstrapped: () => isBootstrapDone(),
     flushSave,
   };
   (window as unknown as { __RP_TEST__: typeof hooks }).__RP_TEST__ = hooks;

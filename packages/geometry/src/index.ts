@@ -32,3 +32,5 @@ export * from './tiltedExtent';
 export * from './maker';
 export * from './kelvin';
 export * from './sunMoon';
+export * from './photometry';
+export * from './ceilingPlane';

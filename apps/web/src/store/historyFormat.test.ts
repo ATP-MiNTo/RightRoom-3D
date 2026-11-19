@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HistoryEntry } from '@rp/schema';
 import { createEmptyProject } from '@rp/schema';
 import { drawWall } from './actions';
-import { addLight, setLightBrightness } from '../lights/actions';
+import { addLight, setLightLumens } from '../lights/actions';
 import { dayHeading, formatHistoryRow, formatTime, liveNamesOf } from './historyFormat';
 import { useProjectStore } from './projectStore';
 
@@ -169,9 +169,15 @@ describe('light rows', () => {
     expect(formatHistoryRow(lamp({ field: 'kelvin', before: 2700, after: 4100 }), names).text).toBe(
       'Pendant · Temperature (2700 K → 4100 K)',
     );
+    expect(formatHistoryRow(lamp({ field: 'lumens', before: 800, after: 1200 }), names).text).toBe(
+      'Pendant · Brightness (800 lm → 1200 lm)',
+    );
+    expect(formatHistoryRow(lamp({ field: 'tilt', before: 0, after: 35 }), names).text).toBe(
+      'Pendant · Tilt (0° → 35°)',
+    );
     expect(
-      formatHistoryRow(lamp({ field: 'brightness', before: 0.8, after: 0.5 }), names).text,
-    ).toBe('Pendant · Brightness (80% → 50%)');
+      formatHistoryRow(lamp({ field: 'length', before: 1000, after: 2500 }), names).text,
+    ).toMatch(/^Pendant · Length \(.+ → .+\)$/);
     expect(
       formatHistoryRow(lamp({ field: 'preset', before: 'warm', after: 'moon' }), names).text,
     ).toMatch(/^Pendant · Colour \(.+ → .+\)$/);
@@ -184,7 +190,7 @@ describe('light rows', () => {
     drawWall({ x: 4000, y: 3000 }, { x: 0, y: 3000 }, 100);
     drawWall({ x: 0, y: 3000 }, { x: 0, y: 0 }, 100);
     const id = addLight('pendant', 1000, 1000)!;
-    setLightBrightness(id, 0.4);
+    setLightLumens(id, 400);
     const s = useProjectStore.getState();
     const rows = s.history.entries;
     const live2 = liveNamesOf([...rows, lamp({ targetId: 'gone' })], s.project, s.derived);

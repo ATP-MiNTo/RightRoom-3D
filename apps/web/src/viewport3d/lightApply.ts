@@ -2,18 +2,49 @@ import {
   BasicShadowMap,
   LinearSRGBColorSpace,
   PCFShadowMap,
+  PointLight,
   RectAreaLight,
   SpotLight,
   type DirectionalLight,
-  type PointLight,
   type Material,
   type Mesh,
   type Object3D,
   type WebGLRenderer,
 } from 'three';
 import type { Rgb } from '@rp/geometry';
+import type { LightKind } from '@rp/schema';
+import { toMetres } from '@rp/units';
+import { STRIP_LENGTH, STRIP_WIDTH } from '../lights/kinds';
 import { LAMP_SHADOW_MAX, type QualitySpec } from '../lights/quality';
 import type { DirectionalRig, ShadowFit } from '../lights/rig';
+
+export type LampLight = PointLight | SpotLight | RectAreaLight;
+
+/**
+ * The three.js light for a lamp kind: an area light for a strip, a spot for a spot and a pendant,
+ * a point light for the rest. Every one sits at the origin of the lamp's own space.
+ */
+export function makeLampLight(kind: LightKind): LampLight {
+  if (kind === 'strip')
+    return new RectAreaLight(0xffffff, 1, toMetres(STRIP_LENGTH), toMetres(STRIP_WIDTH));
+  if (kind === 'spot' || kind === 'pendant') {
+    const l = new SpotLight(0xffffff, 1, 0, Math.PI / 4, 0.3, 2);
+    // three starts a spot at (0, 1, 0); the light must sit exactly at the lamp's anchor, or it
+    // ends up a metre up, above the ceiling, whose shadow then blacks out the whole beam
+    l.position.set(0, 0, 0);
+    l.shadow.bias = -0.0005;
+    l.shadow.normalBias = 0.02;
+    l.shadow.camera.near = 0.1;
+    l.shadow.camera.far = 30;
+    return l;
+  }
+  const l = new PointLight(0xffffff, 1, 0, 2);
+  l.shadow.bias = -0.001;
+  l.shadow.normalBias = 0.02;
+  l.shadow.camera.near = 0.1;
+  l.shadow.camera.far = 30;
+  return l;
+}
 
 /** Gives a light's shadow map a size, discarding the old map when the size changed. */
 function setShadowSize(light: DirectionalLight | PointLight | SpotLight, size: number): void {
@@ -62,11 +93,16 @@ export function applyLamp(
   beamDeg: number,
   casts: boolean,
   spec: QualitySpec,
+  lengthM = 1,
 ): void {
   light.color.setRGB(colour.r, colour.g, colour.b, LinearSRGBColorSpace);
   light.intensity = intensity;
   light.visible = intensity > 0;
-  if (light instanceof RectAreaLight) return;
+  if (light instanceof RectAreaLight) {
+    // an LED strip's length is the area light's width; it is resized in place, nothing to rebuild
+    light.width = lengthM;
+    return;
+  }
   if (light instanceof SpotLight) light.angle = ((beamDeg / 2) * Math.PI) / 180;
   light.castShadow = casts && light.visible;
   setShadowSize(light, Math.min(spec.shadowMap, LAMP_SHADOW_MAX));
@@ -88,4 +124,56 @@ export function applyShadowType(
     if (Array.isArray(m)) for (const x of m) x.needsUpdate = true;
     else if (m) m.needsUpdate = true;
   });
+}
+
+/** Points a spot's target from its tilt: straight down at 0, towards the lamp's front (+z) as it grows. */
+export function aimSpot(light: SpotLight, tiltDeg: number): void {
+  const t = (tiltDeg * Math.PI) / 180;
+  light.target.position.set(0, -Math.cos(t), Math.sin(t));
+}
+
+/** Rim segments and spokes of the beam helper; its vertex count is fixed so it is rewritten in place. */
+const CONE_SEGMENTS = 24;
+const CONE_SPOKES = 4;
+export const CONE_VERTICES = (CONE_SEGMENTS + CONE_SPOKES) * 2;
+
+/**
+ * Writes the beam helper's line segments into `out` (3 floats per vertex, `CONE_VERTICES` of
+ * them), in the lamp's local space: the apex at the light, the rim a circle of the beam's angle
+ * `lengthM` along the aim (tilted `tiltDeg` from straight down towards +z).
+ */
+export function writeCone(
+  out: Float32Array,
+  beamDeg: number,
+  tiltDeg: number,
+  lengthM: number,
+): void {
+  const half = (beamDeg * Math.PI) / 360;
+  const t = (tiltDeg * Math.PI) / 180;
+  const radius = lengthM * Math.tan(half);
+  // aim a = (0, -cos t, sin t); the rim plane is spanned by u = (1, 0, 0) and v = (0, sin t, cos t)
+  const ax = 0;
+  const ay = -Math.cos(t) * lengthM;
+  const az = Math.sin(t) * lengthM;
+  const rim = (k: number, o: number): void => {
+    const phi = (k / CONE_SEGMENTS) * Math.PI * 2;
+    const c = Math.cos(phi) * radius;
+    const s = Math.sin(phi) * radius;
+    out[o] = ax + c;
+    out[o + 1] = ay + s * Math.sin(t);
+    out[o + 2] = az + s * Math.cos(t);
+  };
+  let o = 0;
+  for (let k = 0; k < CONE_SEGMENTS; k++) {
+    rim(k, o);
+    rim(k + 1, o + 3);
+    o += 6;
+  }
+  for (let k = 0; k < CONE_SPOKES; k++) {
+    out[o] = 0;
+    out[o + 1] = 0;
+    out[o + 2] = 0;
+    rim((k * CONE_SEGMENTS) / CONE_SPOKES, o + 3);
+    o += 6;
+  }
 }

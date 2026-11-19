@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_CEILING_MM } from '@rp/geometry';
-import { PRESET_KELVIN, createEmptyProject, parseProject, type Id } from '@rp/schema';
+import { LAMP_LUMENS, PRESET_KELVIN, createEmptyProject, parseProject, type Id } from '@rp/schema';
 import { addPreset } from '../objects/actions';
 import { addCeilingRect, deleteWalls, drawWall } from '../store/actions';
 import { formatHistoryRow } from '../store/historyFormat';
@@ -15,7 +15,11 @@ import {
   rotateLights,
   setDateTime,
   setLightBeamAngle,
-  setLightBrightness,
+  setLightLength,
+  setLightLumens,
+  setLightPosition,
+  setLightTilt,
+  snapLightToCeiling,
   setLightKelvin,
   setLightOn,
   setLightPreset,
@@ -25,6 +29,7 @@ import {
   updateLight,
 } from './actions';
 import { LIGHT_KIND_LABEL } from './kinds';
+import { buildPlaceEnv, ceilingHeightAt, poseFor } from './placement';
 
 const store = () => useProjectStore.getState();
 const project = () => store().project;
@@ -73,6 +78,30 @@ describe('adding a lamp', () => {
     expect(l.variantId).toBe(project().rooms[roomId()]!.activeVariantId);
     expect(l.beamAngle).toBeUndefined();
     expect(() => parseProject(JSON.parse(JSON.stringify(project())))).not.toThrow();
+  });
+
+  it('starts each kind at its default lumens: 1600, 800, 600, 1000, 450, 500, 800', () => {
+    const lm = Object.fromEntries(
+      (['ceiling', 'pendant', 'wall', 'floor', 'table', 'spot', 'strip'] as const).map((k) => [
+        k,
+        lamp(k).lumens,
+      ]),
+    );
+    expect(lm).toEqual({
+      ceiling: 1600,
+      pendant: 800,
+      wall: 600,
+      floor: 1000,
+      table: 450,
+      spot: 500,
+      strip: 800,
+    });
+    expect(lm).toEqual(LAMP_LUMENS);
+    expect('brightness' in lamp('ceiling')).toBe(false);
+    for (const k of ['ceiling', 'pendant', 'wall', 'floor', 'table'] as const) {
+      expect('tilt' in lamp(k)).toBe(false);
+      expect('length' in lamp(k)).toBe(false);
+    }
   });
 
   it('gives only a spot and a pendant a beam angle', () => {
@@ -188,17 +217,256 @@ describe('moving, nudging, turning', () => {
     );
   });
 
-  it('turns wall lamps and strips only, wrapping to [0, 360)', () => {
+  it('turns every kind, wrapping to [0, 360)', () => {
     const strip = add('strip');
     const wall = add('wall', 2000, 1800);
     const ceiling = add('ceiling');
-    expect(rotateLights([strip, wall, ceiling], -15)).toBe(true);
-    expect(project().lights[strip]!.yaw).toBe(345);
-    expect(project().lights[wall]!.yaw).toBe(345);
-    expect(project().lights[ceiling]!.yaw).toBeUndefined();
-    expect(rotateLights([ceiling], 15)).toBe(false);
+    const spot = add('spot');
+    expect(rotateLights([strip, wall, ceiling, spot], -15)).toBe(true);
+    for (const id of [strip, wall, ceiling, spot]) expect(project().lights[id]!.yaw).toBe(345);
+    expect(rotateLights([ceiling], 30)).toBe(true);
+    expect(project().lights[ceiling]!.yaw).toBe(15);
+    expect(rotateLights(['nope'], 15)).toBe(false);
     setLightYaw(strip, 725);
     expect(project().lights[strip]!.yaw).toBe(5);
+  });
+
+  it('keeps the yaw of every kind when it is placed again, and drops a zero yaw of the others', () => {
+    const floor = add('floor', 1000, 1000);
+    setLightYaw(floor, 90);
+    moveLights([floor], { x: 100, z: 0 });
+    expect(project().lights[floor]!.yaw).toBe(90);
+    setLightYaw(floor, 0);
+    moveLights([floor], { x: 100, z: 0 });
+    expect('yaw' in project().lights[floor]!).toBe(false);
+  });
+});
+
+describe('setting a lamp by numbers', () => {
+  it('moves X and Y and places the lamp again there, in one row', () => {
+    const id = add('ceiling', 1000, 1000);
+    const rows = store().history.entries.length;
+    expect(setLightPosition(id, { x: 2500 })).toBe(true);
+    expect(project().lights[id]!.position).toMatchObject({ x: 2500, z: 1000 });
+    expect(setLightPosition(id, { z: 2200 })).toBe(true);
+    expect(project().lights[id]!.position).toMatchObject({ x: 2500, z: 2200 });
+    expect(store().history.entries.length).toBe(rows + 2);
+    expect(setLightPosition('nope', { x: 1 })).toBe(false);
+  });
+
+  it('takes the ceiling height again when X and Y move, but keeps a typed height', () => {
+    addCeilingRect({ x: 1000, y: 1000 }, { x: 3000, y: 3000 }, 2400);
+    const id = add('ceiling', 500, 500);
+    expect(project().lights[id]!.position.y).toBe(2650);
+    setLightPosition(id, { x: 2000, z: 2000 });
+    expect(project().lights[id]!.position.y).toBe(2350);
+    setLightPosition(id, { y: 1800 });
+    expect(project().lights[id]!.position).toMatchObject({ x: 2000, y: 1800, z: 2000 });
+  });
+
+  it('keeps a typed height between the floor and the ceiling over the lamp', () => {
+    const id = add('ceiling', 2000, 2000);
+    setLightPosition(id, { y: 90000 });
+    expect(project().lights[id]!.position.y).toBe(DEFAULT_CEILING_MM);
+    setLightPosition(id, { y: -500 });
+    expect(project().lights[id]!.position.y).toBe(0);
+    // a floor lamp's light stands 1.5 m above its anchor, so its anchor stops that far down
+    const floor = add('floor', 1500, 1500);
+    setLightPosition(floor, { y: 90000 });
+    expect(project().lights[floor]!.position.y).toBe(DEFAULT_CEILING_MM - 1500);
+  });
+
+  it('lets a lamp be placed at a given height by the pose, for the 3D drag', () => {
+    const env = buildPlaceEnv(project(), store().derived);
+    expect(poseFor(env, 'spot', 2000, 2000, 0, true, 1500).position.y).toBe(1500);
+    expect(poseFor(env, 'spot', 2000, 2000).position.y).toBe(DEFAULT_CEILING_MM - 30);
+  });
+});
+
+describe('snap to ceiling', () => {
+  it('puts each kind at the ceiling minus its drop, in one labelled row', () => {
+    const drops = { ceiling: 50, pendant: 600, spot: 30, strip: 30, floor: 1650, table: 500 };
+    for (const [kind, drop] of Object.entries(drops)) {
+      const id = add(kind as 'ceiling', 2000, 1800);
+      updateLight(id, {}); // a plain edit first, so the snap has history around it
+      store().commit('Lower', (d) => {
+        d.lights[id]!.position.y = 700;
+      });
+      const rows = store().history.entries.length;
+      expect(snapLightToCeiling(id)).toBe(true);
+      expect(project().lights[id]!.position.y).toBe(DEFAULT_CEILING_MM - drop);
+      expect(store().history.entries.length).toBe(rows + 1);
+      expect(store().history.entries.at(-1)!.label).toBe('Snap lamp to ceiling');
+    }
+  });
+
+  it('does nothing when the lamp is already there, and refuses a wall lamp', () => {
+    const id = add('ceiling');
+    const rows = store().history.entries.length;
+    expect(snapLightToCeiling(id)).toBe(false);
+    expect(store().history.entries.length).toBe(rows);
+    const wall = add('wall', 300, 1800);
+    expect(snapLightToCeiling(wall)).toBe(false);
+    expect(useUiStore.getState().message).toMatch(/wall lamp/i);
+    expect(snapLightToCeiling('nope')).toBe(false);
+  });
+
+  it('follows the lower section over the lamp', () => {
+    addCeilingRect({ x: 1000, y: 1000 }, { x: 3000, y: 3000 }, 2400);
+    const id = add('floor', 2000, 2000);
+    snapLightToCeiling(id);
+    expect(project().lights[id]!.position.y).toBe(2400 - 1650);
+  });
+
+  it('undoes in one step', () => {
+    const id = add('pendant');
+    store().commit('Lower', (d) => {
+      d.lights[id]!.position.y = 700;
+    });
+    snapLightToCeiling(id);
+    store().undo();
+    expect(project().lights[id]!.position.y).toBe(700);
+  });
+});
+
+describe('sloped ceiling sections', () => {
+  const sloped = (points: [number, number, number][]) => {
+    const p = structuredClone(project());
+    p.ceilings = {
+      s1: {
+        id: 's1',
+        levelId: Object.keys(p.levels)[0]!,
+        polygon: [
+          { x: 0, y: 0 },
+          { x: 4000, y: 0 },
+          { x: 4000, y: 3000 },
+          { x: 0, y: 3000 },
+        ],
+        shape: {
+          kind: 'plane',
+          points: points.map(([x, y, z]) => ({ x, y, z })) as [
+            { x: number; y: number; z: number },
+            { x: number; y: number; z: number },
+            { x: number; y: number; z: number },
+          ],
+        },
+      },
+    };
+    return buildPlaceEnv(p, store().derived);
+  };
+
+  it('reads the height of the plane at the point', () => {
+    // 2000 mm at x = 0 rising to 3000 mm at x = 4000
+    const env = sloped([
+      [0, 2000, 0],
+      [4000, 3000, 0],
+      [0, 2000, 3000],
+    ]);
+    expect(ceilingHeightAt(env, 0, 1000)).toBeCloseTo(2000, 6);
+    expect(ceilingHeightAt(env, 2000, 1000)).toBeCloseTo(2500, 6);
+    expect(ceilingHeightAt(env, 3800, 1000)).toBeCloseTo(2950, 6);
+    expect(ceilingHeightAt(env, 5000, 1000)).toBeNull();
+  });
+
+  it('hangs a pendant, a spot and a snapped lamp below the slope, not above it', () => {
+    const env = sloped([
+      [0, 2000, 0],
+      [4000, 3000, 0],
+      [0, 2000, 3000],
+    ]);
+    // at x = 1000 the ceiling is 2250 mm
+    expect(poseFor(env, 'pendant', 1000, 1500).position.y).toBe(2250 - 600);
+    expect(poseFor(env, 'spot', 1000, 1500).position.y).toBe(2250 - 30);
+    expect(poseFor(env, 'ceiling', 3000, 1500).position.y).toBe(2750 - 50);
+  });
+
+  it('uses the lowest section where a flat and a sloped section overlap', () => {
+    const p = structuredClone(project());
+    const poly = [
+      { x: 0, y: 0 },
+      { x: 4000, y: 0 },
+      { x: 4000, y: 3000 },
+      { x: 0, y: 3000 },
+    ];
+    const level = Object.keys(p.levels)[0]!;
+    p.ceilings = {
+      flat: { id: 'flat', levelId: level, polygon: poly, shape: { kind: 'flat', height: 2600 } },
+      slope: {
+        id: 'slope',
+        levelId: level,
+        polygon: poly,
+        shape: {
+          kind: 'plane',
+          points: [
+            { x: 0, y: 2000, z: 0 },
+            { x: 4000, y: 3000, z: 0 },
+            { x: 0, y: 2000, z: 3000 },
+          ],
+        },
+      },
+    };
+    const env = buildPlaceEnv(p, store().derived);
+    expect(ceilingHeightAt(env, 200, 500)).toBeCloseTo(2050, 6); // slope is lower here
+    expect(ceilingHeightAt(env, 3800, 500)).toBeCloseTo(2600, 6); // flat is lower here
+  });
+
+  it('skips a vertical plane instead of returning nonsense', () => {
+    const env = sloped([
+      [0, 0, 0],
+      [4000, 0, 0],
+      [0, 3000, 0],
+    ]);
+    expect(ceilingHeightAt(env, 1000, 1000)).toBeNull();
+  });
+});
+
+describe('strip length and spot tilt', () => {
+  it('sets a strip length and keeps the lumens per metre, in one row', () => {
+    const id = add('strip');
+    const rows = store().history.entries.length;
+    expect(setLightLength(id, 2500)).toBe(true);
+    expect(project().lights[id]).toMatchObject({ length: 2500, lumens: 2000 });
+    expect(store().history.entries.length).toBe(rows + 1);
+    expect(setLightLength(id, 2500)).toBe(false);
+    setLightLength(id, 99999);
+    expect(project().lights[id]!.length).toBe(10000);
+    expect(project().lights[id]!.lumens).toBe(8000);
+    setLightLength(id, 5);
+    expect(project().lights[id]).toMatchObject({ length: 100, lumens: 80 });
+    store().undo();
+    expect(project().lights[id]!.length).toBe(10000);
+  });
+
+  it('keeps the lumens in range when a strip shrinks a lot', () => {
+    const id = add('strip');
+    setLightLumens(id, 60);
+    setLightLength(id, 100);
+    expect(project().lights[id]!.lumens).toBe(50);
+  });
+
+  it('refuses a length for any other kind', () => {
+    expect(setLightLength(add('ceiling'), 2000)).toBe(false);
+  });
+
+  it('sets a spot tilt from 0 to 80 and stores no tilt for straight down', () => {
+    const id = add('spot');
+    expect(setLightTilt(id, 30)).toBe(true);
+    expect(project().lights[id]!.tilt).toBe(30);
+    setLightTilt(id, 500);
+    expect(project().lights[id]!.tilt).toBe(80);
+    setLightTilt(id, -4);
+    expect('tilt' in project().lights[id]!).toBe(false);
+    expect(setLightTilt(add('pendant'), 20)).toBe(false);
+    expect(setLightTilt('nope', 20)).toBe(false);
+  });
+
+  it('keeps every edited lamp valid for the schema', () => {
+    const strip = add('strip');
+    const spot = add('spot');
+    setLightLength(strip, 3000);
+    setLightTilt(spot, 40);
+    setLightYaw(spot, 120);
+    expect(() => parseProject(JSON.parse(JSON.stringify(project())))).not.toThrow();
   });
 });
 
@@ -251,16 +519,16 @@ describe('editing a lamp', () => {
     expect(project().lights[id]).toMatchObject({ preset: 'custom', kelvin: 1800 });
   });
 
-  it('clamps the brightness to 0..1 and rounds to a percent', () => {
+  it('sets the lumens whole and within 50 to 20000, read in lm', () => {
     const id = add('ceiling');
-    setLightBrightness(id, 0.456);
-    expect(project().lights[id]!.brightness).toBe(0.46);
-    setLightBrightness(id, 4);
-    expect(project().lights[id]!.brightness).toBe(1);
-    setLightBrightness(id, -1);
-    expect(project().lights[id]!.brightness).toBe(0);
+    setLightLumens(id, 812.4);
+    expect(project().lights[id]!.lumens).toBe(812);
+    setLightLumens(id, 400000);
+    expect(project().lights[id]!.lumens).toBe(20000);
+    setLightLumens(id, -1);
+    expect(project().lights[id]!.lumens).toBe(50);
     expect(formatHistoryRow(store().history.entries.at(-1)!, { [id]: 'Ceiling lamp' }).text).toBe(
-      'Ceiling lamp · Brightness (100% → 0%)',
+      'Ceiling lamp · Brightness (20000 lm → 50 lm)',
     );
   });
 
@@ -284,7 +552,7 @@ describe('editing a lamp', () => {
   it('keeps every edited lamp valid for the schema', () => {
     const id = add('spot');
     setLightPreset(id, 'moon');
-    setLightBrightness(id, 0.3);
+    setLightLumens(id, 300);
     setLightBeamAngle(id, 33);
     expect(() => parseProject(JSON.parse(JSON.stringify(project())))).not.toThrow();
   });

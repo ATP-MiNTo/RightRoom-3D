@@ -5,7 +5,7 @@ import { useProjectStore } from '../../store/projectStore';
 import { useUiStore } from '../../store/uiStore';
 import { usePlanView } from '../viewStore';
 import { beginDrag, type DragController } from '../objectDrag';
-import { beginLampDrag, type LampDrag } from '../lampDrag';
+import { beginLampDrag, beginStripEndDrag, type LampDrag, type StripEndDrag } from '../lampDrag';
 import { beginOpeningDrag, type OpeningDrag } from '../openingDrag';
 import type { PlanPointer, PlanTool } from './types';
 import { partAtPoint } from '../hitTest';
@@ -15,6 +15,7 @@ type Gesture =
   | { kind: 'room'; id: Id; startPx: Vec2 }
   | { kind: 'object'; id: Id; startPx: Vec2; startMm: Vec2; controller: DragController | null }
   | { kind: 'light'; id: Id; startPx: Vec2; startMm: Vec2; controller: LampDrag | null }
+  | { kind: 'stripEnd'; drag: StripEndDrag }
   | { kind: 'opening'; startPx: Vec2; startMm: Vec2; id: Id; drag: OpeningDrag | null }
   | null;
 
@@ -68,6 +69,12 @@ export const selectTool: PlanTool = {
         : null;
       return;
     }
+    if (t?.kind === 'stripEndA' || t?.kind === 'stripEndB') {
+      const s = useProjectStore.getState();
+      const drag = beginStripEndDrag(s.project, s.derived, t.id, t.kind === 'stripEndA' ? 1 : -1);
+      gesture = drag ? { kind: 'stripEnd', drag } : null;
+      return;
+    }
     if (t?.kind === 'light') {
       const sel = ui.selection;
       const already = sel.kind === 'light' && sel.ids.includes(t.id);
@@ -103,6 +110,10 @@ export const selectTool: PlanTool = {
       useUiStore.getState().clearSelection();
       usePlanView.getState().panBy(p.px.x - r.startPx.x, p.px.y - r.startPx.y);
       gesture = { kind: 'pan', lastPx: p.px };
+      return;
+    }
+    if (gesture.kind === 'stripEnd') {
+      gesture.drag.move(p.mm, p.alt);
       return;
     }
     if (gesture.kind === 'opening') {
@@ -155,6 +166,7 @@ export const selectTool: PlanTool = {
     if (g?.kind === 'room') useUiStore.getState().select('room', [g.id]);
     if (g?.kind === 'object' && g.controller) g.controller.end();
     if (g?.kind === 'light' && g.controller) g.controller.end();
+    if (g?.kind === 'stripEnd') g.drag.end();
     if (g?.kind === 'opening') g.drag?.end();
   },
   dblclick: (p) => {
@@ -169,6 +181,7 @@ export const selectTool: PlanTool = {
     const was = gesture !== null;
     if (gesture?.kind === 'object') gesture.controller?.cancel();
     if (gesture?.kind === 'light') gesture.controller?.cancel();
+    if (gesture?.kind === 'stripEnd') gesture.drag.cancel();
     if (gesture?.kind === 'opening') gesture.drag?.cancel();
     gesture = null;
     return was;

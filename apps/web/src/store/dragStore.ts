@@ -3,7 +3,7 @@ import type { Guide } from '@rp/geometry';
 import type { Id } from '@rp/schema';
 
 /** Lamp fields a slider can preview. */
-export type LightLive = { brightness?: number; kelvin?: number; beamAngle?: number };
+export type LightLive = { lumens?: number; kelvin?: number; beamAngle?: number; length?: number };
 
 /** Transient drag preview. Nothing here is in history; the final value is committed on pointer up. */
 export interface DragState {

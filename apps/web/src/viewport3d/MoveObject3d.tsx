@@ -8,6 +8,7 @@ import { setMoveDragCancel } from '../store/move3d';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { elevationFromRay, pickObject, rayToFloor } from './moveMath';
+import { lampGroups } from './lightRegistry';
 import { objectGroups } from './ObjectMesh';
 
 /** Pointer travel in pixels before a press on the armed object turns into a drag. */
@@ -93,8 +94,12 @@ export function MoveObject3d() {
 
     const onDoubleClick = (e: MouseEvent) => {
       if (useUiStore.getState().tool !== 'select') return;
-      const hit = pickObject(castAt(e), objectGroups);
+      const ray = castAt(e);
+      const hit = pickObject(ray, objectGroups);
       if (!hit) return;
+      // a lamp in front of the object is the one meant (MoveLamp3d arms it)
+      const lamp = pickObject(ray, lampGroups);
+      if (lamp && lamp.distance <= hit.distance) return;
       const { objects } = useProjectStore.getState().project;
       useUiStore.getState().armObject(clickTarget(objects, hit.id, false));
     };

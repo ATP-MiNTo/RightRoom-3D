@@ -3,16 +3,31 @@ import {
   DEFAULT_CEILING_MM,
   footprintOBB,
   obbBounds,
+  planeHeightAt,
   type OBB2,
   type WallFaceLine,
 } from '@rp/geometry';
-import { isCeilingKind, type Id, type LightKind, type Project, type Vec2 } from '@rp/schema';
+import {
+  isCeilingKind,
+  type Id,
+  type LightKind,
+  type Project,
+  type Vec2,
+  type Vec3,
+} from '@rp/schema';
 import { roundMm } from '@rp/units';
 import { roomAt } from '../objects/actions';
 import { infoOf, wallFaceLines } from '../plan2d/objectDrag';
 import type { Derived } from '../store/derived';
 import { roomBaseHeight } from '../store/roomCeilings';
-import { CEILING_DROP, WALL_LAMP_DEPTH, WALL_LAMP_HEIGHT, WALL_SNAP_MM } from './kinds';
+import {
+  CEILING_DROP,
+  LIGHT_LIFT,
+  SNAP_CEILING_DROP,
+  WALL_LAMP_DEPTH,
+  WALL_LAMP_HEIGHT,
+  WALL_SNAP_MM,
+} from './kinds';
 
 /** Where a lamp ends up: the stored fields that depend on where it stands. */
 export interface LightPose {
@@ -28,7 +43,10 @@ interface Section {
   maxX: number;
   minY: number;
   maxY: number;
-  height: number;
+  /** The height of a flat section; null for a sloped one. */
+  height: number | null;
+  /** The three points of a sloped section (x, height, plan y), null for a flat one. */
+  plane: readonly [Vec3, Vec3, Vec3] | null;
 }
 
 interface Support {
@@ -49,7 +67,6 @@ export interface PlaceEnv {
 export function buildPlaceEnv(project: Project, derived: Derived): PlaceEnv {
   const sections: Section[] = [];
   for (const c of Object.values(project.ceilings)) {
-    if (c.shape.kind !== 'flat') continue;
     const xs = c.polygon.map((q) => q.x);
     const ys = c.polygon.map((q) => q.y);
     sections.push({
@@ -58,7 +75,8 @@ export function buildPlaceEnv(project: Project, derived: Derived): PlaceEnv {
       maxX: Math.max(...xs),
       minY: Math.min(...ys),
       maxY: Math.max(...ys),
-      height: c.shape.height,
+      height: c.shape.kind === 'flat' ? c.shape.height : null,
+      plane: c.shape.kind === 'plane' ? c.shape.points : null,
     });
   }
   const supports = new Map<Id, Support>();
@@ -88,14 +106,30 @@ function inPolygon(poly: readonly Vec2[], x: number, y: number): boolean {
   return hit;
 }
 
-/** The height of the flat ceiling section over the point, or null when no section covers it. */
+/**
+ * The ceiling height over the point, or null when no section covers it. A flat section has its
+ * height; a sloped one is evaluated on its plane at the point (a vertical plane has none and is
+ * skipped). Where sections overlap the lowest one counts, because that is the surface a lamp
+ * would meet first.
+ */
 export function ceilingHeightAt(env: PlaceEnv, x: number, z: number): number | null {
   let best: number | null = null;
   for (const s of env.sections) {
     if (x < s.minX || x > s.maxX || z < s.minY || z > s.maxY) continue;
-    if (inPolygon(s.poly, x, z) && (best === null || s.height < best)) best = s.height;
+    if (!inPolygon(s.poly, x, z)) continue;
+    const h = s.plane ? planeHeightAt(s.plane, x, z) : s.height;
+    if (h !== null && (best === null || h < best)) best = h;
   }
   return best;
+}
+
+/** The ceiling over the point: its section, else the room's base height, else the default. */
+function ceilingOver(env: PlaceEnv, x: number, z: number): number {
+  const hit = ceilingHeightAt(env, x, z);
+  if (hit !== null) return hit;
+  const room = roomAt(env.project, env.derived, x, z);
+  const inner = room ? env.derived.rooms[room.roomId]?.inner : undefined;
+  return inner ? roomBaseHeight(env.project.ceilings, inner) : DEFAULT_CEILING_MM;
 }
 
 /** The top of the highest object under the point, or 0 for the bare floor. */
@@ -150,8 +184,9 @@ function wallHit(env: PlaceEnv, x: number, z: number): WallHit | null {
  * ceiling section over the point (the room's base height when none covers it). A floor or table
  * lamp stands on the floor, or on top of the highest object under it. A wall lamp is pushed flush
  * against the nearest inner wall face within reach and faces into the room (unless `snapToWall`
- * is false).  The room is the one
- * holding the point. `yaw` is kept for kinds that use it when no wall decides it.
+ * is false). The room is the one
+ * holding the point. `yaw` is kept for every kind unless a wall decides it. A `height` (mm) set
+ * by the user replaces the height the kind would take.
  */
 export function poseFor(
   env: PlaceEnv,
@@ -160,19 +195,17 @@ export function poseFor(
   z: number,
   yaw = 0,
   snapToWall = true,
+  height?: number,
 ): LightPose {
   let px = roundMm(x);
   let pz = roundMm(z);
   let y: number;
-  let outYaw: number | undefined;
+  // wall lamps and strips always carry their yaw; the other kinds only when turned
+  let outYaw: number | undefined =
+    kind === 'wall' || kind === 'strip' || yaw !== 0 ? yaw : undefined;
   let room = roomAt(env.project, env.derived, px, pz);
   if (isCeilingKind(kind)) {
-    const inner = room ? env.derived.rooms[room.roomId]?.inner : undefined;
-    const h =
-      ceilingHeightAt(env, px, pz) ??
-      (inner ? roomBaseHeight(env.project.ceilings, inner) : DEFAULT_CEILING_MM);
-    y = h - CEILING_DROP[kind as keyof typeof CEILING_DROP];
-    if (kind === 'strip') outYaw = yaw;
+    y = ceilingOver(env, px, pz) - CEILING_DROP[kind as keyof typeof CEILING_DROP];
   } else if (kind === 'wall') {
     y = WALL_LAMP_HEIGHT;
     const hit = snapToWall ? wallHit(env, px, pz) : null;
@@ -181,13 +214,32 @@ export function poseFor(
       pz = roundMm(hit.z);
       outYaw = hit.yaw;
       room = roomAt(env.project, env.derived, px, pz);
-    } else outYaw = yaw;
+    }
   } else {
     y = supportHeightAt(env, px, pz);
+  }
+  // a height set by hand stays between the floor and the ceiling over the lamp
+  if (height !== undefined) {
+    y = Math.max(0, Math.min(height, ceilingOver(env, px, pz) - LIGHT_LIFT[kind]));
   }
   return {
     position: { x: px, y: roundMm(y), z: pz },
     ...(outYaw !== undefined ? { yaw: outYaw } : {}),
     ...(room ? { roomId: room.roomId, variantId: room.variantId } : {}),
   };
+}
+
+/**
+ * The anchor height that puts a lamp of `kind` against the ceiling over (x, z): the ceiling
+ * height there minus `SNAP_CEILING_DROP` (the room's base height when no section covers the
+ * point). Null for a wall lamp, which has no ceiling to go to.
+ */
+export function ceilingSnapHeight(
+  env: PlaceEnv,
+  kind: LightKind,
+  x: number,
+  z: number,
+): number | null {
+  if (kind === 'wall') return null;
+  return roundMm(Math.max(0, ceilingOver(env, x, z) - SNAP_CEILING_DROP[kind]));
 }

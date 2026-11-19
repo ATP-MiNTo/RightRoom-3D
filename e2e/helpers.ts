@@ -72,7 +72,11 @@ interface RpHooks {
         on: boolean;
         preset: string;
         kelvin: number;
-        brightness: number;
+        lumens: number;
+        tilt?: number;
+        length?: number;
+        yaw?: number;
+        beamAngle?: number;
         position: { x: number; y: number; z: number };
       }
     >;
@@ -89,17 +93,33 @@ interface RpHooks {
     moonElevation: number | null;
     lamps: Record<
       string,
-      { type: string; visible: boolean; intensity: number; castShadow: boolean; color: number[] }
+      {
+        type: string;
+        visible: boolean;
+        intensity: number;
+        castShadow: boolean;
+        color: number[];
+        at: number[];
+        aim: number[] | null;
+        width: number | null;
+      }
     >;
   };
+  topDownProbe: (
+    box: { minX: number; minY: number; maxX: number; maxY: number },
+    points: [number, number][],
+    withImage?: boolean,
+  ) => { lum: number[]; image: string | null } | null;
   getUi: () => {
     select: (kind: string, ids: string[]) => void;
     armedObject: string | null;
+    armedLight: string | null;
     selection: { kind: string; ids: string[] };
     lengthMode: 'inner' | 'centre';
   };
   getInnerLengths: () => Record<string, number>;
   objectClientPoint: (id: string) => { x: number; y: number } | null;
+  lampClientPoint: (id: string) => { x: number; y: number } | null;
   getHistory: () => { cursor: number; lastSeq: number };
   lastMeshUpdateMs: number;
   sceneVersion: number;
@@ -132,6 +152,7 @@ interface RpHooks {
   getWallSnap: () => { kind: string; point: { x: number; y: number }; targetId?: string } | null;
   flushSave: () => Promise<void>;
   ready: () => boolean;
+  bootstrapped: () => boolean;
 }
 
 declare global {
@@ -266,3 +287,16 @@ export async function drawStandardRoom(
 
 export const waitSaved = (page: Page) =>
   expect(page.getByTestId('save-status')).toHaveText('Saved');
+
+/** Opens the toolbar's Lighting menu (it opens on hover) and returns once its panel shows. */
+export async function openLighting(page: Page) {
+  await page.getByTestId('lighting-menu').hover();
+  await expect(page.getByTestId('lighting-panel')).toBeVisible();
+}
+
+/** Adds a lamp of this kind from the Lighting menu; the menu closes itself afterwards. */
+export async function clickAddLamp(page: Page, kind: string) {
+  await openLighting(page);
+  await page.getByTestId(`add-lamp-${kind}`).click();
+  await expect(page.getByTestId('lighting-panel')).toBeHidden();
+}

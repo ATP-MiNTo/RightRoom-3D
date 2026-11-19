@@ -127,11 +127,21 @@ export const HINTS = {
     'A named colour of light: Warm is orange, Day neutral, Cool day bluish, Moon a pale blue; Custom keeps the temperature you set.',
   'light-kelvin':
     'The colour temperature in kelvin: lower is warmer and more orange, higher is cooler and bluer; moving it sets the colour to Custom.',
-  'light-brightness': 'How strong the lamp is, from 0% (dark) to 100% (full).',
+  'light-lumens':
+    'How much light the lamp gives out, in lumens: a 40 W bulb is about 450, a 60 W about 800 and a 100 W about 1600.',
   'light-beam':
     'How wide the cone of light is, from 10 to 120 degrees; a narrow beam makes a small bright pool.',
+  'light-tilt':
+    'How far the spotlight leans from straight down, from 0 to 80 degrees, towards the Direction.',
   'light-yaw':
     'Turns the lamp about its vertical axis, in degrees; a wall lamp faces away from its wall and a strip runs along its length.',
+  'light-direction':
+    'The compass-like turn of the spotlight in degrees: its tilt leans towards this direction, shown by the arrow on the plan.',
+  'light-length': 'How long the LED strip is, from 100 mm to 10 m; its brightness grows with it.',
+  'light-x': 'Where the lamp is along the plan, measured from the plan origin to the right.',
+  'light-z': 'Where the lamp is down the plan, measured from the plan origin.',
+  'light-height':
+    'How high the lamp sits above the floor; it stays between the floor and the ceiling.',
 
   quality:
     'How detailed the 3D view is, from 1 (fastest) to 5 (best); it sets resolution and how many lamps cast shadows, and is kept on this device.',

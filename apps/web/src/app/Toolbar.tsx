@@ -1,16 +1,12 @@
-import type { ReactNode } from 'react';
 import { useProjectStore } from '../store/projectStore';
-import { useUiStore, type LengthMode, type Quality, type Tool } from '../store/uiStore';
+import { useUiStore, type LengthMode, type Tool } from '../store/uiStore';
 import { ImportGlb } from '../objects/ImportGlb';
 import { addPreset } from '../objects/actions';
-import { CITIES, cityAt } from '../lights/cities';
-import { LIGHT_KIND_LIST } from '../lights/kinds';
-import { addLight, setSite } from '../lights/actions';
 import { defaultPlacement } from '../objects/defaultPlacement';
 import { PRESET_LABELS, type PresetId } from '../objects/presets';
-import type { LightKind, OpeningKind } from '@rp/schema';
+import type { OpeningKind } from '@rp/schema';
 import type { HelperSettings } from '@rp/geometry';
-import { LengthField, NumberField } from './fields';
+import { LengthField } from './fields';
 import { MODES, MODE_NAMES, type LayoutMode } from './layout';
 import { useLayoutStore } from './layoutStore';
 import { escapeKey } from './shortcuts';
@@ -18,7 +14,8 @@ import { canUndoAt } from '../store/history';
 import { OPENING_KINDS } from '../store/openingKinds';
 import { HoverMenu } from './HoverMenu';
 import { HistoryMenu } from './HistoryMenu';
-import type { ThemePref } from '../store/theme';
+import { LightingMenu } from './LightingMenu';
+import { ThemeSwitch } from './ThemeSwitch';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
 
@@ -45,55 +42,6 @@ const HELPERS: {
   { key: 'collision', label: 'Collision warning', hint: 'helper-collision' },
 ];
 
-const SUN = (
-  <svg
-    viewBox="0 0 16 16"
-    width="16"
-    height="16"
-    aria-hidden="true"
-    fill="none"
-    stroke="currentColor"
-  >
-    <circle cx="8" cy="8" r="3" strokeWidth="1.5" />
-    <path
-      d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-    />
-  </svg>
-);
-
-const MOON = (
-  <svg
-    viewBox="0 0 16 16"
-    width="16"
-    height="16"
-    aria-hidden="true"
-    fill="none"
-    stroke="currentColor"
-  >
-    <path
-      d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6Z"
-      strokeWidth="1.5"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
-
-const THEMES: { pref: ThemePref; title: string; label: string; icon?: ReactNode }[] = [
-  { pref: 'light', title: 'Light theme', label: 'Light', icon: SUN },
-  { pref: 'auto', title: 'Follow the system theme', label: 'Auto (follow system)' },
-  { pref: 'dark', title: 'Dark theme', label: 'Dark', icon: MOON },
-];
-
-const QUALITY_NAMES: Record<Quality, string> = {
-  1: '1 (fastest)',
-  2: '2',
-  3: '3',
-  4: '4',
-  5: '5 (best)',
-};
-
 const PRESETS: PresetId[] = ['box', 'cylinder', 'lshape', 'panel', 'wedge', 'cabinet', 'shelf'];
 
 export function Toolbar({
@@ -113,17 +61,10 @@ export function Toolbar({
   const helpers = useUiStore((s) => s.helpers);
   const helpersOn = HELPERS.filter((h) => helpers[h.key]).length;
   const rotationStep = useUiStore((s) => s.rotationStep);
-  const themePref = useUiStore((s) => s.themePref);
   const canUndo = useProjectStore((s) => canUndoAt(s.history));
   const canRedo = useProjectStore((s) => s.history.cursor < s.history.lastSeq);
   const name = useProjectStore((s) => s.project.name);
   const layoutMode = useLayoutStore((s) => s.mode);
-  const quality = useUiStore((s) => s.quality);
-  const addLamp = (kind: LightKind) => {
-    const at = defaultPlacement();
-    const id = addLight(kind, at.x, at.z);
-    if (id) useUiStore.getState().select('light', [id]);
-  };
   const addObject = (preset: PresetId) => {
     const at = defaultPlacement();
     const id = addPreset(preset, at.x, at.z);
@@ -250,37 +191,8 @@ export function Toolbar({
           Materials
         </button>
       </div>
-      <div className="group" role="group" aria-label="Add lamp">
-        {LIGHT_KIND_LIST.map(([kind, label]) => (
-          <button
-            type="button"
-            key={kind}
-            data-testid={`add-lamp-${kind}`}
-            title={`Add ${label.toLowerCase()}`}
-            onClick={() => addLamp(kind)}
-          >
-            {label.replace(/ lamp$/, '')}
-          </button>
-        ))}
-      </div>
       <div className="group" role="group" aria-label="Lighting">
-        <FieldLabel htmlFor="quality" hint="quality">
-          Quality
-        </FieldLabel>
-        <select
-          id="quality"
-          aria-describedby={hintIdFor('quality')}
-          data-testid="quality"
-          value={quality}
-          onChange={(e) => useUiStore.getState().setQuality(Number(e.target.value) as Quality)}
-        >
-          {([1, 2, 3, 4, 5] as const).map((q) => (
-            <option key={q} value={q}>
-              {QUALITY_NAMES[q]}
-            </option>
-          ))}
-        </select>
-        <SiteMenu />
+        <LightingMenu />
       </div>
       <div className="group helpers" role="group" aria-label="Placement helpers">
         <HoverMenu label={`Snap (${helpersOn}/${HELPERS.length})`} panelLabel="Snap options">
@@ -369,78 +281,8 @@ export function Toolbar({
       </div>
       <div className="group" role="group" aria-label="Appearance">
         <span>Theme</span>
-        <div className="theme-switch" role="group" aria-label="Theme" data-testid="theme-select">
-          {THEMES.map(({ pref, title, label, icon }) => (
-            <button
-              type="button"
-              key={pref}
-              data-testid={`theme-${pref}`}
-              aria-pressed={themePref === pref}
-              aria-label={label}
-              title={title}
-              onClick={() => useUiStore.getState().setThemePref(pref)}
-            >
-              {icon ?? 'Auto'}
-            </button>
-          ))}
-        </div>
+        <ThemeSwitch />
       </div>
     </header>
-  );
-}
-
-/** The project's place and north angle, with a short built-in list of cities (no network). */
-function SiteMenu() {
-  const site = useProjectStore((s) => s.project.site);
-  const city = cityAt(site.lat, site.lng);
-  return (
-    <HoverMenu label="Site" panelLabel="Site" buttonTestId="site-menu" panelTestId="site-panel">
-      <div className="field">
-        <FieldLabel htmlFor="site-city" hint="site-city">
-          Place
-        </FieldLabel>
-        <select
-          id="site-city"
-          aria-describedby={hintIdFor('site-city')}
-          data-testid="site-city"
-          value={city?.name ?? 'custom'}
-          onChange={(e) => {
-            const c = CITIES.find((x) => x.name === e.target.value);
-            if (c) setSite({ lat: c.lat, lng: c.lng });
-          }}
-        >
-          {CITIES.map((c) => (
-            <option key={c.name} value={c.name}>
-              {c.name}
-            </option>
-          ))}
-          {!city && <option value="custom">Custom</option>}
-        </select>
-      </div>
-      <NumberField
-        label="Latitude"
-        hint="site-lat"
-        testId="site-lat"
-        suffix="°"
-        value={site.lat}
-        onCommit={(lat) => setSite({ lat })}
-      />
-      <NumberField
-        label="Longitude"
-        hint="site-lng"
-        testId="site-lng"
-        suffix="°"
-        value={site.lng}
-        onCommit={(lng) => setSite({ lng })}
-      />
-      <NumberField
-        label="North"
-        hint="site-north"
-        testId="site-north"
-        suffix="°"
-        value={site.northDeg}
-        onCommit={(northDeg) => setSite({ northDeg })}
-      />
-    </HoverMenu>
   );
 }

@@ -1,4 +1,5 @@
-import type { DirectionalLight, HemisphereLight, Light } from 'three';
+import type { RootState } from '@react-three/fiber';
+import type { DirectionalLight, HemisphereLight, Light, Object3D } from 'three';
 import type { Id } from '@rp/schema';
 
 /**
@@ -14,3 +15,11 @@ export const skyLights: {
 
 /** Live three.js lights by lamp id. */
 export const lampLights = new Map<Id, Light>();
+
+/** The live r3f state (renderer, scene, camera), so the end-to-end hook can render a probe view. */
+export const sceneProbe: { get: (() => RootState) | null } = {
+  get: null,
+};
+
+/** The rendered group of each lamp (fixture and light), so the 3D view can pick and measure them. */
+export const lampGroups = new Map<Id, Object3D>();

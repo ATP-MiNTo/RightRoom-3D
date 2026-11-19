@@ -40,7 +40,7 @@ export function elevationFromRay(
 export function pickObject(
   raycaster: Raycaster,
   groups: ReadonlyMap<Id, Object3D>,
-): { id: Id; point: Vector3 } | null {
+): { id: Id; point: Vector3; distance: number } | null {
   let best: { id: Id; point: Vector3; distance: number } | null = null;
   for (const [id, group] of groups) {
     if (!group.parent) continue;
@@ -49,5 +49,5 @@ export function pickObject(
     if (hit && (!best || hit.distance < best.distance))
       best = { id, point: hit.point.clone(), distance: hit.distance };
   }
-  return best ? { id: best.id, point: best.point } : null;
+  return best;
 }

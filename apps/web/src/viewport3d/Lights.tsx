@@ -22,7 +22,7 @@ import { useUiStore } from '../store/uiStore';
 import { useCasterStore } from './casterStore';
 import { LampMesh } from './LampMesh';
 import { applyDirectional, applyShadowType, disposeShadow } from './lightApply';
-import { skyLights } from './lightRegistry';
+import { sceneProbe, skyLights } from './lightRegistry';
 
 // The area-light shader tables are needed once, before the first RectAreaLight renders.
 RectAreaLightUniformsLib.init();
@@ -163,6 +163,18 @@ function CasterSelector({ skyCasters }: { skyCasters: number }) {
   return null;
 }
 
+/** Hands the live render state to the test hook (a plain reference, nothing renders from it). */
+function ProbeBridge() {
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    sceneProbe.get = get;
+    return () => {
+      if (sceneProbe.get === get) sceneProbe.get = null;
+    };
+  }, [get]);
+  return null;
+}
+
 /**
  * Every light in the scene: the hemisphere ambient (scaled by the mood), the sun and moon from
  * the project's site and time, and one light per lamp.
@@ -188,6 +200,7 @@ export function Lights() {
       ))}
       <CasterSelector skyCasters={(rig.sun.active ? 1 : 0) + (rig.moon.active ? 1 : 0)} />
       <ShadowQuality />
+      <ProbeBridge />
     </>
   );
 }

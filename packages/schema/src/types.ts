@@ -154,16 +154,20 @@ export interface LightSource {
   roomId?: Id;
   /** x and z are the plan point; y is the height above the floor in mm. */
   position: Vec3;
-  /** Degrees about the vertical, like an object's swivel: which way a wall lamp faces, and a strip's run. */
+  /** Degrees about the vertical, like an object's swivel: which way a wall lamp faces, a strip's run and the direction a spot tilts towards. */
   yaw?: number;
   on: boolean;
-  /** 0 (dark) to 1 (full). */
-  brightness: number;
+  /** Luminous output in whole lumens, 50 to 20000. For a strip it is the total over its length. */
+  lumens: number;
   preset: LightPreset;
   /** 1800 to 10000. For a named preset it is that preset's temperature. */
   kelvin: number;
   /** Degrees, from 10 to 120. Only on a spot or a pendant. */
   beamAngle?: number;
+  /** Spot only: degrees from straight down towards the lamp's front, 0 to 80. Missing means 0. */
+  tilt?: number;
+  /** Strip only: length in mm, 100 to 10000. Missing means 1000. */
+  length?: number;
 }
 export interface Asset {
   id: Id;
@@ -210,7 +214,7 @@ export interface LibraryItem {
 }
 
 export interface Project {
-  schemaVersion: 1;
+  schemaVersion: 2;
   id: Id;
   name: string;
   units: 'metric';
