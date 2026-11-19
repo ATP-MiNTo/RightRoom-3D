@@ -20,6 +20,10 @@ pnpm install
 pnpm dev          # Vite dev server for apps/web
 ```
 
+One-command start: `bash scripts/dev-start.sh` (Git Bash, macOS, Linux) or `scripts\dev-start.cmd`
+(Windows) switches to main, pulls, installs, builds and starts the dev server. It aborts on the
+first failure, so it will fail if a dirty working tree conflicts with the checkout or pull.
+
 ## Checks
 
 ```sh

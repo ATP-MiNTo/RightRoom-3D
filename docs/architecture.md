@@ -17,7 +17,7 @@ A pnpm monorepo. Everything runs in the browser; there is no backend.
 - `apps/web` - the app: `store/` (Zustand + Immer), `persistence/` (Dexie), `plan2d/` (SVG plan),
   `viewport3d/` (react-three-fiber), `objects/`, `materials/` (photo upload and the calibration popup),
   `workers/` (geometry and calibration), `app/` (shell, toolbar, panels).
-- `e2e` - Playwright specs. `scripts/` - bundle gate and docs check.
+- `e2e` - Playwright specs. `scripts/` - bundle gate, docs check and the dev start scripts (`dev-start.sh`, `dev-start.cmd`).
 - `services/converter` - placeholder for the phase 2 converter. No code.
 
 ### Data flow
