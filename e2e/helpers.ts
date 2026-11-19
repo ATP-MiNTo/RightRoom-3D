@@ -64,6 +64,7 @@ interface RpHooks {
         faceMaterials: Record<string, string>;
       }
     >;
+    openings: Record<string, { id: string; wallId: string; kind: string }>;
     lights: Record<
       string,
       {
@@ -81,11 +82,23 @@ interface RpHooks {
       }
     >;
     site: { lat: number; lng: number; northDeg: number; dateTime: string };
-    environment: { mood: string };
+    environment: { mood: string; envLight?: boolean };
     id: string;
   };
   lighting: () => {
+    envLight: boolean;
     ambient: number | null;
+    sky: Record<
+      string,
+      {
+        visible: boolean;
+        intensity: number;
+        castShadow: boolean;
+        color: number[];
+        at: number[];
+        aim: number[];
+      }
+    >;
     sun: { visible: boolean; intensity: number; castShadow: boolean } | null;
     moon: { visible: boolean; intensity: number; castShadow: boolean } | null;
     sunElevation: number | null;
@@ -287,6 +300,18 @@ export async function drawStandardRoom(
 
 export const waitSaved = (page: Page) =>
   expect(page.getByTestId('save-status')).toHaveText('Saved');
+
+/**
+ * Turns the Environment light on or off through its checkbox over the 3D view and waits for the
+ * project to hold it. Off is the default; on switches the sun, moon and sky light (and the time,
+ * date and mood controls) on and removes the fixed ambient.
+ */
+export async function setEnvLight(page: Page, on: boolean): Promise<void> {
+  const box = page.getByTestId('env-light');
+  if (on) await box.check();
+  else await box.uncheck();
+  await expect.poll(async () => (await project(page)).environment.envLight ?? false).toBe(on);
+}
 
 /** Opens the toolbar's Lighting menu (it opens on hover) and returns once its panel shows. */
 export async function openLighting(page: Page) {

@@ -3,6 +3,9 @@ import type { Opening, OpeningKind } from './types';
 /** Door kinds are the ones that reach the floor and interrupt the skirting. */
 export const isDoorKind = (kind: OpeningKind): boolean => kind.endsWith('Door');
 
+/** Windows carry glass. No door kind does: a door leaf is an opaque slab. */
+export const hasGlass = (kind: OpeningKind): boolean => !isDoorKind(kind);
+
 /** Which optional `Opening` fields each kind uses. Every other field is deleted. */
 export interface OpeningFields {
   swing: boolean;

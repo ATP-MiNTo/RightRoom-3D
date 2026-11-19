@@ -229,7 +229,14 @@ export interface Project {
   objects: Record<Id, SceneObject>;
   parts: Record<Id, Part>;
   lights: Record<Id, LightSource>;
-  environment: { mood: 'day' | 'evening' | 'night' };
+  environment: {
+    mood: 'day' | 'evening' | 'night';
+    /**
+     * Realistic environment light: only the sun, the moon and the sky light that enters through
+     * exterior windows light a room. Absent means off (a fixed, readable baseline light).
+     */
+    envLight?: boolean;
+  };
 }
 
 export type HistoryTargetKind =

@@ -141,7 +141,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                          |
 | 3D maker                  | [maker.md](features/maker.md)                                         | Built   | Boxes, cylinders and spheres with subtract, baked to a GLB library item.                |
 | 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with library colours and real-scale textures. |
-| Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | Lamps, sun and moon from the site, moods, quality levels 1 to 5. No window sources or AO. |
+| Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | Lamps, Environment light switch, sun, moon and window sky light from the site, moods, quality levels 1 to 5. No window source entities or AO. |
 | Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, the geometry worker pipeline and the calibration worker.         |
 | Layout                    | [layout.md](features/layout.md)                                       | Built   | Default, Full screen, Split and Overlay modes; floating Properties. Stored per device. |
 | Property hints            | [property-hints.md](features/property-hints.md)                       | Built   | Circled "i" beside property labels explains each in one sentence.               |

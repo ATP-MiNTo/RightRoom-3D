@@ -197,11 +197,26 @@ describe('level surface shadows', () => {
   syncGroups(s, 'ceiling', { [NO_MATERIAL]: quad() });
   const first = (surface: 'wall' | 'floor' | 'ceiling') => [...s.groups[surface].values()][0]!;
 
-  it('lets glass and the door swing overlay neither cast nor receive, so light passes through windows', () => {
-    for (const key of ['glass', 'swing'] as const) {
-      expect(s.fixed[key].castShadow, key).toBe(false);
-      expect(s.fixed[key].receiveShadow, key).toBe(false);
-    }
+  it('lets glass receive shadows but not cast them, so light passes through the hole yet does not light a shaded pane', () => {
+    expect(s.fixed.glass.castShadow).toBe(false);
+    expect(s.fixed.glass.receiveShadow).toBe(true);
+  });
+
+  it('keeps glass dull and dark so it does not read as a bright patch', () => {
+    const m = SURFACES.glass.material;
+    expect(m.metalness).toBe(0);
+    expect(m.roughness).toBeGreaterThanOrEqual(0.3);
+    expect(m.opacity).toBeLessThanOrEqual(0.3);
+    const lum = (hex: string) => {
+      const n = parseInt(hex.slice(1), 16);
+      return ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 3;
+    };
+    expect(lum(m.color)).toBeLessThan(lum('#9fc6e0'));
+  });
+
+  it('lets the door swing overlay neither cast nor receive', () => {
+    expect(s.fixed.swing.castShadow).toBe(false);
+    expect(s.fixed.swing.receiveShadow).toBe(false);
   });
 
   it('makes walls, trim, ceilings and bulkheads cast and receive, so nothing lights through them', () => {

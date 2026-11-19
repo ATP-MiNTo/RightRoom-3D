@@ -13,8 +13,16 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- An Environment light checkbox over the 3D view. On, only the sun, moon and sky light through
+  windows in exterior walls lights a room, so a room with no such window and no lamp on is dark.
+  Off, the scene has a fixed baseline light. [#23](https://github.com/ATP-MiNTo/RightRoom-3D/pull/23)
 - App version file (`VERSION`), this changelog, the version checks and a small version line at the
   bottom right of the app.
+
+### Fixed
+
+- Windows no longer look lit from inside: glass now receives shadows.
+  [#23](https://github.com/ATP-MiNTo/RightRoom-3D/pull/23)
 
 ## [0.4.1] - 2026-11-19
 

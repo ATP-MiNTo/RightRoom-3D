@@ -24,6 +24,7 @@ import {
   setLightOn,
   setLightPreset,
   setLightYaw,
+  setEnvLight,
   setMood,
   setSite,
   updateLight,
@@ -597,6 +598,44 @@ describe('site, time and mood', () => {
     expect(store().history.entries.at(-1)!.label).toBe('Set mood');
     store().undo();
     expect(project().environment.mood).toBe('day');
+  });
+
+  it('starts with the environment light off, and the field absent', () => {
+    expect('envLight' in project().environment).toBe(false);
+  });
+
+  it('turns the environment light on and off as one undoable row each', () => {
+    const rows = store().history.entries.length;
+    expect(setEnvLight(true)).toBe(true);
+    expect(project().environment.envLight).toBe(true);
+    const entry = store().history.entries.at(-1)!;
+    expect(entry.label).toBe('Set environment light');
+    expect(entry).toMatchObject({ targetKind: 'project', targetId: null, field: 'envLight' });
+    expect(setEnvLight(false)).toBe(true);
+    expect(project().environment.envLight).toBe(false);
+    expect(store().history.entries.length).toBe(rows + 2);
+    store().undo();
+    expect(project().environment.envLight).toBe(true);
+    store().undo();
+    expect('envLight' in project().environment).toBe(false);
+    store().redo();
+    expect(project().environment.envLight).toBe(true);
+  });
+
+  it('does nothing when the environment light already has that value', () => {
+    const rows = store().history.entries.length;
+    // absent counts as off
+    expect(setEnvLight(false)).toBe(false);
+    expect('envLight' in project().environment).toBe(false);
+    setEnvLight(true);
+    expect(setEnvLight(true)).toBe(false);
+    expect(store().history.entries.length).toBe(rows + 1);
+  });
+
+  it('leaves the mood alone when the environment light changes', () => {
+    setMood('evening');
+    setEnvLight(true);
+    expect(project().environment).toEqual({ mood: 'evening', envLight: true });
   });
 
   it('commits a new date and time as one history row', () => {

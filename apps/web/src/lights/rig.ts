@@ -2,6 +2,7 @@ import {
   MOON_TINT,
   kelvinToLinearRgb,
   moonStrength,
+  skyDaylight,
   skyVector,
   sunKelvin,
   sunMoonDirection,
@@ -13,18 +14,35 @@ import { PRESET_KELVIN, type Project } from '@rp/schema';
 
 type Mood = Project['environment']['mood'];
 
-/** The hemisphere light's intensity at mood Day. */
-export const HEMI_BASE = 1.1;
 /**
- * How much of the ambient light each mood keeps. Night is the PRD's "Dim / Night"; the stored
- * name stays `night`.
+ * The hemisphere light's intensity while the environment light is off: a fixed, readable
+ * baseline that does not follow mood or time. With the environment light on there is no ambient.
  */
-export const MOOD_AMBIENT: Record<Mood, number> = { day: 1, evening: 0.25, night: 0.02 };
+export const HEMI_BASE = 1.1;
 /** Directional intensity of the sun at full strength, and of the full moon high in the sky. */
 export const SUN_PEAK = 3.2;
 export const MOON_PEAK = 0.4;
 /** The share of the sun an Evening mood keeps: dim, so the lamps dominate. */
 export const EVENING_SUN = 0.35;
+/**
+ * The share of the sky's daylight each mood keeps. Night is the PRD's "Dim / Night"; the stored
+ * name stays `night`. Evening matches the sun's dimming.
+ */
+export const MOOD_SKY: Record<Mood, number> = { day: 1, evening: EVENING_SUN, night: 0 };
+/** The sky level the full moon gives, against 1 for a clear day. */
+export const MOON_SKY = 0.06;
+/**
+ * Intensity of the light of one reference window (1.2 m by 1.2 m) at sky level 1, in scene units
+ * (candela, like a lamp). It falls off with 1 / distance, so a floor 2.5 m from a window gets
+ * about 1.6 at noon, a little under the Day baseline ambient. A calibration by eye.
+ */
+export const SKY_PEAK = 4;
+export const SKY_REF_AREA = 1.44;
+/** A window's light scales with its glass area, within these multiples of the reference. */
+const SKY_AREA_MIN = 0.5;
+const SKY_AREA_MAX = 3;
+/** Colour temperature of daylight from the open sky. */
+export const SKY_KELVIN = 7500;
 
 export interface DirectionalRig {
   /** False when the light contributes nothing and should not be in the scene. */
@@ -35,9 +53,20 @@ export interface DirectionalRig {
   intensity: number;
 }
 
+/** The light the open sky gives through a window. */
+export interface SkyLevel {
+  /** 0 (none) to 1 (clear day). */
+  level: number;
+  colour: Rgb;
+}
+
+const NO_SKY: SkyLevel = { level: 0, colour: { r: 1, g: 1, b: 1 } };
+
 export interface SkyRig {
-  /** Hemisphere light intensity. */
+  /** Hemisphere light intensity: the fixed baseline when the environment light is off, else 0. */
   ambient: number;
+  /** Sky light for exterior windows; level 0 when the environment light is off. */
+  sky: SkyLevel;
   sun: DirectionalRig;
   moon: DirectionalRig;
   /** The sun's elevation in degrees, or null when the date is unreadable. */
@@ -53,14 +82,62 @@ const OFF: DirectionalRig = {
 };
 
 /**
- * What the sky contributes at an instant: the ambient level for the mood, a sun (warmer and
- * weaker low in the sky, off below the horizon, off in Night, dim in Evening) and a moon. The
- * moon lights the room only when the sun does not: above the horizon, not new, and sun inactive.
+ * The sky's level and colour from the mood, the sun's elevation (null when unknown) and the
+ * moon's strength share (0 to 1). Daylight follows the sun's height, lingering through twilight,
+ * scaled by the mood (none at Night); the moon adds a faint, blue light on top of it. The colour
+ * is the mean of the daylight and moonlight colours, weighted by what each contributes.
  */
-export function skyRig(site: Project['site'], mood: Mood, dateTime: string): SkyRig {
-  const ambient = HEMI_BASE * MOOD_AMBIENT[mood];
+export function skyLevel(mood: Mood, sunElevation: number | null, moonShare: number): SkyLevel {
+  const day = sunElevation === null ? 0 : skyDaylight(sunElevation) * MOOD_SKY[mood];
+  const moon = MOON_SKY * moonShare;
+  const level = Math.min(1, day + moon);
+  if (level <= 0) return NO_SKY;
+  const a = kelvinToLinearRgb(SKY_KELVIN);
+  const b = tintRgb(kelvinToLinearRgb(PRESET_KELVIN.moon), MOON_TINT);
+  const w = day / (day + moon);
+  return {
+    level,
+    colour: { r: a.r * w + b.r * (1 - w), g: a.g * w + b.g * (1 - w), b: a.b * w + b.b * (1 - w) },
+  };
+}
+
+/** Intensity of the sky light of one window of `widthMm` by `heightMm` at a sky level. */
+export function skyOpeningIntensity(level: number, widthMm: number, heightMm: number): number {
+  const area = (widthMm * heightMm) / 1e6 / SKY_REF_AREA;
+  return SKY_PEAK * level * Math.min(SKY_AREA_MAX, Math.max(SKY_AREA_MIN, area));
+}
+
+/**
+ * What the sky contributes at an instant.
+ *
+ * With the environment light off there is no simulation: no sun, moon or sky light, only the
+ * fixed baseline ambient, so the scene is always readable.
+ *
+ * With it on there is no ambient. The sun (warmer and weaker low in the sky, off below the
+ * horizon, off in Night, dim in Evening) and the moon light the room through the real openings,
+ * and `sky` is the level of the light the open sky sends through exterior windows. The moon
+ * lights the room only when the sun does not: above the horizon, not new, and sun inactive.
+ */
+export function skyRig(
+  site: Project['site'],
+  mood: Mood,
+  dateTime: string,
+  envLight: boolean,
+): SkyRig {
+  if (!envLight) {
+    return {
+      ambient: HEMI_BASE,
+      sky: NO_SKY,
+      sun: OFF,
+      moon: OFF,
+      sunElevation: null,
+      moonFraction: 0,
+    };
+  }
   const pos = sunMoonDirection({ ...site, dateTime });
-  if (!pos) return { ambient, sun: OFF, moon: OFF, sunElevation: null, moonFraction: 0 };
+  if (!pos) {
+    return { ambient: 0, sky: NO_SKY, sun: OFF, moon: OFF, sunElevation: null, moonFraction: 0 };
+  }
 
   const sunShare =
     mood === 'night' ? 0 : sunStrength(pos.sun.elevation) * (mood === 'evening' ? EVENING_SUN : 1);
@@ -84,7 +161,14 @@ export function skyRig(site: Project['site'], mood: Mood, dateTime: string): Sky
           intensity: MOON_PEAK * moonShare,
         }
       : OFF;
-  return { ambient, sun, moon, sunElevation: pos.sun.elevation, moonFraction: pos.moon.fraction };
+  return {
+    ambient: 0,
+    sky: skyLevel(mood, pos.sun.elevation, moonShare),
+    sun,
+    moon,
+    sunElevation: pos.sun.elevation,
+    moonFraction: pos.moon.fraction,
+  };
 }
 
 /** Plan extent of the project in mm and the top of its ceilings. */
