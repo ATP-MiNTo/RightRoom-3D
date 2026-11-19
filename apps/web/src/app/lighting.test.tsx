@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
 import { siteClock } from '@rp/geometry';
+import { setEnvLight } from '../lights/actions';
 import { drawWall } from '../store/actions';
 import { useDragStore } from '../store/dragStore';
 import { useProjectStore } from '../store/projectStore';
@@ -182,6 +183,16 @@ describe('Toolbar: Site', () => {
 });
 
 describe('SkyControls', () => {
+  // the sky controls are idle while the environment light is off, so most tests turn it on
+  beforeEach(() => {
+    setEnvLight(true);
+  });
+  const turnOff = () => {
+    act(() => {
+      setEnvLight(false);
+    });
+  };
+
   const setTime = (iso: string) =>
     store().commit('t', (d) => {
       d.site.dateTime = iso;
@@ -244,6 +255,58 @@ describe('SkyControls', () => {
     render(<SkyControls />);
     fireEvent.change(screen.getByTestId('sky-date'), { target: { value: '2026-06-21' } });
     expect(site().dateTime).toBe('2026-06-21T01:00:00.000Z');
+  });
+
+  it('shows an Environment light checkbox with a note and idle controls while it is off', () => {
+    turnOff();
+    render(<SkyControls />);
+    const box = screen.getByTestId<HTMLInputElement>('env-light');
+    expect(box.type).toBe('checkbox');
+    expect(box.checked).toBe(false);
+    expect(screen.getByText('Environment light')).toBeInTheDocument();
+    expect(screen.getByTestId('hint-env-light')).toBeInTheDocument();
+    expect(screen.getByTestId('env-light-note')).toBeInTheDocument();
+    expect(screen.getByTestId('time-of-day')).toBeDisabled();
+    expect(screen.getByTestId('sky-date')).toBeDisabled();
+    for (const m of ['day', 'evening', 'night'])
+      expect(screen.getByTestId(`mood-${m}`)).toBeDisabled();
+  });
+
+  it('turns the environment light on and off with one commit each, enabling the sky controls', () => {
+    turnOff();
+    render(<SkyControls />);
+    const rows = store().history.entries.length;
+    fireEvent.click(screen.getByTestId('env-light'));
+    expect(store().project.environment.envLight).toBe(true);
+    expect(screen.getByTestId('env-light')).toBeChecked();
+    expect(screen.queryByTestId('env-light-note')).toBeNull();
+    expect(screen.getByTestId('time-of-day')).toBeEnabled();
+    expect(screen.getByTestId('sky-date')).toBeEnabled();
+    for (const m of ['day', 'evening', 'night'])
+      expect(screen.getByTestId(`mood-${m}`)).toBeEnabled();
+    expect(store().history.entries.length).toBe(rows + 1);
+    expect(store().history.entries.at(-1)!.label).toBe('Set environment light');
+
+    fireEvent.click(screen.getByTestId('env-light'));
+    expect(store().project.environment.envLight).toBe(false);
+    expect(screen.getByTestId('time-of-day')).toBeDisabled();
+    expect(screen.getByTestId('mood-night')).toBeDisabled();
+    expect(screen.getByTestId('env-light-note')).toBeInTheDocument();
+
+    // undo brings the checkbox back with it
+    act(() => {
+      store().undo();
+    });
+    expect(screen.getByTestId('env-light')).toBeChecked();
+  });
+
+  it('ignores clicks on the mood buttons while the environment light is off', () => {
+    turnOff();
+    render(<SkyControls />);
+    const rows = store().history.entries.length;
+    fireEvent.click(screen.getByTestId('mood-night'));
+    expect(store().project.environment.mood).toBe('day');
+    expect(store().history.entries.length).toBe(rows);
   });
 
   it('switches the mood with one commit each, and marks the current one', () => {

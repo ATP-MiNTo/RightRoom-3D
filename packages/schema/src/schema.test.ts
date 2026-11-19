@@ -4,6 +4,7 @@ import {
   SchemaValidationError,
   checkIntegrity,
   isDoorKind,
+  hasGlass,
   DEFAULT_BEAM_ANGLE,
   DEFAULT_STRIP_LENGTH,
   LAMP_LUMENS,
@@ -123,6 +124,26 @@ describe('parseProject', () => {
     const p = sample();
     p.walls.w1!.thickness = 101;
     expect(() => parseProject(p)).toThrow(/thickness/);
+  });
+
+  it('parses old projects whose environment has only a mood, and leaves the field absent', () => {
+    const p = sample();
+    expect(p.environment).toEqual({ mood: 'day' });
+    const back = parseProject(JSON.parse(JSON.stringify(p)));
+    expect(back.environment).toEqual({ mood: 'day' });
+    expect('envLight' in back.environment).toBe(false);
+    expect(back.schemaVersion).toBe(p.schemaVersion);
+  });
+
+  it('keeps an explicit environment light flag through a round trip, and rejects a non-boolean', () => {
+    for (const envLight of [true, false]) {
+      const p = sample();
+      p.environment.envLight = envLight;
+      expect(parseProject(JSON.parse(JSON.stringify(p))).environment.envLight).toBe(envLight);
+    }
+    const p = sample();
+    p.environment.envLight = 'yes' as never;
+    expect(() => parseProject(p)).toThrow(/envLight/);
   });
 
   it('rejects a newer schema version', () => {
@@ -458,6 +479,15 @@ describe('opening helpers', () => {
     expect(isDoorKind('doubleDoor')).toBe(true);
     expect(isDoorKind('fixedWindow')).toBe(false);
     expect(isDoorKind('casementWindow')).toBe(false);
+  });
+
+  it('gives glass to windows only', () => {
+    expect(hasGlass('fixedWindow')).toBe(true);
+    expect(hasGlass('casementWindow')).toBe(true);
+    expect(hasGlass('slidingWindow')).toBe(true);
+    expect(hasGlass('swingDoor')).toBe(false);
+    expect(hasGlass('slidingDoor')).toBe(false);
+    expect(hasGlass('doubleDoor')).toBe(false);
   });
 
   it('defaults a missing swing to in and a missing hinge to left', () => {

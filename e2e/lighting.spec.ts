@@ -2,10 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   clickAddLamp,
   dragMm,
+  clickAt,
   drawStandardRoom,
   openApp,
   project,
   reloadApp,
+  setEnvLight,
   tool,
   waitSaved,
 } from './helpers';
@@ -48,18 +50,20 @@ test('mood and time of day change the sky and survive a reload', async ({ page }
   await drawStandardRoom(page);
   await clickAddLamp(page, 'table');
   await expect.poll(async () => Object.keys((await project(page)).lights).length).toBe(1);
+  await setEnvLight(page, true);
 
   await page.getByTestId('sky-date').fill('2026-03-03');
   await page.getByTestId('time-of-day').fill('720');
   await expect.poll(async () => (await lighting(page)).sunElevation ?? -90).toBeGreaterThan(40);
   await expect(page.getByTestId('sky-body')).toContainText(/sun/i);
   await expect.poll(async () => (await lighting(page)).sun?.visible).toBe(true);
-  const dayAmbient = (await lighting(page)).ambient!;
+  // with the environment light on there is no ambient, only the sun
+  expect((await lighting(page)).ambient).toBe(0);
 
   await page.getByTestId('mood-night').click();
   await expect.poll(async () => (await project(page)).environment.mood).toBe('night');
-  await expect.poll(async () => (await lighting(page)).ambient!).toBeLessThan(dayAmbient / 10);
-  expect((await lighting(page)).sun?.visible).toBe(false);
+  await expect.poll(async () => (await lighting(page)).sun?.visible).toBe(false);
+  expect((await lighting(page)).ambient).toBe(0);
 
   await page.getByTestId('time-of-day').fill('60');
   await expect.poll(async () => (await lighting(page)).sunElevation ?? 90).toBeLessThan(0);
@@ -70,6 +74,8 @@ test('mood and time of day change the sky and survive a reload', async ({ page }
   await reloadApp(page);
   const again = await project(page);
   expect(again.environment.mood).toBe('night');
+  expect(again.environment.envLight).toBe(true);
+  await expect(page.getByTestId('env-light')).toBeChecked();
   expect(again.site.dateTime).toBe(saved.site.dateTime);
   expect(Object.keys(again.lights)).toHaveLength(1);
   await expect(page.getByTestId('mood-night')).toHaveAttribute('aria-pressed', 'true');
@@ -123,8 +129,10 @@ for (const kind of ['ceiling', 'pendant', 'spot', 'strip', 'floor', 'table', 'wa
     await openApp(page);
     await drawStandardRoom(page);
     const id = await addLamp(page, kind);
+    // environment light on at Night: no ambient, no sun, so only the lamp lights the room
+    await setEnvLight(page, true);
     await page.getByTestId('mood-night').click();
-    await expect.poll(async () => (await lighting(page)).ambient!).toBeLessThan(0.05);
+    await expect.poll(async () => (await lighting(page)).ambient!).toBe(0);
     const l = (await project(page)).lights[id]!;
 
     // the light is at the lamp's anchor (a spot used to start a metre above it, above the ceiling)
@@ -149,7 +157,7 @@ for (const kind of ['ceiling', 'pendant', 'spot', 'strip', 'floor', 'table', 'wa
   });
 }
 
-test('a default ceiling lamp lights the room at Evening and out-shines Day ambient', async ({
+test('a default ceiling lamp lights the room at Evening and holds up against the baseline ambient', async ({
   page,
 }, testInfo) => {
   await openApp(page);
@@ -163,6 +171,13 @@ test('a default ceiling lamp lights the room at Evening and out-shines Day ambie
   ];
   const on = {} as Record<string, number[]>;
   const off = {} as Record<string, number[]>;
+  // the fixed baseline ambient (environment light off), with the lamp off, as the floor reads
+  await page.getByTestId('light-on').uncheck();
+  await expect.poll(async () => (await sceneLamp(page, id)).visible).toBe(false);
+  const baseline = await floor(page, ring);
+  await page.getByTestId('light-on').check();
+  await expect.poll(async () => (await sceneLamp(page, id)).visible).toBe(true);
+  await setEnvLight(page, true);
   for (const mood of ['day', 'evening', 'night'] as const) {
     await page.getByTestId(`mood-${mood}`).click();
     await expect.poll(async () => (await project(page)).environment.mood).toBe(mood);
@@ -188,8 +203,8 @@ test('a default ceiling lamp lights the room at Evening and out-shines Day ambie
   for (const v of lift('evening')) expect(v).toBeGreaterThan(40);
   for (const v of lift('night')) expect(v).toBeGreaterThan(40);
   for (const [i, v] of on.night!.entries()) expect(v).toBeGreaterThan(off.night![i]! * 20 + 30);
-  // and at Day it is still brighter than the Day ambient alone
-  for (const v of lift('day')) expect(v).toBeGreaterThan(10);
+  // and the lamp alone still lights the floor at Day to at least half the fixed baseline ambient
+  for (const [i, v] of on.day!.entries()) expect(v).toBeGreaterThan(baseline[i]! * 0.5);
 });
 
 test('a spot lights the pool below it much brighter than the Day ambient', async ({ page }) => {
@@ -211,6 +226,7 @@ test('a spot aims by tilt and direction: the pool and the target move together',
   await openApp(page);
   await drawStandardRoom(page);
   const id = await addLamp(page, 'spot');
+  await setEnvLight(page, true);
   await page.getByTestId('mood-night').click();
   const l = (await project(page)).lights[id]!;
   const before = await sceneLamp(page, id);
@@ -254,6 +270,7 @@ test('the pendant regression: it lights the floor beneath it at Night and Evenin
   await openApp(page);
   await drawStandardRoom(page);
   const id = await addLamp(page, 'pendant');
+  await setEnvLight(page, true);
   const l = (await project(page)).lights[id]!;
   const l2 = await sceneLamp(page, id);
   expect(l2.type).toBe('SpotLight');
@@ -275,6 +292,7 @@ test('an LED strip takes a length from the panel and from its end handle', async
   await openApp(page);
   await drawStandardRoom(page);
   const id = await addLamp(page, 'strip');
+  await setEnvLight(page, true);
   await page.getByTestId('mood-night').click();
   const l = (await project(page)).lights[id]!;
   const [shortLit] = await floor(page, [[l.position.x + 1400, l.position.z + 200]]);
@@ -408,4 +426,94 @@ test('every kind turns with R and keeps its lumens through a reload', async ({ p
   const again = (await project(page)).lights[id]!;
   expect(again).toMatchObject({ lumens: 1234, yaw: 15 });
   expect('brightness' in again).toBe(false);
+});
+
+test('the Environment light checkbox switches between a fixed ambient and the sky simulation', async ({
+  page,
+}) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  const box = page.getByTestId('env-light');
+
+  // a new project starts off: a readable fixed ambient, no sun, and idle sky controls
+  await expect(box).not.toBeChecked();
+  expect((await project(page)).environment.envLight ?? false).toBe(false);
+  await expect.poll(async () => (await lighting(page)).ambient).toBeGreaterThan(0.5);
+  const baseline = (await lighting(page)).ambient!;
+  expect((await lighting(page)).envLight).toBe(false);
+  expect((await lighting(page)).sun?.visible ?? false).toBe(false);
+  expect((await lighting(page)).moon?.visible ?? false).toBe(false);
+  await expect(page.getByTestId('time-of-day')).toBeDisabled();
+  await expect(page.getByTestId('sky-date')).toBeDisabled();
+  await expect(page.getByTestId('mood-night')).toBeDisabled();
+  await expect(page.getByTestId('env-light-note')).toBeVisible();
+  // the mood does not change a thing while it is off
+  const room = [[3000, 2750]] as [number, number][];
+  const [lit] = await floor(page, room);
+  expect(lit).toBeGreaterThan(40);
+
+  // on: no ambient, so a room with no window and no lamp is dark, and the controls wake up
+  await setEnvLight(page, true);
+  await page.getByTestId('sky-date').fill('2026-03-03');
+  await page.getByTestId('time-of-day').fill('720');
+  await expect.poll(async () => (await lighting(page)).ambient).toBe(0);
+  expect((await lighting(page)).envLight).toBe(true);
+  await expect(page.getByTestId('time-of-day')).toBeEnabled();
+  await expect(page.getByTestId('env-light-note')).toHaveCount(0);
+  await expect.poll(async () => (await lighting(page)).sun?.visible).toBe(true);
+  expect(Object.keys((await lighting(page)).sky)).toHaveLength(0);
+  const [dark] = await floor(page, room);
+  expect(dark).toBeLessThan(lit! / 3);
+  expect(dark).toBeLessThan(15);
+
+  // off again: the baseline is back and the sun is gone, and undo walks back through the toggles
+  await setEnvLight(page, false);
+  await expect.poll(async () => (await lighting(page)).ambient).toBeCloseTo(baseline, 6);
+  expect((await lighting(page)).sun?.visible ?? false).toBe(false);
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('Control+z');
+  await expect(box).toBeChecked();
+});
+
+test('sky light enters only through windows in exterior walls', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await setEnvLight(page, true);
+  await page.getByTestId('sky-date').fill('2026-03-03');
+  await page.getByTestId('time-of-day').fill('720');
+  const sky = async () => (await lighting(page)).sky;
+  // no window, no sky light
+  await expect.poll(async () => (await lighting(page)).sun?.visible).toBe(true);
+  expect(Object.keys(await sky())).toHaveLength(0);
+
+  // a door is opaque: no sky light
+  await tool(page, 'opening');
+  await page.getByTestId('opening-type').selectOption('swingDoor');
+  await clickAt(page, 2000, 1000);
+  await expect.poll(async () => Object.keys((await project(page)).openings).length).toBe(1);
+  expect(Object.keys(await sky())).toHaveLength(0);
+
+  // a window in the exterior wall gives one shadow-casting light, aimed into the room
+  await page.getByTestId('opening-type').selectOption('fixedWindow');
+  await clickAt(page, 4000, 1000);
+  await expect.poll(async () => Object.keys(await sky()).length).toBe(1);
+  const [light] = Object.values(await sky());
+  expect(light!.visible).toBe(true);
+  expect(light!.castShadow).toBe(true);
+  expect(light!.intensity).toBeGreaterThan(1);
+  // the plan's top wall is y = 1000, the room is below it: the light is at the wall, the aim is +y
+  expect(light!.at[2]! * 1000).toBeGreaterThan(950);
+  expect(light!.at[2]! * 1000).toBeLessThan(1050);
+  expect(light!.aim[2]!).toBeGreaterThan(light!.at[2]!);
+
+  // night mood: no sun, no sky, no light
+  await page.getByTestId('mood-night').click();
+  await expect.poll(async () => Object.keys(await sky()).length).toBe(0);
+  await page.getByTestId('mood-day').click();
+  await expect.poll(async () => Object.keys(await sky()).length).toBe(1);
+
+  // switching the environment light off drops the sky light and restores the baseline ambient
+  await setEnvLight(page, false);
+  await expect.poll(async () => Object.keys(await sky()).length).toBe(0);
+  await expect.poll(async () => (await lighting(page)).ambient).toBeGreaterThan(0.5);
 });

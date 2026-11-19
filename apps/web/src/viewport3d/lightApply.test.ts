@@ -20,12 +20,47 @@ import {
   applyDirectional,
   applyLamp,
   applyShadowType,
+  applySky,
   disposeShadow,
   makeLampLight,
+  makeSkyLight,
   writeCone,
 } from './lightApply';
 
 const WHITE = { r: 1, g: 1, b: 1 };
+
+describe('window sky light', () => {
+  it('is a wide, soft spot at the origin of its own space, with a decay that is gentle', () => {
+    const l = makeSkyLight();
+    expect(l).toBeInstanceOf(SpotLight);
+    expect(l.position.toArray()).toEqual([0, 0, 0]);
+    expect((l.angle * 180) / Math.PI).toBeCloseTo(60, 9);
+    expect(l.penumbra).toBeGreaterThan(0.3);
+    expect(l.decay).toBe(1);
+    expect(l.shadow.camera.near).toBeLessThan(0.1);
+  });
+
+  it('writes colour and intensity, and casts a shadow only while lit', () => {
+    const l = makeSkyLight();
+    applySky(l, { r: 0.5, g: 0.6, b: 1 }, 2, QUALITY_LEVELS[3]);
+    expect(l.intensity).toBe(2);
+    expect(l.visible).toBe(true);
+    expect(l.castShadow).toBe(true);
+    expect([l.color.r, l.color.g, l.color.b]).toEqual([0.5, 0.6, 1]);
+    applySky(l, WHITE, 0, QUALITY_LEVELS[3]);
+    expect(l.visible).toBe(false);
+    expect(l.castShadow).toBe(false);
+  });
+
+  it('caps its shadow map like a lamp and follows the quality filter radius', () => {
+    const l = makeSkyLight();
+    applySky(l, WHITE, 1, QUALITY_LEVELS[1]);
+    expect(l.shadow.mapSize.x).toBe(512);
+    applySky(l, WHITE, 1, QUALITY_LEVELS[5]);
+    expect(l.shadow.mapSize.x).toBe(LAMP_SHADOW_MAX);
+    expect(l.shadow.radius).toBe(QUALITY_LEVELS[5].radius);
+  });
+});
 
 describe('applyLamp', () => {
   it('writes colour and intensity, and shows the light only while it is strong enough', () => {

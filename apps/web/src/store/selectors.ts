@@ -22,4 +22,7 @@ export const useCeilingIds = () =>
 export const useRoomIds = () => useProjectStore(useShallow((s) => Object.keys(s.project.rooms)));
 export const useObjectIds = () =>
   useProjectStore(useShallow((s) => Object.keys(s.project.objects)));
+/** Whether the realistic environment light is on (absent in the project means off). */
+export const useEnvLight = () => useProjectStore((s) => s.project.environment.envLight ?? false);
+
 export const useLightIds = () => useProjectStore(useShallow((s) => Object.keys(s.project.lights)));

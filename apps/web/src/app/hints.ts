@@ -151,10 +151,14 @@ export const HINTS = {
     'Degrees east of Greenwich, from -180 to 180; it sets the site clock, one hour for every 15 degrees.',
   'site-north':
     'How far north lies clockwise from the top of the plan, from 0 to 360 degrees; at 0 north is up the plan and the morning sun is on its right.',
-  'time-of-day': 'The time on the site clock; drag it to move the sun and moon across the sky.',
-  'sky-date': 'The date on the site clock, which sets how high and how long the sun runs.',
+  'env-light':
+    'On, only the sun, moon and sky through exterior windows light a room, so one with none is dark; off, every room has a fixed light and the sky controls are idle.',
+  'time-of-day':
+    'The time on the site clock; drag it to move the sun and moon across the sky (Environment light on).',
+  'sky-date':
+    'The date on the site clock, which sets how high and how long the sun runs (Environment light on).',
   'sky-mood':
-    'How much ambient light the room keeps: Day all of it, Evening a quarter with the sun dimmed, Night almost none, so only the moon and lamps light it.',
+    'How bright the sun and sky are: Day full, Evening dimmed, Night no sun, so only the moon and lamps light a room (Environment light on).',
 
   'length-mode':
     'Room face measures a wall between the room-side faces, like a tape; Centre line measures from corner point to corner point.',

@@ -5,6 +5,7 @@ import {
   moonStrength,
   siteClock,
   siteOffsetHours,
+  skyDaylight,
   skyVector,
   sunKelvin,
   sunMoonDirection,
@@ -140,6 +141,15 @@ describe('strength and colour', () => {
     expect(sunKelvin(40)).toBe(5600);
     expect(sunKelvin(90)).toBe(5600);
     expect(sunKelvin(20)).toBeGreaterThan(sunKelvin(5));
+  });
+
+  it('keeps some sky daylight until 6 degrees below the horizon', () => {
+    expect(skyDaylight(-10)).toBe(0);
+    expect(skyDaylight(-6)).toBe(0);
+    expect(skyDaylight(0)).toBeGreaterThan(0.15);
+    expect(skyDaylight(0)).toBeGreaterThan(sunStrength(0));
+    expect(skyDaylight(15)).toBe(1);
+    expect(skyDaylight(60)).toBe(1);
   });
 
   it('gives the moon no strength below the horizon or when new, more when fuller', () => {

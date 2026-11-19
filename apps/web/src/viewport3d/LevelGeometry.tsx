@@ -14,8 +14,11 @@ export const SURFACES = {
   glass: {
     name: 'glass',
     material: {
-      color: '#9fc6e0',
-      roughness: 0.1,
+      // Dull and dark enough not to glow: glass is not metal, and a low roughness would turn the
+      // sun and lamps into a bright specular patch on the pane.
+      color: '#7fa3bd',
+      metalness: 0,
+      roughness: 0.35,
       transparent: true,
       opacity: 0.3,
       side: DoubleSide,
@@ -49,7 +52,7 @@ type FixedKey = (typeof FIXED)[number];
 type SurfaceKey = GroupedKey | FixedKey;
 
 const NO_CAST: ReadonlySet<SurfaceKey> = new Set(['glass', 'floor', 'swing']);
-const NO_RECEIVE: ReadonlySet<SurfaceKey> = new Set(['glass', 'swing']);
+const NO_RECEIVE: ReadonlySet<SurfaceKey> = new Set(['swing']);
 
 /** Shows or hides a mesh without touching its geometry. */
 function setVisible(mesh: Mesh, visible: boolean): void {
@@ -108,8 +111,9 @@ export function createSurfaces(): Surfaces {
     const { name, material } = SURFACES[key];
     const mesh = new Mesh(undefined, new MeshStandardMaterial(material));
     mesh.name = name;
-    // Glass lets light through and the door swing overlay is not a surface; floors only receive,
-    // as nothing lies under them.
+    // Glass casts nothing, so light still passes through the hole, but it receives shadows, so a
+    // pane the ceiling or walls shade does not light up; the door swing overlay is not a surface;
+    // floors only receive, as nothing lies under them.
     mesh.castShadow = !NO_CAST.has(key);
     mesh.receiveShadow = !NO_RECEIVE.has(key);
     group.add(mesh);

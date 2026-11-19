@@ -54,6 +54,7 @@ Web UI:
 
 Workers:
 
+- [skyOpenings.ts](../../packages/geometry/src/skyOpenings.ts) - `skyOpenings`: the windows in exterior walls, as the points the sky light shines from (see [environment-lighting.md](environment-lighting.md)). [openings.ts](../../packages/schema/src/openings.ts) `hasGlass` says which kinds carry glass.
 - [geometryClient.ts](../../apps/web/src/viewport3d/geometryClient.ts) (`sliceOf`) - openings per wall and every swing door; [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - trim, glass and door swing meshes.
 
 ## Key flows
@@ -84,10 +85,10 @@ Workers:
 - [OpeningGaps.test.tsx](../../apps/web/src/plan2d/OpeningGaps.test.tsx) - the gap dimensions, selected and dragged.
 - [openingDrag.test.ts](../../packages/geometry/src/openingDrag.test.ts) - the clamp and axis projection.
 - [selectOpening.test.ts](../../apps/web/src/plan2d/tools/selectOpening.test.ts) - one commit per drag, undo, cancel, grid snap.
-- [schema.test.ts](../../packages/schema/src/schema.test.ts) - "opening helpers", "opening kind fields" (table, defaults, zod round trip, integrity).
+- [schema.test.ts](../../packages/schema/src/schema.test.ts) - "opening helpers" (including `hasGlass`), "opening kind fields" (table, defaults, zod round trip, integrity).
 - [PropertiesPanel.test.tsx](../../apps/web/src/app/PropertiesPanel.test.tsx) - "opening delete button", "opening panel fields" (the fields shown per kind) and "opening gap fields".
 - [objects.test.ts](../../packages/geometry/src/objects.test.ts) - "collision" covers `swingZone` (including the leaf option) and `collisionFlags`.
-- [swingSectors.test.ts](../../packages/geometry/src/swingSectors.test.ts) - the sector builder. [geometryCore.test.ts](../../apps/web/src/workers/geometryCore.test.ts) - the swing mesh built alone or with the level. [meshCache.test.ts](../../apps/web/src/viewport3d/meshCache.test.ts) - the level keeping its identity while swings are replaced. [doorSwings.test.ts](../../apps/web/src/store/doorSwings.test.ts) - the stored preference. [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - the surface and visibility following the toggle.
+- [skyOpenings.test.ts](../../packages/geometry/src/skyOpenings.test.ts) - which openings count as exterior windows. [swingSectors.test.ts](../../packages/geometry/src/swingSectors.test.ts) - the sector builder. [geometryCore.test.ts](../../apps/web/src/workers/geometryCore.test.ts) - the swing mesh built alone or with the level. [meshCache.test.ts](../../apps/web/src/viewport3d/meshCache.test.ts) - the level keeping its identity while swings are replaced. [doorSwings.test.ts](../../apps/web/src/store/doorSwings.test.ts) - the stored preference. [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - the surface and visibility following the toggle.
 - [openingLayout.test.ts](../../packages/geometry/src/openingLayout.test.ts) - leaf and panel layouts.
 - [walls.test.ts](../../packages/geometry/src/walls.test.ts) - "opening kinds in 3D": parts, widths and offsets per kind.
 - [OpeningSymbol.test.tsx](../../apps/web/src/plan2d/OpeningSymbol.test.tsx) - the plan symbol elements per kind.
@@ -95,6 +96,7 @@ Workers:
 
 ## Known gaps and decisions
 
+- Glass and light. Only windows carry glass (`hasGlass`: fixed, casement and sliding windows); every door leaf is an opaque slab. In 3D the glass receives shadows but does not cast them, so light still passes through the hole. With the Environment light on, each window in an exterior wall (a wall with a room on exactly one face) gets a sky light that lights the room behind it; a window or door in an interior wall lets none in, and a door never does. The sun and moon pass through any hole that the walls and ceilings leave open.
 - No overlap check between openings on one wall.
 - 3D draws every kind closed; there is no open state.
 - Panels do not overlap in plan or 3D; they only differ by lane.

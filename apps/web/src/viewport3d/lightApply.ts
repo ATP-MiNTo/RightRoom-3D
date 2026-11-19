@@ -46,6 +46,39 @@ export function makeLampLight(kind: LightKind): LampLight {
   return l;
 }
 
+/** Full cone angle of a window's sky light, degrees. */
+const SKY_CONE_DEG = 120;
+
+/**
+ * The sky light of one window: a wide, soft spot at the opening, aimed into the room. It casts a
+ * shadow, so the walls and ceiling confine it to the room behind the window.
+ */
+export function makeSkyLight(): SpotLight {
+  const l = new SpotLight(0xffffff, 0, 0, ((SKY_CONE_DEG / 2) * Math.PI) / 180, 0.5, 1);
+  l.position.set(0, 0, 0);
+  l.shadow.bias = -0.0005;
+  l.shadow.normalBias = 0.02;
+  // the light sits in the wall's own thickness, so geometry very close to it must still cast
+  l.shadow.camera.near = 0.05;
+  l.shadow.camera.far = 30;
+  return l;
+}
+
+/** Writes a window's sky colour, intensity and shadow settings into its light. */
+export function applySky(
+  light: SpotLight,
+  colour: Rgb,
+  intensity: number,
+  spec: QualitySpec,
+): void {
+  light.color.setRGB(colour.r, colour.g, colour.b, LinearSRGBColorSpace);
+  light.intensity = intensity;
+  light.visible = intensity > 0;
+  light.castShadow = light.visible;
+  setShadowSize(light, Math.min(spec.shadowMap, LAMP_SHADOW_MAX));
+  light.shadow.radius = spec.radius;
+}
+
 /** Gives a light's shadow map a size, discarding the old map when the size changed. */
 function setShadowSize(light: DirectionalLight | PointLight | SpotLight, size: number): void {
   if (light.shadow.mapSize.x === size) return;

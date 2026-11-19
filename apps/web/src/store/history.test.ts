@@ -17,8 +17,16 @@ import {
   setWallTrim,
   updateOpening,
 } from './actions';
-import { addLight, setDateTime, setLightKelvin, setMood, setSite } from '../lights/actions';
+import {
+  addLight,
+  setDateTime,
+  setEnvLight,
+  setLightKelvin,
+  setMood,
+  setSite,
+} from '../lights/actions';
 import { describeEntry } from './history';
+import { formatHistoryRow } from './historyFormat';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
 import {
@@ -309,6 +317,26 @@ describe('describeEntry on lights and the sky', () => {
     expect(last().field).toMatch(/^site\.|lat|lng/);
     setDateTime('2026-06-21T05:00:00.000Z');
     expect(last().targetId).toBeNull();
+  });
+
+  it('records the environment light as a project-level row, and prints its label', () => {
+    setEnvLight(true);
+    expect(last()).toMatchObject({
+      targetKind: 'project',
+      targetId: null,
+      field: 'envLight',
+      before: null,
+      after: true,
+      label: 'Set environment light',
+    });
+    setEnvLight(false);
+    expect(last()).toMatchObject({ field: 'envLight', before: true, after: false });
+    // a project-level row has no name, so the history menu shows the action label
+    expect(formatHistoryRow(last(), {}).text).toBe('Set environment light');
+    store().undo();
+    expect(store().project.environment.envLight).toBe(true);
+    store().undo();
+    expect('envLight' in store().project.environment).toBe(false);
   });
 });
 

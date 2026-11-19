@@ -268,6 +268,18 @@ export function setMood(mood: Project['environment']['mood']): boolean {
   });
 }
 
+/**
+ * Turns the realistic environment light on or off, as one history row. Off (the default, field
+ * absent) lights every room with a fixed baseline; on, only the sun, moon and the sky through
+ * exterior windows do.
+ */
+export function setEnvLight(on: boolean): boolean {
+  if ((state().project.environment.envLight ?? false) === on) return false;
+  return state().commit('Set environment light', (d) => {
+    d.environment.envLight = on;
+  });
+}
+
 /** Sets the instant the sun and moon are drawn for (one commit; a drag previews it first). */
 export function setDateTime(dateTime: string): boolean {
   return state().commit('Set date and time', (d) => {

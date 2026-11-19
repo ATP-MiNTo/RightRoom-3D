@@ -1,4 +1,6 @@
+import type { SkyOpening } from '@rp/geometry';
 import type { Id } from '@rp/schema';
+import { toMetres } from '@rp/units';
 
 export interface CasterCandidate {
   id: Id;
@@ -50,4 +52,41 @@ export function sameSet(a: ReadonlySet<Id>, b: ReadonlySet<Id>): boolean {
   if (a.size !== b.size) return false;
   for (const x of a) if (!b.has(x)) return false;
   return true;
+}
+
+/** The most window lights that cast shadows at once, whatever the quality level. */
+export const SKY_LIGHT_MAX = 8;
+
+/**
+ * How many window lights may cast shadows at a quality level: half of what the sun and moon leave
+ * of the level's caster cap, rounded up, so lamps keep the rest, and never fewer than one, so a
+ * room lit by a window is not left dark at the lowest level (which can therefore go one light
+ * over the cap). At most `SKY_LIGHT_MAX`.
+ */
+export function skyCap(casters: number, sunMoonActive: number): number {
+  return Math.min(SKY_LIGHT_MAX, Math.max(1, Math.ceil((casters - sunMoonActive) / 2)));
+}
+
+/**
+ * Picks the `cap` window lights nearest the orbit target (metres). Equal distances keep the
+ * previous choice, then fall back to id order, like `chooseCasters`.
+ */
+export function chooseSkyOpenings(
+  openings: readonly SkyOpening[],
+  target: { x: number; y: number; z: number },
+  cap: number,
+  previous: ReadonlySet<Id>,
+): Set<Id> {
+  return chooseCasters(
+    openings.map((o) => ({
+      id: o.id,
+      strength: 1,
+      x: toMetres(o.x),
+      y: toMetres(o.z),
+      z: toMetres(o.y),
+    })),
+    target,
+    cap,
+    previous,
+  );
 }

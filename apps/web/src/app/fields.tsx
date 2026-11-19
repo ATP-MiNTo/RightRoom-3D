@@ -239,6 +239,7 @@ interface SliderFieldProps {
   format?: (v: number) => string;
   testId?: string;
   hint?: HintKey;
+  disabled?: boolean;
 }
 
 /**
@@ -258,6 +259,7 @@ export function SliderField({
   format,
   testId,
   hint,
+  disabled,
 }: SliderFieldProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -305,6 +307,7 @@ export function SliderField({
         max={max}
         step={step}
         value={shown}
+        disabled={disabled}
         onChange={(e) => {
           // React also reports the release as a change; only the live moves are previews
           if (e.nativeEvent.type !== 'input') return;

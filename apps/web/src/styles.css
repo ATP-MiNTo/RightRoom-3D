@@ -288,6 +288,12 @@ main[data-layout-mode='split'] {
   grid-template-columns: 4em 1fr auto;
   margin: 1px 0;
 }
+.sky-env {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
 .sky-body {
   justify-self: end;
   color: var(--muted);

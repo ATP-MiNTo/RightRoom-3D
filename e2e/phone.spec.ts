@@ -53,6 +53,10 @@ test('a phone gets a view-only 3D view that fits the screen', async ({ page }) =
 test('the time slider moves the sun on a phone', async ({ page }) => {
   await openPhone(page);
   const lighting = () => page.evaluate(() => window.__RP_TEST__.lighting());
+  // the sky controls are idle until the environment light is on
+  await expect(page.getByTestId('time-of-day')).toBeDisabled();
+  await page.getByTestId('env-light').check();
+  await expect(page.getByTestId('time-of-day')).toBeEnabled();
   await page.getByTestId('sky-date').fill('2026-03-03');
   await page.getByTestId('time-of-day').fill('720');
   await expect.poll(async () => (await lighting()).sunElevation ?? -90).toBeGreaterThan(40);

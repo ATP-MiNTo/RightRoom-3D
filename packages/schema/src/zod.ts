@@ -179,7 +179,10 @@ export const projectSchema = z.object({
   objects: z.record(z.string(), objectSchema),
   parts: z.record(z.string(), partSchema),
   lights: z.record(z.string(), lightSchema),
-  environment: z.object({ mood: z.enum(['day', 'evening', 'night']) }),
+  environment: z.object({
+    mood: z.enum(['day', 'evening', 'night']),
+    envLight: z.boolean().optional(),
+  }),
 });
 
 const makerBase = {
