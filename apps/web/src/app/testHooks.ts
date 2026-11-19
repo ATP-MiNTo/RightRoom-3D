@@ -83,17 +83,21 @@ export function installTestHooks(): void {
         ambient: skyLights.hemi?.intensity ?? null,
         // the window lights as rendered, by opening id (metres, as the renderer last saw them)
         sky: Object.fromEntries(
-          [...skySpots].map(([id, l]) => [
-            id,
-            {
-              visible: l.visible,
-              intensity: l.intensity,
-              castShadow: l.castShadow,
-              color: [l.color.r, l.color.g, l.color.b],
-              at: new Vector3().setFromMatrixPosition(l.matrixWorld).toArray(),
-              aim: new Vector3().setFromMatrixPosition(l.target.matrixWorld).toArray(),
-            },
-          ]),
+          [...skySpots].map(([id, l]) => {
+            // the scene renders on demand, so a new light may not have had its world matrix set
+            l.parent?.updateWorldMatrix(true, true);
+            return [
+              id,
+              {
+                visible: l.visible,
+                intensity: l.intensity,
+                castShadow: l.castShadow,
+                color: [l.color.r, l.color.g, l.color.b],
+                at: new Vector3().setFromMatrixPosition(l.matrixWorld).toArray(),
+                aim: new Vector3().setFromMatrixPosition(l.target.matrixWorld).toArray(),
+              },
+            ];
+          }),
         ),
         sun: dir(skyLights.sun),
         moon: dir(skyLights.moon),
