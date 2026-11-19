@@ -1,4 +1,5 @@
 import { useProjectStore } from '../store/projectStore';
+import { AppVersion } from './AppVersion';
 import { QualitySelect } from './LightingMenu';
 import { ThemeSwitch } from './ThemeSwitch';
 import { ViewportModule } from './ViewportModule';
@@ -23,9 +24,12 @@ export function PhoneShell() {
       <div className="phone-view viewport" data-testid="phone-view">
         <ViewportModule viewOnly />
       </div>
-      <p className="phone-status" role="status">
-        View only on phones. Open on a larger screen to edit.
-      </p>
+      <div className="phone-bottom">
+        <p className="phone-status" role="status">
+          View only on phones. Open on a larger screen to edit.
+        </p>
+        <AppVersion />
+      </div>
     </div>
   );
 }

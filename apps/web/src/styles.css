@@ -509,6 +509,12 @@ footer {
   color: var(--muted);
   margin: 4px 0;
 }
+.app-version {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
 .narrow-note {
   display: none;
   margin: 0;
@@ -1423,11 +1429,19 @@ fieldset {
   /* the orbit gestures stay with the canvas, not the page */
   touch-action: none;
 }
-.phone-status {
-  margin: 0;
-  padding: 4px 10px;
+.phone-bottom {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-right: 10px;
   background: var(--panel);
   border-top: 1px solid var(--line);
+}
+.phone-status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 10px;
   font-size: 12px;
 }
 @media (max-width: 767px) {
