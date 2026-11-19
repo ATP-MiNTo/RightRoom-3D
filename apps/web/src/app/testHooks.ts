@@ -13,7 +13,7 @@ import { lampClientPoint } from '../viewport3d/MoveLamp3d';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
 import { lampLights, sceneProbe, skyLights, skySpots } from '../viewport3d/lightRegistry';
-import { materialGroupsInfo } from '../viewport3d/LevelGeometry';
+import { glassGroupsInfo, materialGroupsInfo } from '../viewport3d/LevelGeometry';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
 import { screenToMm, mmToScreen, usePlanView } from '../plan2d/viewStore';
@@ -169,6 +169,8 @@ export function installTestHooks(): void {
     },
     /** The 3D material groups of walls, floors and ceilings: surface, material key, colour, texture and its repeat. */
     materialGroups: materialGroupsInfo,
+    /** The window pane groups: opacity bucket, material opacity, depth write and shadow flags. */
+    glassGroups: glassGroupsInfo,
     /** Colours and roughness of the rendered meshes of an object, one entry per part mesh. */
     objectColors: (id: string) => {
       const g = objectGroups.get(id);

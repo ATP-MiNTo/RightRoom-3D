@@ -1,4 +1,12 @@
-import { isDoorKind, type Id, type Opening, type Vec3 } from '@rp/schema';
+import {
+  isDoorKind,
+  openingHinge,
+  openingOpacity,
+  opacityBucket,
+  type Id,
+  type Opening,
+  type Vec3,
+} from '@rp/schema';
 import type { Mm } from '@rp/units';
 import { wallShape, type Topology, type WallShape } from './footprints';
 import { stitchRects, subtractHoles } from './holes';
@@ -22,6 +30,7 @@ export interface OpeningIn {
   leafSplit?: Opening['leafSplit'];
   panels?: Opening['panels'];
   fixedPanel?: Opening['fixedPanel'];
+  opacity?: Opening['opacity'];
 }
 
 export interface FaceTrim {
@@ -50,7 +59,13 @@ export interface WallChunk {
    */
   wall: Record<string, MeshData>;
   trim: MeshData;
-  glass: MeshData;
+  /** Door knobs and handles, drawn in a metal colour. */
+  hardware: MeshData;
+  /**
+   * The window panes grouped by opacity bucket (the percent as a string, see `opacityBucket`).
+   * Only groups that have triangles are present.
+   */
+  glass: Record<string, MeshData>;
   pieces: WallPiece[];
 }
 
@@ -68,6 +83,11 @@ const LEAF_THICKNESS = 40;
 /** Casement sash bar width, and how far a sliding panel's lane sits off the centre line. */
 const SASH_BAR = 45;
 const LANE_OFFSET = 30;
+/** A door knob is a square box this big, centred this high and this far in from the free edge. */
+const KNOB_SIZE = 50;
+const KNOB_PROTRUDE = 25;
+const KNOB_HEIGHT = 1000;
+const KNOB_INSET = 60;
 
 /** Box in wall space: u along the centre line, s across (+ = left normal), h up. */
 function addWallBox(
@@ -125,7 +145,14 @@ export function buildWallChunk(
   const rightKey = input.materials?.right ?? NO_MATERIAL;
   const leftKey = input.materials?.left ?? NO_MATERIAL;
   const trim = new MeshBuilder();
-  const glass = new MeshBuilder();
+  const hardware = new MeshBuilder();
+  const glassBuilders = new Map<string, MeshBuilder>();
+  const glassFor = (o: OpeningIn): MeshBuilder => {
+    const key = String(opacityBucket(openingOpacity(o)));
+    let b = glassBuilders.get(key);
+    if (!b) glassBuilders.set(key, (b = new MeshBuilder()));
+    return b;
+  };
   const holes = input.openings.map(holeOf);
   const gw = g.walls[wallId]!;
   const joined = (nodeId: Id): boolean => (topo.get(nodeId)?.length ?? 0) > 1;
@@ -178,19 +205,38 @@ export function buildWallChunk(
       h0: number,
       h1: number,
     ) => addWallBox(b, shape, u0, u1, c - thick / 2, c + thick / 2, h0, h1);
+    // A knob on both faces of a leaf: one box through it, near the free edge `edge`, which is at
+    // the high-u end of the leaf when `dir` is 1 and at the low-u end when it is -1. Leaves too
+    // narrow for it, or too short, go without.
+    const knob = (edge: number, dir: 1 | -1, width: number, c: number, h0: number, h1: number) => {
+      if (width < KNOB_SIZE + 2 * KNOB_INSET || h1 - h0 < KNOB_SIZE) return;
+      const u = edge - dir * (KNOB_INSET + KNOB_SIZE / 2);
+      const half = KNOB_SIZE / 2;
+      const y = Math.min(Math.max(KNOB_HEIGHT, h0 + half), h1 - half);
+      const reach = LEAF_THICKNESS / 2 + KNOB_PROTRUDE;
+      addWallBox(hardware, shape, u - half, u + half, c - reach, c + reach, y - half, y + half);
+    };
     // how far a second lane sits from the centre line, keeping the thicker slab inside the frame
     const lane = (thick: number): number => Math.max(0, Math.min(LANE_OFFSET, (fd - thick) / 2));
     if (o.kind === 'doubleDoor') {
       const [first, second] = doubleDoorLeaves(o, hi - lo);
       for (const l of [first, second])
         leaf(lo + l.u0, lo + l.u1, 0, LEAF_THICKNESS, trim, h.h0, top);
+      // the knobs sit at the meeting edge, away from both hinges
+      knob(lo + first.u1, 1, first.u1 - first.u0, 0, h.h0, top);
+      knob(lo + second.u0, -1, second.u1 - second.u0, 0, h.h0, top);
     } else if (o.kind === 'slidingDoor' || o.kind === 'slidingWindow') {
       const isDoor = o.kind === 'slidingDoor';
       const thick = isDoor ? LEAF_THICKNESS : GLASS_THICKNESS;
-      const b = isDoor ? trim : glass;
+      const b = isDoor ? trim : glassFor(o);
       const lo0 = isDoor ? h.h0 : h.h0 + fw;
-      for (const p of slidingPanels(o, hi - lo))
-        leaf(lo + p.u0, lo + p.u1, (p.lane === 0 ? -1 : 1) * lane(thick), thick, b, lo0, top);
+      for (const p of slidingPanels(o, hi - lo)) {
+        const c = (p.lane === 0 ? -1 : 1) * lane(thick);
+        leaf(lo + p.u0, lo + p.u1, c, thick, b, lo0, top);
+        // a handle on the leading edge of a panel that slides
+        if (isDoor && !p.fixed)
+          knob(lo + (p.slides < 0 ? p.u0 : p.u1), p.slides < 0 ? -1 : 1, p.u1 - p.u0, c, lo0, top);
+      }
     } else if (o.kind === 'casementWindow') {
       // a sash frame inside the frame, with the glass inside the sash
       const bar = SASH_BAR;
@@ -199,11 +245,14 @@ export function buildWallChunk(
       leaf(hi - bar, hi, 0, LEAF_THICKNESS, trim, y0, top);
       leaf(lo + bar, hi - bar, 0, LEAF_THICKNESS, trim, y0, y0 + bar);
       leaf(lo + bar, hi - bar, 0, LEAF_THICKNESS, trim, top - bar, top);
-      leaf(lo + bar, hi - bar, 0, GLASS_THICKNESS, glass, y0 + bar, top - bar);
+      leaf(lo + bar, hi - bar, 0, GLASS_THICKNESS, glassFor(o), y0 + bar, top - bar);
     } else if (door) {
       leaf(lo, hi, 0, LEAF_THICKNESS, trim, h.h0, top);
+      // the knob is on the side away from the hinge: the hinge is at the wall-start end for 'left'
+      const left = openingHinge(o) === 'left';
+      knob(left ? hi : lo, left ? 1 : -1, hi - lo, 0, h.h0, top);
     } else {
-      leaf(lo, hi, 0, GLASS_THICKNESS, glass, h.h0 + fw, top);
+      leaf(lo, hi, 0, GLASS_THICKNESS, glassFor(o), h.h0 + fw, top);
     }
   }
 
@@ -249,5 +298,10 @@ export function buildWallChunk(
     const mesh = b.build();
     if (mesh.indices.length > 0) wall[key] = mesh;
   }
-  return { wallId, wall, trim: trim.build(), glass: glass.build(), pieces };
+  const glass: Record<string, MeshData> = {};
+  for (const [key, b] of glassBuilders) {
+    const mesh = b.build();
+    if (mesh.indices.length > 0) glass[key] = mesh;
+  }
+  return { wallId, wall, trim: trim.build(), hardware: hardware.build(), glass, pieces };
 }

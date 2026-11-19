@@ -197,9 +197,12 @@ describe('level surface shadows', () => {
   syncGroups(s, 'ceiling', { [NO_MATERIAL]: quad() });
   const first = (surface: 'wall' | 'floor' | 'ceiling') => [...s.groups[surface].values()][0]!;
 
-  it('lets glass receive shadows but not cast them, so light passes through the hole yet does not light a shaded pane', () => {
-    expect(s.fixed.glass.castShadow).toBe(false);
-    expect(s.fixed.glass.receiveShadow).toBe(true);
+  it('lets thin glass receive shadows but not cast them, so light passes through the hole yet does not light a shaded pane', () => {
+    const pane = createSurfaces();
+    syncGroups(pane, 'glass', { '0': quad() });
+    const [clear] = pane.groups.glass.values();
+    expect(clear!.castShadow).toBe(false);
+    expect(clear!.receiveShadow).toBe(true);
   });
 
   it('keeps glass dull and dark so it does not read as a bright patch', () => {
@@ -229,5 +232,80 @@ describe('level surface shadows', () => {
   it('lets floors receive only: nothing lies under them, and casting would cause acne', () => {
     expect(first('floor').castShadow).toBe(false);
     expect(first('floor').receiveShadow).toBe(true);
+  });
+});
+
+describe('window glass groups', () => {
+  const quad = () => polygonMesh(room, 0, 'up');
+  const group = (s: ReturnType<typeof createSurfaces>, key: string) => s.groups.glass.get(key)!;
+  const material = (s: ReturnType<typeof createSurfaces>, key: string) =>
+    group(s, key).material as MeshStandardMaterial;
+
+  it('makes one mesh and material per opacity bucket, lazily, and removes an emptied bucket', () => {
+    const s = createSurfaces();
+    expect([...s.groups.glass.keys()]).toEqual([]);
+    syncGroups(s, 'glass', { '0': quad(), '50': quad(), '100': quad() });
+    expect([...s.groups.glass.keys()].sort()).toEqual(['0', '100', '50']);
+    expect(material(s, '0')).not.toBe(material(s, '50'));
+    const dropped = group(s, '50');
+    const spy = vi.spyOn(dropped.geometry, 'dispose');
+    syncGroups(s, 'glass', { '0': quad(), '100': quad() });
+    expect([...s.groups.glass.keys()].sort()).toEqual(['0', '100']);
+    expect(spy).toHaveBeenCalled();
+    expect(s.group.children).toContain(group(s, '0'));
+    expect(s.group.children).not.toContain(dropped);
+  });
+
+  it('keeps the existing mesh when a bucket is synced again', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'glass', { '30': quad() });
+    const first = group(s, '30');
+    syncGroups(s, 'glass', { '30': quad() });
+    expect(group(s, '30')).toBe(first);
+  });
+
+  it('maps the bucket to the pane opacity: 0.3 clear, solid at 100', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'glass', { '0': quad(), '50': quad(), '100': quad() });
+    expect(material(s, '0').opacity).toBeCloseTo(0.3, 9);
+    expect(material(s, '50').opacity).toBeCloseTo(0.65, 9);
+    expect(material(s, '100').opacity).toBeCloseTo(1, 9);
+    expect(material(s, '0').transparent).toBe(true);
+  });
+
+  it('writes depth only for a solid pane', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'glass', { '0': quad(), '95': quad(), '100': quad() });
+    expect(material(s, '0').depthWrite).toBe(false);
+    expect(material(s, '95').depthWrite).toBe(false);
+    expect(material(s, '100').depthWrite).toBe(true);
+  });
+
+  it('lets a pane cast shadows from 50 percent, and always receive them', () => {
+    const s = createSurfaces();
+    const keys = ['0', '25', '45', '50', '75', '100'];
+    syncGroups(s, 'glass', Object.fromEntries(keys.map((k) => [k, quad()])));
+    expect(keys.map((k) => group(s, k).castShadow)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+    ]);
+    for (const k of keys) expect(group(s, k).receiveShadow).toBe(true);
+  });
+
+  it('is not restyled from the materials library', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'glass', { '50': quad() });
+    const before = material(s, '50').opacity;
+    restyleGroups(s);
+    expect(material(s, '50').opacity).toBe(before);
+  });
+
+  it('draws door knobs in a metal tone of their own', () => {
+    expect(SURFACES.hardware.material.color).not.toBe(SURFACES.trim.material.color);
+    expect(createSurfaces().fixed.hardware.castShadow).toBe(true);
   });
 });

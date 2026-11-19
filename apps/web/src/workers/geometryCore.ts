@@ -128,7 +128,8 @@ export function buildScene(req: BuildRequest): BuildResponse {
 
 export const transferablesOf = (res: BuildResponse): ArrayBuffer[] => {
   const meshes: MeshData[] = [];
-  for (const c of res.walls) meshes.push(...Object.values(c.wall), c.trim, c.glass);
+  for (const c of res.walls)
+    meshes.push(...Object.values(c.wall), ...Object.values(c.glass), c.trim, c.hardware);
   if (res.level) {
     meshes.push(...Object.values(res.level.floors), ...Object.values(res.level.ceilings));
     meshes.push(res.level.bulkheads);

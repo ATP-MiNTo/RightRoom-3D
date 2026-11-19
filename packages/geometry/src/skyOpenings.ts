@@ -1,4 +1,11 @@
-import { hasGlass, type Id, type Opening } from '@rp/schema';
+import {
+  glassCasts,
+  hasGlass,
+  MAX_OPACITY,
+  openingOpacity,
+  type Id,
+  type Opening,
+} from '@rp/schema';
 import { wallAxis } from './graph';
 import { detectRooms, roomSidesByWall } from './rooms';
 import type { GraphIn } from './types';
@@ -9,7 +16,7 @@ export const SKY_INSET = 10;
 /** The fields of an opening the sky needs. */
 export type SkyOpeningIn = Pick<
   Opening,
-  'id' | 'wallId' | 'kind' | 'offset' | 'width' | 'height' | 'sill'
+  'id' | 'wallId' | 'kind' | 'offset' | 'width' | 'height' | 'sill' | 'opacity'
 >;
 
 /** A glazed opening in an exterior wall, as a point the sky light shines from. */
@@ -26,16 +33,23 @@ export interface SkyOpening {
   /** The opening's size, mm. */
   width: number;
   height: number;
+  /** How opaque the glass is, percent (1 to 99: a solid pane gives no sky light at all). */
+  opacity: number;
 }
 
 /**
  * The openings that let sky light into a room: glazed ones (windows) whose wall has a room on
  * exactly one face. A face with no room is outside; a wall with a room on both faces is an
- * interior wall, and one with none borders nothing, so openings there admit no sky. Output is
- * ordered like `openings`.
+ * interior wall, and one with none borders nothing, so openings there admit no sky. A solid pane
+ * (opacity 100) admits none either, so it is left out. The light normally sits just inside the
+ * exterior face; a pane that casts shadows (see `glassCasts`) would shade it completely, so there
+ * it sits just inside the interior face instead, and only the intensity (see the rig) dims it.
+ * Output is ordered like `openings`.
  */
 export function skyOpenings(g: GraphIn, openings: readonly SkyOpeningIn[]): SkyOpening[] {
-  const glazed = openings.filter((o) => hasGlass(o.kind) && g.walls[o.wallId]);
+  const glazed = openings.filter(
+    (o) => hasGlass(o.kind) && openingOpacity(o) < MAX_OPACITY && g.walls[o.wallId],
+  );
   if (glazed.length === 0) return [];
   const sides = roomSidesByWall(g, detectRooms(g));
   const out: SkyOpening[] = [];
@@ -51,8 +65,10 @@ export function skyOpenings(g: GraphIn, openings: readonly SkyOpeningIn[]): SkyO
     const nx = s.right ? 0 - d.y : d.y;
     const ny = s.right ? d.x : 0 - d.x;
     const u = o.offset + o.width / 2;
-    // from the centre line out to the exterior face, then back in by the inset
-    const back = wall.thickness / 2 - SKY_INSET;
+    // from the centre line out to the exterior face (or, behind a shadow-casting pane, the
+    // interior one), then back in by the inset
+    const opacity = openingOpacity(o);
+    const back = (wall.thickness / 2 - SKY_INSET) * (glassCasts(opacity) ? -1 : 1);
     out.push({
       id: o.id,
       x: a.x + d.x * u - nx * back,
@@ -62,6 +78,7 @@ export function skyOpenings(g: GraphIn, openings: readonly SkyOpeningIn[]): SkyO
       ny,
       width: o.width,
       height: o.height,
+      opacity,
     });
   }
   return out;

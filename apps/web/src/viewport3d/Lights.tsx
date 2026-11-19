@@ -209,11 +209,11 @@ function CasterSelector({ sunMoon, skyOn }: { sunMoon: number; skyOn: boolean })
  * of the other rooms.
  */
 function SkyOpeningLight({ opening, sky }: { opening: SkyOpening; sky: SkyLevel }) {
-  const { id, width, height } = opening;
+  const { id, width, height, opacity } = opening;
   const light = useMemo(() => makeSkyLight(), []);
   const quality = useUiStore((s) => s.quality);
   const invalidate = useThree((s) => s.invalidate);
-  const intensity = skyOpeningIntensity(sky.level, width, height);
+  const intensity = skyOpeningIntensity(sky.level, width, height, opacity);
   const { r, g, b } = sky.colour;
 
   useEffect(() => {

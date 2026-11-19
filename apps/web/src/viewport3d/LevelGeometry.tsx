@@ -1,6 +1,7 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import { NO_MATERIAL, type MeshData } from '@rp/geometry';
+import { glassCasts } from '@rp/schema';
 import { materialColorHex, useMaterials } from '../store/materialStore';
 import { useUiStore } from '../store/uiStore';
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
@@ -11,6 +12,11 @@ import { textureCache } from './textureCache';
 export const SURFACES = {
   wall: { name: 'walls', material: { color: '#e8e2d6', roughness: 0.9 } },
   trim: { name: 'trim', material: { color: '#f8f6f0', roughness: 0.6 } },
+  // Door knobs and handles: a brass tone, kept dull so no light makes it glow.
+  hardware: {
+    name: 'hardware',
+    material: { color: '#d4af5a', metalness: 0.2, roughness: 0.45 },
+  },
   glass: {
     name: 'glass',
     material: {
@@ -43,15 +49,22 @@ export const SURFACES = {
   },
 } as const;
 
-/** Surfaces drawn as one mesh per material id: wall faces, floors and ceiling sections. */
-const GROUPED = ['wall', 'floor', 'ceiling'] as const;
+/**
+ * Surfaces drawn as one mesh per group: wall faces, floors and ceiling sections by material id,
+ * window panes by opacity bucket.
+ */
+const GROUPED = ['wall', 'floor', 'ceiling', 'glass'] as const;
 type GroupedKey = (typeof GROUPED)[number];
+/** The grouped surfaces styled from the materials library (panes are styled by opacity). */
+const LIBRARY = ['wall', 'floor', 'ceiling'] as const;
+type LibraryKey = (typeof LIBRARY)[number];
 /** Surfaces drawn as a single mesh each. */
-const FIXED = ['trim', 'glass', 'bulkhead', 'swing'] as const;
+const FIXED = ['trim', 'hardware', 'bulkhead', 'swing'] as const;
 type FixedKey = (typeof FIXED)[number];
 type SurfaceKey = GroupedKey | FixedKey;
 
-const NO_CAST: ReadonlySet<SurfaceKey> = new Set(['glass', 'floor', 'swing']);
+/** Glass casts per group instead (see `glassCasts`), so it is not listed here. */
+const NO_CAST: ReadonlySet<SurfaceKey> = new Set(['floor', 'swing']);
 const NO_RECEIVE: ReadonlySet<SurfaceKey> = new Set(['swing']);
 
 /** Shows or hides a mesh without touching its geometry. */
@@ -79,11 +92,23 @@ export interface Surfaces {
 }
 
 /**
+ * Sets a pane group's material for an opacity bucket (percent): the clear glass look at 0, a
+ * solid pane at 100. A solid pane writes depth, as nothing shows through it. The pane receives
+ * shadows either way, so a pane the ceiling or walls shade does not light up; it casts them
+ * from 50 percent (shadow maps are binary), see `glassCasts`.
+ */
+function styleGlass(target: MeshStandardMaterial, bucket: number): void {
+  const clear = SURFACES.glass.material.opacity;
+  target.opacity = clear + (1 - clear) * (bucket / 100);
+  target.depthWrite = bucket >= 100;
+}
+
+/**
  * Makes a group's three.js material match its library material: colour and roughness for a colour
  * fill; for a photo material, the albedo and normal textures once they are loaded (white base
  * colour, so the photo shows true), or the flat fallback colour until then.
  */
-function styleMaterial(target: MeshStandardMaterial, surface: GroupedKey, key: string): void {
+function styleMaterial(target: MeshStandardMaterial, surface: LibraryKey, key: string): void {
   const base = SURFACES[surface].material;
   const material = key === NO_MATERIAL ? undefined : useMaterials.getState().items[key];
   const textures = textureCache.get(material);
@@ -111,9 +136,7 @@ export function createSurfaces(): Surfaces {
     const { name, material } = SURFACES[key];
     const mesh = new Mesh(undefined, new MeshStandardMaterial(material));
     mesh.name = name;
-    // Glass casts nothing, so light still passes through the hole, but it receives shadows, so a
-    // pane the ceiling or walls shade does not light up; the door swing overlay is not a surface;
-    // floors only receive, as nothing lies under them.
+    // The door swing overlay is not a surface; floors only receive, as nothing lies under them.
     mesh.castShadow = !NO_CAST.has(key);
     mesh.receiveShadow = !NO_RECEIVE.has(key);
     group.add(mesh);
@@ -122,7 +145,7 @@ export function createSurfaces(): Surfaces {
   return {
     group,
     fixed,
-    groups: { wall: new Map(), floor: new Map(), ceiling: new Map() },
+    groups: { wall: new Map(), floor: new Map(), ceiling: new Map(), glass: new Map() },
   };
 }
 
@@ -155,10 +178,11 @@ export function syncGroups(
       continue;
     }
     const material = new MeshStandardMaterial({ ...SURFACES[surface].material });
-    styleMaterial(material, surface, key);
+    if (surface === 'glass') styleGlass(material, Number(key));
+    else styleMaterial(material, surface, key);
     const created = new Mesh(toGeometry(mesh), material);
     created.name = `${SURFACES[surface].name}:${key}`;
-    created.castShadow = !NO_CAST.has(surface);
+    created.castShadow = surface === 'glass' ? glassCasts(Number(key)) : !NO_CAST.has(surface);
     created.receiveShadow = !NO_RECEIVE.has(surface);
     surfaces.group.add(created);
     map.set(key, created);
@@ -167,7 +191,7 @@ export function syncGroups(
 
 /** Re-reads library colours, roughness and textures into the existing materials. No geometry changes. */
 export function restyleGroups(surfaces: Surfaces): void {
-  for (const surface of GROUPED) {
+  for (const surface of LIBRARY) {
     for (const [key, mesh] of surfaces.groups[surface]) {
       styleMaterial(mesh.material as MeshStandardMaterial, surface, key);
     }
@@ -192,7 +216,7 @@ function uvSpanOf(geometry: BufferGeometry): { u: number; v: number } {
 
 /** One entry per material group in the 3D view, for E2E checks. */
 export function materialGroupsInfo(): {
-  surface: GroupedKey;
+  surface: LibraryKey;
   key: string;
   color: string;
   roughness: number;
@@ -205,7 +229,7 @@ export function materialGroupsInfo(): {
   uvSpan: { u: number; v: number };
 }[] {
   if (!active) return [];
-  return GROUPED.flatMap((surface) =>
+  return LIBRARY.flatMap((surface) =>
     [...active!.groups[surface]].map(([key, mesh]) => {
       const material = mesh.material as MeshStandardMaterial;
       return {
@@ -222,6 +246,29 @@ export function materialGroupsInfo(): {
   );
 }
 
+/** One entry per window pane group in the 3D view, for E2E checks. */
+export function glassGroupsInfo(): {
+  bucket: number;
+  opacity: number;
+  depthWrite: boolean;
+  castShadow: boolean;
+  receiveShadow: boolean;
+}[] {
+  if (!active) return [];
+  return [...active.groups.glass]
+    .map(([key, mesh]) => {
+      const material = mesh.material as MeshStandardMaterial;
+      return {
+        bucket: Number(key),
+        opacity: material.opacity,
+        depthWrite: material.depthWrite,
+        castShadow: mesh.castShadow,
+        receiveShadow: mesh.receiveShadow,
+      };
+    })
+    .sort((a, b) => a.bucket - b.bucket);
+}
+
 /** Swaps new geometry into a mesh and frees the old buffers. */
 function setGeometry(mesh: Mesh, next: BufferGeometry | null): void {
   const old = mesh.geometry;
@@ -230,7 +277,7 @@ function setGeometry(mesh: Mesh, next: BufferGeometry | null): void {
 }
 
 /**
- * Walls, trim, glass, floors, ceilings and bulkheads. Chunks come from the worker; this
+ * Walls, trim, hardware, glass, floors, ceilings and bulkheads. Chunks come from the worker; this
  * component only swaps buffers and asks for a frame.
  */
 export function LevelGeometry() {
@@ -243,7 +290,8 @@ export function LevelGeometry() {
     const { fixed } = surfaces;
     const tri = (m: { indices: Uint32Array }) => m.indices.length > 0;
     syncGroups(surfaces, 'wall', meshCache.mergedWalls());
-    for (const kind of ['trim', 'glass'] as const) {
+    syncGroups(surfaces, 'glass', meshCache.mergedGlass());
+    for (const kind of ['trim', 'hardware'] as const) {
       const merged = meshCache.merged(kind);
       setGeometry(fixed[kind], tri(merged) ? toGeometry(merged) : null);
     }

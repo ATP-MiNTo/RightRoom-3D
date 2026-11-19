@@ -90,4 +90,31 @@ describe('skyOpenings', () => {
     expect(skyOpenings(room(), [win('o', 'nope')])).toEqual([]);
     expect(skyOpenings(room(), [])).toEqual([]);
   });
+
+  it('carries the glass opacity, which is 0 when none is stored', () => {
+    const out = skyOpenings(room(), [
+      win('a', 'w0'),
+      win('b', 'w0', { offset: 2600, opacity: 30 }),
+    ]);
+    expect(out.map((o) => o.opacity)).toEqual([0, 30]);
+  });
+
+  it('gives no sky light through a solid pane', () => {
+    const out = skyOpenings(room(), [
+      win('a', 'w0', { opacity: 100 }),
+      win('b', 'w0', { offset: 2600, opacity: 99 }),
+    ]);
+    expect(out.map((o) => o.id)).toEqual(['b']);
+  });
+
+  it('puts the light behind a shadow-casting pane on the interior face, so the pane does not shade it', () => {
+    const at = (opacity: number) => skyOpenings(room(), [win('a', 'w0', { opacity })])[0]!;
+    // the top wall's outside is -y: the clear pane's light is 10 mm in from the outer face
+    expect(at(0).y).toBe(-50 + SKY_INSET);
+    expect(at(47).y).toBe(-50 + SKY_INSET);
+    // from the 50 percent bucket (48 rounds up) it sits 10 mm in from the room face
+    expect(at(48).y).toBe(50 - SKY_INSET);
+    expect(at(80).y).toBe(50 - SKY_INSET);
+    expect(at(80)).toMatchObject({ nx: 0, ny: 1 });
+  });
 });

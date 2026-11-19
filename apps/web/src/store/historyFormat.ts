@@ -53,6 +53,7 @@ const FIELDS: Record<string, [label: string, kind: Kind]> = {
   hinge: ['Hinge', { enum: SIDE }],
   activeLeaf: ['Active leaf', { enum: SIDE }],
   leafSplit: ['Leaf split', 'percent'],
+  opacity: ['Opacity', 'percent'],
   panels: ['Panels', 'count'],
   fixedPanel: ['Fixed panel', { enum: { ...SIDE, none: 'None' } }],
   on: ['Power', 'boolean'],

@@ -200,7 +200,7 @@ describe('surfaces grouped by material', () => {
       Object.keys(res.walls[0]!.wall).length +
       Object.keys(res.level!.floors).length +
       Object.keys(res.level!.ceilings).length;
-    // wall groups, floor groups, ceiling groups, trim, glass, bulkheads and swings: 4 buffers each
+    // wall groups, floor groups, ceiling groups, trim, hardware, bulkheads and swings (a scene with no window has no glass group): 4 buffers each
     expect(buffers).toHaveLength((groups + 4) * 4);
   });
 });

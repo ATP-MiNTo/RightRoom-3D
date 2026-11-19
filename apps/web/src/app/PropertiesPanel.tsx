@@ -2,12 +2,17 @@ import { formatLength } from '@rp/units';
 import {
   hasHinge,
   hasLeaves,
+  hasOpacity,
   hasPanels,
+  MAX_OPACITY,
+  MIN_OPACITY,
+  OPACITY_STEP,
   hasSwing,
   openingActiveLeaf,
   openingFixedPanel,
   openingHinge,
   openingLeafSplit,
+  openingOpacity,
   openingPanels,
   openingSwing,
   type GrowSide,
@@ -50,7 +55,7 @@ import { useUiStore } from '../store/uiStore';
 import { gapsOf } from '../store/graph';
 import { OPENING_KINDS } from '../store/openingKinds';
 import { endLabels, faceLabels } from '../store/wallRooms';
-import { LengthField, SelectField } from './fields';
+import { LengthField, SelectField, SliderField } from './fields';
 import type { HintKey } from './hints';
 import { MaterialPicker } from './MaterialPicker';
 import { MessageBanner } from './MessageBanner';
@@ -444,6 +449,19 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
             onChange={(v) => set({ fixedPanel: v as 'left' | 'right' | 'none' })}
           />
         </>
+      )}
+      {hasOpacity(o.kind) && (
+        <SliderField
+          label="Opacity"
+          hint="opening-opacity"
+          testId="opening-opacity"
+          min={MIN_OPACITY}
+          max={MAX_OPACITY}
+          step={OPACITY_STEP}
+          value={openingOpacity(o)}
+          format={(v) => `${v}%`}
+          onCommit={(v) => set({ opacity: v })}
+        />
       )}
       <button
         type="button"

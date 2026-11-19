@@ -45,6 +45,8 @@ export const HINTS = {
     'Which leaf of a double door opens first; it is the wider one, or the same width at 50%.',
   'opening-leaf-split':
     "The active leaf's share of the double door's width, from 50% (two equal leaves) to 80%.",
+  'opening-opacity':
+    'How much the glass blocks, from 0% (clear) to 100% (solid); it dims the daylight, and from 50% it also blocks the sun and the moon.',
   'opening-panels': 'How many sliding panels there are, from 2 to 4.',
   'opening-fixed-panel':
     'Which end panel stays put while the others slide over it, or None if every panel slides.',

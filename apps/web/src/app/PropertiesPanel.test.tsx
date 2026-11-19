@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
 import { addPreset } from '../objects/actions';
-import { addOpening, drawWall } from '../store/actions';
+import { addOpening, drawWall, updateOpening } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { faceLabels } from '../store/wallRooms';
@@ -160,6 +160,61 @@ describe('opening panel fields', () => {
     expect(useProjectStore.getState().project.openings[oid]!.activeLeaf).toBe('right');
     for (const f of ['opening-swing', 'opening-active-leaf', 'opening-leaf-split'])
       expect(screen.getByTestId(f)).toHaveAccessibleDescription(/\w+/);
+  });
+});
+
+describe('opening opacity field', () => {
+  const open = (kind: Parameters<typeof addOpening>[2]) => {
+    drawWall({ x: 0, y: 0 }, { x: 6000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, kind, 'left')!;
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    return oid;
+  };
+
+  it('is shown for the three window kinds and not for doors', () => {
+    for (const kind of ['fixedWindow', 'casementWindow', 'slidingWindow'] as const) {
+      useProjectStore.getState().loadProject(createEmptyProject('Test'));
+      open(kind);
+      expect(screen.getByTestId('opening-opacity'), kind).toBeInTheDocument();
+      cleanup();
+    }
+    for (const kind of ['swingDoor', 'doubleDoor', 'slidingDoor'] as const) {
+      useProjectStore.getState().loadProject(createEmptyProject('Test'));
+      open(kind);
+      expect(screen.queryByTestId('opening-opacity'), kind).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('starts at 0%, commits one edit on release, and has a hint', () => {
+    const oid = open('fixedWindow');
+    const slider = screen.getByTestId('opening-opacity');
+    expect(slider).toHaveValue('0');
+    expect(screen.getByTestId('opening-opacity-value')).toHaveTextContent('0%');
+    expect(slider).toHaveAccessibleDescription(/\w+/);
+    const seq = useProjectStore.getState().history.lastSeq;
+    // moves while dragging are previews only: nothing is committed until the release
+    fireEvent.input(slider, { target: { value: '40' } });
+    expect(useProjectStore.getState().project.openings[oid]).not.toHaveProperty('opacity');
+    expect(useProjectStore.getState().history.lastSeq).toBe(seq);
+    fireEvent.change(slider, { target: { value: '40' } });
+    expect(useProjectStore.getState().project.openings[oid]!.opacity).toBe(40);
+    expect(useProjectStore.getState().history.lastSeq).toBe(seq + 1);
+  });
+
+  it('shows the stored opacity, and a return to 0 deletes the field', () => {
+    drawWall({ x: 0, y: 0 }, { x: 6000, y: 0 }, 100);
+    const wallId = Object.keys(useProjectStore.getState().project.walls)[0]!;
+    const oid = addOpening(wallId, 3000, 'slidingWindow', 'left')!;
+    updateOpening(oid, { opacity: 65 });
+    useUiStore.getState().select('opening', [oid]);
+    render(<PropertiesPanel />);
+    expect(screen.getByTestId('opening-opacity')).toHaveValue('65');
+    expect(screen.getByTestId('opening-opacity-value')).toHaveTextContent('65%');
+    fireEvent.change(screen.getByTestId('opening-opacity'), { target: { value: '0' } });
+    expect('opacity' in useProjectStore.getState().project.openings[oid]!).toBe(false);
   });
 });
 

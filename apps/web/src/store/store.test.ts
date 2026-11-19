@@ -923,6 +923,46 @@ describe('opening kind changes', () => {
     expect(updateOpening(s!, { panels: 5 as never })).toBe(false);
   });
 
+  it('sets a window opacity in one undoable commit, and deletes the field at 0', () => {
+    const id = addOpening(topWall(), 2000, 'fixedWindow', 'left')!;
+    expect(store().project.openings[id]).not.toHaveProperty('opacity');
+    const seq = store().history.lastSeq;
+    expect(updateOpening(id, { opacity: 40 })).toBe(true);
+    expect(store().project.openings[id]!.opacity).toBe(40);
+    expect(store().history.lastSeq).toBe(seq + 1);
+    expect(store().history.entries.at(-1)?.label).toBe('Edit opening');
+    expect(store().undo()).toBe(true);
+    expect(store().project.openings[id]).not.toHaveProperty('opacity');
+    expect(store().redo()).toBe(true);
+    expect(store().project.openings[id]!.opacity).toBe(40);
+    expect(updateOpening(id, { opacity: 0 })).toBe(true);
+    expect('opacity' in store().project.openings[id]!).toBe(false);
+    expect(updateOpening(id, { opacity: 100 })).toBe(true);
+    expect(store().project.openings[id]!.opacity).toBe(100);
+  });
+
+  it('rejects an opacity that is not a whole number from 0 to 100, or on a door', () => {
+    const id = addOpening(topWall(), 2000, 'casementWindow', 'left')!;
+    for (const bad of [-1, 101, 12.5, Number.NaN]) {
+      expect(updateOpening(id, { opacity: bad }), String(bad)).toBe(false);
+    }
+    expect(store().project.openings[id]).not.toHaveProperty('opacity');
+    const door = addOpening(topWall(), 500, 'swingDoor', 'left')!;
+    expect(updateOpening(door, { opacity: 20 })).toBe(false);
+    expect(store().project.openings[door]).not.toHaveProperty('opacity');
+  });
+
+  it('keeps the opacity between window kinds and deletes it for a door', () => {
+    const id = addOpening(topWall(), 2000, 'fixedWindow', 'left')!;
+    updateOpening(id, { opacity: 60 });
+    expect(updateOpening(id, { kind: 'slidingWindow' })).toBe(true);
+    expect(store().project.openings[id]!.opacity).toBe(60);
+    expect(updateOpening(id, { kind: 'swingDoor' })).toBe(true);
+    expect('opacity' in store().project.openings[id]!).toBe(false);
+    expect(updateOpening(id, { kind: 'fixedWindow' })).toBe(true);
+    expect('opacity' in store().project.openings[id]!).toBe(false);
+  });
+
   it('leaves the swing alone when other fields change', () => {
     const id = addOpening(topWall(), 2000, 'swingDoor', 'right')!;
     updateOpening(id, { width: 800 });

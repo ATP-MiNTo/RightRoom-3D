@@ -53,11 +53,12 @@ describe('MeshCache swings', () => {
   });
 });
 
-const chunk = (wallId: string, groups: string[]): WallChunk => ({
+const chunk = (wallId: string, groups: string[], glass: string[] = []): WallChunk => ({
   wallId,
   wall: Object.fromEntries(groups.map((g) => [g, mesh()])),
   trim: mesh(),
-  glass: mesh(),
+  hardware: mesh(),
+  glass: Object.fromEntries(glass.map((g) => [g, mesh()])),
   pieces: [],
 });
 
@@ -90,5 +91,33 @@ describe('MeshCache walls by material', () => {
     expect(Object.keys(cache.mergedWalls())).toEqual(['none']);
     cache.reset();
     expect(cache.mergedWalls()).toEqual({});
+  });
+});
+
+describe('MeshCache glass by opacity', () => {
+  it('merges the panes of all walls into one mesh per opacity bucket', () => {
+    const cache = new MeshCache();
+    cache.apply(
+      res({
+        walls: [chunk('a', [], ['0', '50']), chunk('b', [], ['0']), chunk('c', ['none'], [])],
+      }),
+      [],
+    );
+    const merged = cache.mergedGlass();
+    expect(Object.keys(merged).sort()).toEqual(['0', '50']);
+    expect(merged['0']!.indices).toHaveLength(6);
+    expect(merged['50']!.indices).toHaveLength(3);
+    expect(cache.mergedGlass()).toBe(merged);
+  });
+
+  it('drops a bucket when the last window using it changes, and clears on reset', () => {
+    const cache = new MeshCache();
+    cache.apply(res({ walls: [chunk('a', [], ['0', '50']), chunk('b', [], ['0'])] }), []);
+    cache.apply(res({ walls: [chunk('a', [], ['0'])] }), []);
+    expect(Object.keys(cache.mergedGlass())).toEqual(['0']);
+    cache.apply(res({}), ['a']);
+    expect(Object.keys(cache.mergedGlass())).toEqual(['0']);
+    cache.reset();
+    expect(cache.mergedGlass()).toEqual({});
   });
 });

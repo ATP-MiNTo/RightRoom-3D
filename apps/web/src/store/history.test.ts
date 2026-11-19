@@ -269,6 +269,15 @@ describe('describeEntry on openings, ceilings and rooms', () => {
     expect(last().field).toBe('offset');
   });
 
+  it('records a window opacity as an edit from 0 to its value', () => {
+    drawRect(5000, 4000);
+    const id = addOpening(topWall(), 2000, 'fixedWindow', 'left')!;
+    expect(updateOpening(id, { opacity: 40 })).toBe(true);
+    expect(last()).toMatchObject({ targetKind: 'opening', field: 'opacity', before: 0, after: 40 });
+    expect(updateOpening(id, { opacity: 0 })).toBe(true);
+    expect(last()).toMatchObject({ field: 'opacity', before: 40, after: 0 });
+  });
+
   it('records a ceiling height', () => {
     drawRect(5000, 4000);
     addCeilingRect({ x: 0, y: 0 }, { x: 5000, y: 4000 }, 2700);
