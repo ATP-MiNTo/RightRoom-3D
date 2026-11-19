@@ -20,3 +20,34 @@ export function subtractHoles(r: Rect, holes: readonly Rect[]): Rect[] {
   for (const hole of holes) rects = rects.flatMap((x) => subtractRect(x, hole));
   return rects;
 }
+
+/** The values of `at` that fall strictly inside (lo, hi), in order and without repeats. */
+const inside = (at: number[], lo: number, hi: number): number[] =>
+  [...new Set(at)].filter((v) => v > lo && v < hi).sort((a, b) => a - b);
+
+/** Splits `[lo, hi]` at the cuts, as consecutive spans. */
+function spans(lo: number, hi: number, cuts: number[]): [number, number][] {
+  const stops = [lo, ...cuts, hi];
+  return stops.slice(0, -1).map((s, i) => [s, stops[i + 1]!]);
+}
+
+/**
+ * Splits rectangles that touch along an edge so each shared edge has a vertex wherever a
+ * neighbour's corner meets it. Rectangles cut by holes otherwise leave T-junctions, and the
+ * rasterizer can show a hairline there.
+ */
+export function stitchRects(rects: readonly Rect[]): Rect[] {
+  return rects.flatMap((r) => {
+    // neighbours across the vertical edges (u = r.u0 or r.u1) cut r at their heights
+    const hCuts = rects
+      .filter((o) => (o.u1 === r.u0 || o.u0 === r.u1) && o.h1 > r.h0 && o.h0 < r.h1)
+      .flatMap((o) => [o.h0, o.h1]);
+    return spans(r.h0, r.h1, inside(hCuts, r.h0, r.h1)).flatMap(([h0, h1]) => {
+      // neighbours across the horizontal edges cut each span at their u values
+      const uCuts = rects
+        .filter((o) => (o.h1 === h0 || o.h0 === h1) && o.u1 > r.u0 && o.u0 < r.u1)
+        .flatMap((o) => [o.u0, o.u1]);
+      return spans(r.u0, r.u1, inside(uCuts, r.u0, r.u1)).map(([u0, u1]) => ({ u0, u1, h0, h1 }));
+    });
+  });
+}

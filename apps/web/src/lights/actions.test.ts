@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { fromSiteClock, siteClock } from '@rp/geometry';
 import { DEFAULT_CEILING_MM } from '@rp/geometry';
 import { LAMP_LUMENS, PRESET_KELVIN, createEmptyProject, parseProject, type Id } from '@rp/schema';
 import { addPreset } from '../objects/actions';
@@ -26,6 +27,7 @@ import {
   setLightYaw,
   setEnvLight,
   setMood,
+  setMoodPreset,
   setSite,
   updateLight,
 } from './actions';
@@ -585,6 +587,48 @@ describe('deleting', () => {
     expect(project().lights[outside]).toBeDefined();
     store().undo();
     expect(project().lights[inside]).toBeDefined();
+  });
+});
+
+describe('mood presets', () => {
+  const clock = () => siteClock(project().site.dateTime, project().site.lng)!;
+
+  it('sets the mood and the site-clock time in one undoable row, keeping the date', () => {
+    const date = clock().date;
+    const rows = store().history.entries.length;
+    expect(setMoodPreset('night')).toBe(true);
+    expect(project().environment.mood).toBe('night');
+    expect(clock()).toEqual({ date, minutes: 22 * 60 });
+    expect(store().history.entries.length).toBe(rows + 1);
+    expect(store().history.entries.at(-1)!.label).toBe('Set mood');
+    expect(setMoodPreset('evening')).toBe(true);
+    expect(clock().minutes).toBe(18 * 60);
+    expect(setMoodPreset('day')).toBe(true);
+    expect(clock()).toEqual({ date, minutes: 8 * 60 });
+    store().undo();
+    expect(project().environment.mood).toBe('evening');
+    expect(clock().minutes).toBe(18 * 60);
+  });
+
+  it('does nothing when the mood and the time are already the preset', () => {
+    setMoodPreset('evening');
+    const rows = store().history.entries.length;
+    expect(setMoodPreset('evening')).toBe(false);
+    expect(store().history.entries.length).toBe(rows);
+  });
+
+  it('still moves the time when only the time differs, and uses the site longitude', () => {
+    setMoodPreset('evening');
+    store().commit('t', (d) => {
+      d.site.dateTime = fromSiteClock(clock().date, 600, d.site.lng)!;
+    });
+    expect(setMoodPreset('evening')).toBe(true);
+    expect(clock().minutes).toBe(18 * 60);
+    store().commit('t', (d) => {
+      d.site.lng = 0;
+    });
+    setMoodPreset('night');
+    expect(project().site.dateTime.slice(11, 16)).toBe('22:00');
   });
 });
 

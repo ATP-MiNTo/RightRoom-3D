@@ -301,22 +301,41 @@ export async function drawStandardRoom(
 export const waitSaved = (page: Page) =>
   expect(page.getByTestId('save-status')).toHaveText('Saved');
 
-/**
- * Turns the Environment light on or off through its checkbox over the 3D view and waits for the
- * project to hold it. Off is the default; on switches the sun, moon and sky light (and the time,
- * date and mood controls) on and removes the fixed ambient.
- */
-export async function setEnvLight(page: Page, on: boolean): Promise<void> {
-  const box = page.getByTestId('env-light');
-  if (on) await box.check();
-  else await box.uncheck();
-  await expect.poll(async () => (await project(page)).environment.envLight ?? false).toBe(on);
-}
-
 /** Opens the toolbar's Lighting menu (it opens on hover) and returns once its panel shows. */
 export async function openLighting(page: Page) {
   await page.getByTestId('lighting-menu').hover();
   await expect(page.getByTestId('lighting-panel')).toBeVisible();
+}
+
+/**
+ * Turns the Environment light on or off through its checkbox in the toolbar's Lighting menu (the
+ * menu is closed again afterwards) and waits for the project to hold it. Off is the default; on
+ * switches the sun, moon and sky light (and the time, date and mood controls) on and removes the
+ * fixed ambient.
+ */
+export async function setEnvLight(page: Page, on: boolean): Promise<void> {
+  await openLighting(page);
+  const box = page.getByTestId('env-light');
+  if (on) await box.check();
+  else await box.uncheck();
+  await expect.poll(async () => (await project(page)).environment.envLight ?? false).toBe(on);
+  await closeLighting(page);
+}
+
+/** Asserts the Environment light checkbox state, reading it from the Lighting menu. */
+export async function expectEnvLight(page: Page, on: boolean): Promise<void> {
+  await openLighting(page);
+  const box = page.getByTestId('env-light');
+  if (on) await expect(box).toBeChecked();
+  else await expect(box).not.toBeChecked();
+  await closeLighting(page);
+}
+
+/** Closes the Lighting menu with Escape, which also leaves the page free of its panel. */
+async function closeLighting(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await page.mouse.move(800, 600);
+  await expect(page.getByTestId('lighting-panel')).toBeHidden();
 }
 
 /** Adds a lamp of this kind from the Lighting menu; the menu closes itself afterwards. */
@@ -324,4 +343,26 @@ export async function clickAddLamp(page: Page, kind: string) {
   await openLighting(page);
   await page.getByTestId(`add-lamp-${kind}`).click();
   await expect(page.getByTestId('lighting-panel')).toBeHidden();
+}
+
+/** Opens a toolbar hover menu by its button test id and waits for its panel. */
+async function openMenu(page: Page, button: string, panel: string) {
+  await page.getByTestId(button).hover();
+  await expect(page.getByTestId(panel)).toBeVisible();
+}
+
+/** Picks a door or window kind from the toolbar's Door or Window menu; this starts the tool. */
+export async function pickOpening(page: Page, kind: string) {
+  const family = kind.endsWith('Door') ? 'door' : 'window';
+  await openMenu(page, `${family}-menu`, `${family}-panel`);
+  await page.getByTestId(`opening-kind-${kind}`).click();
+  await expect(page.getByTestId(`${family}-panel`)).toBeHidden();
+}
+
+/** Picks an item of the toolbar's Object menu: a preset id (`box`, `cabinet`, ...), `library` or `glb`. */
+export async function pickObject(page: Page, name: string) {
+  await openMenu(page, 'object-menu', 'object-menu-panel');
+  const id = name === 'library' ? 'open-library' : name === 'glb' ? 'import-glb' : `add-${name}`;
+  await page.getByTestId(id).click();
+  await expect(page.getByTestId('object-menu-panel')).toBeHidden();
 }

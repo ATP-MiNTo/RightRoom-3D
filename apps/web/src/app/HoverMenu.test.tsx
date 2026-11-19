@@ -129,4 +129,35 @@ describe('HoverMenu', () => {
     fireEvent.pointerDown(screen.getByTestId('elsewhere'));
     expect(panel()).not.toBeVisible();
   });
+
+  it('adds no pressed state or class unless asked', () => {
+    mount();
+    expect(button()).not.toHaveAttribute('aria-pressed');
+    expect(button().className).toBe('');
+  });
+
+  it('shows the pressed state and class, and runs the click handler besides pinning', () => {
+    const onButtonClick = vi.fn();
+    render(
+      <HoverMenu
+        label="Tool"
+        panelLabel="Tool items"
+        buttonTestId="menu-button"
+        panelTestId="menu-panel"
+        pressed
+        buttonClassName="active"
+        onButtonClick={onButtonClick}
+      >
+        <span>item</span>
+      </HoverMenu>,
+    );
+    expect(button()).toHaveAttribute('aria-pressed', 'true');
+    expect(button()).toHaveClass('active');
+    fireEvent.click(button());
+    expect(onButtonClick).toHaveBeenCalledTimes(1);
+    expect(panel()).toBeVisible();
+    fireEvent.click(button());
+    expect(onButtonClick).toHaveBeenCalledTimes(2);
+    expect(panel()).not.toBeVisible();
+  });
 });

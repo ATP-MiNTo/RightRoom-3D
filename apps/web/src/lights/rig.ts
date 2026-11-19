@@ -239,3 +239,9 @@ export function shadowFit(b: Bounds, dir: { x: number; y: number; z: number }): 
     far: radius * 3.5,
   };
 }
+
+/** The hour on the site's own clock each mood sets the time to. */
+export const MOOD_HOURS = { day: 8, evening: 18, night: 22 } as const;
+
+/** Minutes since midnight on the site's clock for a mood's preset time. */
+export const moodMinutes = (mood: keyof typeof MOOD_HOURS): number => MOOD_HOURS[mood] * 60;

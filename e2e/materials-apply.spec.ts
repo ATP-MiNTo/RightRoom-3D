@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clickAt, drawStandardRoom, openApp, project, reloadApp, tool } from './helpers';
+import {
+  clickAt,
+  drawStandardRoom,
+  openApp,
+  project,
+  reloadApp,
+  tool,
+  pickObject,
+} from './helpers';
 
 const groups = (page: Page) => page.evaluate(() => window.__RP_TEST__.materialGroups());
 
@@ -45,7 +53,7 @@ test('a colour material applied to a floor, a wall face, the ceiling, an object 
   await page.getByTestId('ceiling-material').selectOption({ label: 'Sage paint' });
 
   // a whole object, then one of its parts
-  await page.getByTestId('add-cabinet').click();
+  await pickObject(page, 'cabinet');
   await expect(page.getByTestId('object-panel')).toBeVisible();
   await page.getByTestId('object-material').selectOption({ label: 'Sage paint' });
   await page.getByTestId('part-row-Top').click();

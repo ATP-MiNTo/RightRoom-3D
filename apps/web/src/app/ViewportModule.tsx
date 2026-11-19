@@ -39,7 +39,7 @@ export function ViewportModule({ viewOnly = false }: { viewOnly?: boolean }) {
           Door swings
         </button>
       )}
-      <SkyControls />
+      <SkyControls viewOnly={viewOnly} />
       {!viewOnly && armed && (
         <p className="viewport-hint" role="status" data-testid="move3d-hint">
           Drag to move, Shift-drag for height, Esc to stop

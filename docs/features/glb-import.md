@@ -40,7 +40,7 @@ Viewport:
 
 Web UI:
 
-- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - the Import GLB button.
+- [ObjectMenu.tsx](../../apps/web/src/app/ObjectMenu.tsx) - the Import GLB item of the Object menu (`import-glb`), which clicks the hidden file input (`import-glb-input`) that `ImportGlb` keeps mounted outside the menu panel.
 - E2E fixtures: [make-sofa-glb.mjs](../../e2e/fixtures/make-sofa-glb.mjs), [make-compressed-glbs.mjs](../../e2e/fixtures/make-compressed-glbs.mjs) (Draco and Meshopt copies of the sofa).
 
 ## Key flows

@@ -1,7 +1,6 @@
 import { useProjectStore } from '../store/projectStore';
 import { AppVersion } from './AppVersion';
-import { QualitySelect } from './LightingMenu';
-import { ThemeSwitch } from './ThemeSwitch';
+import { PhoneSidebar } from './PhoneSidebar';
 import { ViewportModule } from './ViewportModule';
 
 /**
@@ -13,13 +12,10 @@ export function PhoneShell() {
   return (
     <div className="app phone" data-testid="phone-shell">
       <header className="phone-header">
+        <PhoneSidebar />
         <h1 className="phone-name" data-testid="phone-name">
           {name}
         </h1>
-        <ThemeSwitch />
-        <div className="phone-quality">
-          <QualitySelect />
-        </div>
       </header>
       <div className="phone-view viewport" data-testid="phone-view">
         <ViewportModule viewOnly />

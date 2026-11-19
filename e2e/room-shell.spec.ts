@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { clickAt, dragMm, drawStandardRoom, openApp, project, reloadApp, tool } from './helpers';
+import {
+  clickAt,
+  dragMm,
+  drawStandardRoom,
+  openApp,
+  project,
+  reloadApp,
+  tool,
+  pickOpening,
+} from './helpers';
 
 test('a room drawn by typed lengths measures 400 x 350 cm on its inner faces', async ({ page }) => {
   await openApp(page);
@@ -36,7 +45,7 @@ test('dimension labels show the inner length of every wall', async ({ page }) =>
 test('doors and windows are placed on a wall and edited', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  await tool(page, 'opening');
+  await pickOpening(page, 'swingDoor');
   await clickAt(page, 3000, 1000);
   await expect(page.getByTestId('opening-panel')).toBeVisible();
   await page.getByTestId('opening-width').fill('100');
@@ -63,7 +72,7 @@ test('a door is dragged along its wall and stops at the wall end', async ({ page
         }
       ).openings,
     );
-  await tool(page, 'opening');
+  await pickOpening(page, 'swingDoor');
   await clickAt(page, 3000, 1000);
   await expect.poll(async () => (await openings()).length).toBe(1);
   const start = (await openings())[0]!;
@@ -93,8 +102,7 @@ test('each door and window kind draws a different plan symbol', async ({ page })
   ];
   const signatures: string[] = [];
   for (const kind of kinds) {
-    await tool(page, 'opening');
-    await page.getByTestId('opening-type').selectOption(kind);
+    await pickOpening(page, kind);
     await clickAt(page, 3000, 1000);
     const symbol = page.locator(`g.opening[data-opening-kind="${kind}"]`);
     await expect(symbol).toHaveCount(1);
@@ -122,7 +130,7 @@ test('a door shows its gaps to a T wall and a typed gap moves it', async ({ page
   await expect.poll(async () => Object.keys((await project(page)).rooms).length).toBe(2);
 
   // a 90 cm door centred between the left wall and the divider
-  await tool(page, 'opening');
+  await pickOpening(page, 'swingDoor');
   await clickAt(page, 2000, 1000);
   await expect(page.getByTestId('opening-panel')).toBeVisible();
   const offset = async () =>

@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { drawStandardRoom, openApp, project } from './helpers';
+import { drawStandardRoom, openApp, project, pickObject } from './helpers';
 
 test('the rendered box follows tilt, pivot and elevation, and rests on the floor', async ({
   page,
 }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  await page.getByTestId('add-cabinet').click();
+  await pickObject(page, 'cabinet');
   await expect(page.getByTestId('object-panel')).toBeVisible();
   const [object] = Object.values(await project(page).then((p) => p.objects));
   const box = () =>

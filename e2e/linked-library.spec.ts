@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { drawStandardRoom, openApp, project, reloadApp, waitSaved } from './helpers';
+import { drawStandardRoom, openApp, project, reloadApp, waitSaved, pickObject } from './helpers';
 
 const legWidths = async (page: Page, mode: 'linked' | 'detached') => {
   const p = await project(page);
@@ -12,8 +12,7 @@ const legWidths = async (page: Page, mode: 'linked' | 'detached') => {
 };
 
 async function showLibrary(page: Page) {
-  if (!(await page.getByTestId('library-panel').isVisible()))
-    await page.getByTestId('open-library').click();
+  if (!(await page.getByTestId('library-panel').isVisible())) await pickObject(page, 'library');
   await expect(page.getByTestId('library-panel')).toBeVisible();
 }
 
@@ -30,7 +29,7 @@ test('a linked library item placed in two projects updates in both when edited',
 
   // Project A: a room, a cabinet saved as library item, one linked and one detached copy.
   await drawStandardRoom(page);
-  await page.getByTestId('add-cabinet').click();
+  await pickObject(page, 'cabinet');
   await page.getByTestId('library-name').fill('Kitchen cabinet');
   await page.getByTestId('library-save').click();
   await expect
@@ -93,7 +92,7 @@ test('a mirrored linked copy stays mirrored after a reload and after the item is
 }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  await page.getByTestId('add-cabinet').click();
+  await pickObject(page, 'cabinet');
   await page.getByTestId('library-name').fill('Kitchen cabinet');
   await page.getByTestId('library-save').click();
   await expect

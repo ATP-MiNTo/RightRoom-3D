@@ -37,6 +37,9 @@ import {
   applySky,
   disposeShadow,
   makeSkyLight,
+  setShadowBias,
+  SUN_SHADOW_BIAS,
+  SUN_SHADOW_NORMAL_BIAS,
 } from './lightApply';
 import { sceneProbe, skyLights, skySpots } from './lightRegistry';
 
@@ -96,8 +99,7 @@ function Directional({
 }) {
   const light = useMemo(() => {
     const l = new DirectionalLight(0xffffff, 0);
-    l.shadow.bias = -0.0004;
-    l.shadow.normalBias = 0.03;
+    setShadowBias(l, SUN_SHADOW_BIAS, SUN_SHADOW_NORMAL_BIAS);
     return l;
   }, []);
   const quality = useUiStore((s) => s.quality);

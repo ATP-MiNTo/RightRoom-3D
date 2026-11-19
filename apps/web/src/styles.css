@@ -284,15 +284,38 @@ main[data-layout-mode='split'] {
   background: var(--panel);
   font-size: 12px;
 }
-.sky-controls .field {
+.sky-fields {
+  display: grid;
+  gap: 2px;
+  min-width: 260px;
+  font-size: 12px;
+}
+.sky-fields .field {
   grid-template-columns: 4em 1fr auto;
   margin: 1px 0;
+}
+.sky-menu {
+  display: grid;
+  gap: 6px;
+}
+.sky-fold,
+.sky-restore {
+  font-size: 12px;
+}
+.sky-fold {
+  justify-self: end;
+}
+.sky-restore {
+  position: absolute;
+  top: 36px;
+  right: 8px;
+  z-index: 2;
 }
 .sky-env {
   display: flex;
   gap: 8px;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 .sky-body {
   justify-self: end;
@@ -1399,15 +1422,14 @@ fieldset {
 }
 .phone-header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 10px;
   padding: 6px 10px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
 .phone-name {
-  flex: 1 1 100%;
+  flex: 1;
   min-width: 0;
   margin: 0;
   font-size: 1em;
@@ -1416,11 +1438,77 @@ fieldset {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.phone-quality {
+.phone-menu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 36px;
+  min-height: 36px;
+}
+.phone-drawer-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.phone-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, #000 40%, transparent);
+}
+.phone-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(300px, 85vw);
+  padding: 12px;
+  overflow: auto;
+  background: var(--panel);
+  color: var(--ink);
+  border-right: 1px solid var(--line);
+  box-shadow: 0 0 28px var(--shadow);
+  animation: phone-drawer-in 0.18s ease-out;
+}
+@keyframes phone-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .phone-drawer {
+    animation: none;
+  }
+}
+.phone-drawer-head {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
+  justify-content: space-between;
+  gap: 8px;
+}
+.phone-drawer-head h2 {
+  margin: 0;
+  font-size: 1em;
+}
+.phone-drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.phone-drawer-row.field {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr) auto;
+}
+.phone-drawer-label {
+  min-width: 6em;
 }
 .phone-view {
   position: relative;
@@ -1454,10 +1542,32 @@ fieldset {
     left: 8px;
     min-width: 0;
   }
-  .phone .sky-controls .field {
-    grid-template-columns: 3.5em minmax(0, 1fr) auto;
+  .phone .sky-fields {
+    min-width: 0;
   }
-  .phone .sky-controls .theme-switch {
+  .phone .sky-fields .field {
+    grid-template-columns: 4.5em minmax(0, 1fr) auto;
+  }
+  .phone .sky-fields .theme-switch {
     flex-wrap: wrap;
   }
+}
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+}
+.menu-list button {
+  text-align: left;
+}
+.menu-list .menu-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.site-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85em;
 }

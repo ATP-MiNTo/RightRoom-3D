@@ -27,6 +27,12 @@ interface HoverMenuProps {
   buttonLabel?: string;
   buttonTitle?: string;
   buttonTestId?: string;
+  /** Extra class names for the button, for example `active`. */
+  buttonClassName?: string;
+  /** Sets `aria-pressed` on the button, for a menu whose tool is on. Omitted: no pressed state. */
+  pressed?: boolean;
+  /** Runs on every click of the button, besides the click pinning or unpinning the panel. */
+  onButtonClick?: () => void;
   /** Accessible name of the panel. */
   panelLabel: string;
   panelTestId?: string;
@@ -44,6 +50,9 @@ export function HoverMenu({
   buttonLabel,
   buttonTitle,
   buttonTestId,
+  buttonClassName,
+  pressed,
+  onButtonClick,
   panelLabel,
   panelTestId,
   children,
@@ -155,10 +164,16 @@ export function HoverMenu({
         data-testid={buttonTestId}
         aria-label={buttonLabel}
         title={buttonTitle}
+        className={buttonClassName}
+        aria-pressed={pressed}
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => (pinned ? close() : setPinned(true))}
+        onClick={() => {
+          onButtonClick?.();
+          if (pinned) close();
+          else setPinned(true);
+        }}
       >
         {label}
       </button>

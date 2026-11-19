@@ -1,20 +1,17 @@
+import { Fragment } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore, type LengthMode, type Tool } from '../store/uiStore';
-import { ImportGlb } from '../objects/ImportGlb';
-import { addPreset } from '../objects/actions';
-import { defaultPlacement } from '../objects/defaultPlacement';
-import { PRESET_LABELS, type PresetId } from '../objects/presets';
-import type { OpeningKind } from '@rp/schema';
 import type { HelperSettings } from '@rp/geometry';
 import { LengthField } from './fields';
 import { MODES, MODE_NAMES, type LayoutMode } from './layout';
 import { useLayoutStore } from './layoutStore';
 import { escapeKey } from './shortcuts';
 import { canUndoAt } from '../store/history';
-import { OPENING_KINDS } from '../store/openingKinds';
 import { HoverMenu } from './HoverMenu';
 import { HistoryMenu } from './HistoryMenu';
-import { LightingMenu } from './LightingMenu';
+import { EnvironmentMenu, LightingMenu } from './LightingMenu';
+import { ObjectMenu } from './ObjectMenu';
+import { OpeningMenu } from './OpeningMenu';
 import { ThemeSwitch } from './ThemeSwitch';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
@@ -22,7 +19,6 @@ import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
 const TOOLS: { tool: Tool; label: string; key: string }[] = [
   { tool: 'select', label: 'Select', key: 'V' },
   { tool: 'wall', label: 'Wall', key: 'W' },
-  { tool: 'opening', label: 'Door/window', key: 'D' },
   { tool: 'column', label: 'Column', key: 'C' },
   { tool: 'beam', label: 'Beam', key: 'B' },
   { tool: 'ceiling', label: 'Ceiling', key: 'S' },
@@ -42,8 +38,6 @@ const HELPERS: {
   { key: 'collision', label: 'Collision warning', hint: 'helper-collision' },
 ];
 
-const PRESETS: PresetId[] = ['box', 'cylinder', 'lshape', 'panel', 'wedge', 'cabinet', 'shelf'];
-
 export function Toolbar({
   onProjects,
   onLibrary,
@@ -54,7 +48,7 @@ export function Toolbar({
   onMaterials: () => void;
 }) {
   const tool = useUiStore((s) => s.tool);
-  const openingKind = useUiStore((s) => s.openingKind);
+  const skyFolded = useUiStore((s) => s.skyFolded);
   const ceilingHeight = useUiStore((s) => s.ceilingHeight);
   const planGrid = useUiStore((s) => s.planGrid);
   const lengthMode = useUiStore((s) => s.lengthMode);
@@ -65,11 +59,6 @@ export function Toolbar({
   const canRedo = useProjectStore((s) => s.history.cursor < s.history.lastSeq);
   const name = useProjectStore((s) => s.project.name);
   const layoutMode = useLayoutStore((s) => s.mode);
-  const addObject = (preset: PresetId) => {
-    const at = defaultPlacement();
-    const id = addPreset(preset, at.x, at.z);
-    if (id) useUiStore.getState().select('object', [id]);
-  };
 
   return (
     <header className="toolbar" role="toolbar" aria-label="Tools">
@@ -99,41 +88,26 @@ export function Toolbar({
       </div>
       <div className="group" role="group" aria-label="Drawing tools">
         {TOOLS.map(({ tool: t, label, key }) => (
-          <button
-            type="button"
-            key={t}
-            data-testid={`tool-${t}`}
-            aria-pressed={tool === t}
-            className={tool === t ? 'active' : ''}
-            title={`${label} (${key})`}
-            onClick={() => useUiStore.getState().setTool(t)}
-          >
-            {label}
-          </button>
+          <Fragment key={t}>
+            <button
+              type="button"
+              data-testid={`tool-${t}`}
+              aria-pressed={tool === t}
+              className={tool === t ? 'active' : ''}
+              title={`${label} (${key})`}
+              onClick={() => useUiStore.getState().setTool(t)}
+            >
+              {label}
+            </button>
+            {t === 'wall' && (
+              <>
+                <OpeningMenu family="door" />
+                <OpeningMenu family="window" />
+              </>
+            )}
+          </Fragment>
         ))}
       </div>
-      {tool === 'opening' && (
-        <>
-          <select
-            aria-label="Opening type"
-            aria-describedby={hintIdFor('opening-type')}
-            data-testid="opening-type"
-            value={openingKind}
-            onChange={(e) => useUiStore.getState().setOpeningKind(e.target.value as OpeningKind)}
-          >
-            {OPENING_KINDS.map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <InfoHint
-            hint="opening-tool-type"
-            label="opening type"
-            popId={hintIdFor('opening-type')}
-          />
-        </>
-      )}
       {tool === 'ceiling' && (
         <LengthField
           label="Section height"
@@ -178,21 +152,14 @@ export function Toolbar({
         </select>
       </div>
       <div className="group" role="group" aria-label="Add object">
-        {PRESETS.map((p) => (
-          <button type="button" key={p} data-testid={`add-${p}`} onClick={() => addObject(p)}>
-            {PRESET_LABELS[p]}
-          </button>
-        ))}
-        <ImportGlb />
-        <button type="button" data-testid="open-library" onClick={onLibrary}>
-          Library
-        </button>
+        <ObjectMenu onLibrary={onLibrary} />
         <button type="button" data-testid="open-materials" onClick={onMaterials}>
           Materials
         </button>
       </div>
       <div className="group" role="group" aria-label="Lighting">
         <LightingMenu />
+        {skyFolded && <EnvironmentMenu />}
       </div>
       <div className="group helpers" role="group" aria-label="Placement helpers">
         <HoverMenu label={`Snap (${helpersOn}/${HELPERS.length})`} panelLabel="Snap options">

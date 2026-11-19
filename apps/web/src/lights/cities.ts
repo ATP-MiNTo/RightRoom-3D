@@ -20,3 +20,35 @@ export const CITIES: readonly City[] = [
 export function cityAt(lat: number, lng: number): City | null {
   return CITIES.find((c) => Math.abs(c.lat - lat) < 0.01 && Math.abs(c.lng - lng) < 0.01) ?? null;
 }
+
+const EARTH_RADIUS_KM = 6371;
+const rad = (deg: number): number => (deg * Math.PI) / 180;
+
+/** Great-circle distance in km between two places (haversine). */
+export function distanceKm(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const dLat = rad(bLat - aLat);
+  const dLng = rad(bLng - aLng);
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** The listed city nearest to a place, by great-circle distance. */
+export function nearestCity(lat: number, lng: number): City {
+  let best = CITIES[0]!;
+  let bestKm = Infinity;
+  for (const c of CITIES) {
+    const km = distanceKm(lat, lng, c.lat, c.lng);
+    if (km < bestKm) {
+      best = c;
+      bestKm = km;
+    }
+  }
+  return best;
+}
+
+/** The name of the site in use: its city, or "Custom site" with the rounded coordinates. */
+export function siteName(lat: number, lng: number): string {
+  const city = cityAt(lat, lng);
+  return city ? city.name : `Custom site (${lat.toFixed(2)}, ${lng.toFixed(2)})`;
+}

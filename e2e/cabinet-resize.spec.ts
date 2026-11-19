@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { drawStandardRoom, openApp, project } from './helpers';
+import { drawStandardRoom, openApp, project, pickObject } from './helpers';
 
 test('widening the cabinet from 80 to 120 cm keeps its legs 5 cm wide at the corners', async ({
   page,
 }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  await page.getByTestId('add-cabinet').click();
+  await pickObject(page, 'cabinet');
   await expect(page.getByTestId('object-w')).toHaveValue('80');
 
   await page.getByTestId('object-w').fill('120');
@@ -41,7 +41,7 @@ test('widening the cabinet from 80 to 120 cm keeps its legs 5 cm wide at the cor
 test('resizing can be undone in one step', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  await page.getByTestId('add-cabinet').click();
+  await pickObject(page, 'cabinet');
   await page.getByTestId('object-w').fill('120');
   await page.getByTestId('object-w').press('Enter');
   await expect(page.getByTestId('object-w')).toHaveValue('120');

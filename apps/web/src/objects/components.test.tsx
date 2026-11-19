@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
 import { ALL_HELPERS_OFF, DEFAULT_HELPERS } from '@rp/geometry';
 import { installShortcuts } from '../app/shortcuts';
@@ -126,16 +126,74 @@ describe('Toolbar placement helpers', () => {
     expect(JSON.parse(localStorage.getItem('rp.helpers')!)).toMatchObject({ edgeSnap: false });
   });
 
-  it('switches tools and shows the opening type only for the door tool', () => {
+  it('starts the opening tool from the Door and Window menus, with the chosen kind', () => {
     renderBar();
     expect(screen.queryByTestId('opening-type')).toBeNull();
-    fireEvent.click(screen.getByTestId('tool-opening'));
-    expect(screen.getByTestId('tool-opening')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('opening-type')).toBeInTheDocument();
+    expect(screen.queryByTestId('tool-opening')).toBeNull();
+    const door = screen.getByTestId('door-menu');
+    const win = screen.getByTestId('window-menu');
+    expect(door).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(door);
+    expect(within(screen.getByTestId('door-panel')).getAllByTestId(/^opening-kind-/)).toHaveLength(
+      3,
+    );
+    expect(screen.queryByTestId('opening-kind-fixedWindow')).toBeNull();
+    fireEvent.click(screen.getByTestId('opening-kind-doubleDoor'));
+    expect(useUiStore.getState().tool).toBe('opening');
+    expect(useUiStore.getState().openingKind).toBe('doubleDoor');
+    expect(door).toHaveAttribute('aria-pressed', 'true');
+    expect(door).toHaveClass('active');
+    expect(win).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('door-panel')).not.toBeVisible();
+    fireEvent.click(win);
+    expect(
+      within(screen.getByTestId('window-panel')).getAllByTestId(/^opening-kind-/),
+    ).toHaveLength(3);
+    fireEvent.click(screen.getByTestId('opening-kind-slidingWindow'));
+    expect(useUiStore.getState().openingKind).toBe('slidingWindow');
+    expect(win).toHaveAttribute('aria-pressed', 'true');
+    expect(door).toHaveAttribute('aria-pressed', 'false');
+    act(() => useUiStore.getState().setTool('wall'));
+    expect(win).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('holds every object action in one Object menu that closes after a choice', () => {
+    const onLibrary = vi.fn();
+    render(
+      <Toolbar onProjects={() => undefined} onLibrary={onLibrary} onMaterials={() => undefined} />,
+    );
+    expect(screen.queryByTestId('add-box')).toBeNull();
+    fireEvent.click(screen.getByTestId('object-menu'));
+    const names = within(screen.getByTestId('object-menu-panel'))
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+    expect(names).toEqual([
+      'Box',
+      'Cylinder',
+      'L-shape',
+      'Panel',
+      'Wedge',
+      'Cabinet',
+      'Shelf',
+      'Import GLB',
+      'Library',
+    ]);
+    fireEvent.click(screen.getByTestId('open-library'));
+    expect(onLibrary).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('object-menu-panel')).not.toBeVisible();
+  });
+
+  it('clicks the hidden file input for Import GLB', () => {
+    renderBar();
+    const click = vi.spyOn(screen.getByTestId('import-glb-input'), 'click');
+    fireEvent.click(screen.getByTestId('object-menu'));
+    fireEvent.click(screen.getByTestId('import-glb'));
+    expect(click).toHaveBeenCalledTimes(1);
   });
 
   it('refuses to add an object before a room exists', () => {
     renderBar();
+    fireEvent.click(screen.getByTestId('object-menu'));
     fireEvent.click(screen.getByTestId('add-box'));
     expect(Object.keys(useProjectStore.getState().project.objects)).toHaveLength(0);
     expect(useUiStore.getState().message).toMatch(/room/i);

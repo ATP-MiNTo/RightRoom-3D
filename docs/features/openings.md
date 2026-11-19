@@ -4,7 +4,7 @@ Status: Partial. PRD: [Room builder](../PRD.md#room-builder). Related: [walls.md
 
 ## Purpose
 
-Doors and windows are cut into a wall. With the Door/window tool (D) the kind chosen in the toolbar is placed where the user clicks, on the face the pointer is nearest. The properties panel edits type, width, height, sill, two gaps (one per side), frame width and depth, and the settings of the kind: Opens and Hinge for a swing door and a casement window; Opens, Active leaf and Leaf split for a double door; Panels and Fixed panel for sliding doors and windows; none for a fixed window. The plan draws each kind differently: a leaf and arc for a swing door, two leaves and two arcs for a double door, window lines plus a leaf and arc for a casement window, one line per panel with slide arrows for sliding doors and windows, and three lines for a fixed window. 3D builds frames and closed leaves, panels, panes or a sash for each kind. Doors interrupt the skirting. In 3D, swing doors and double-door leaves also leave a pale amber area on the floor where they sweep open, which a "Door swings" button over the 3D pane turns on and off.
+Doors and windows are cut into a wall. With the opening tool (D, or choosing a kind from the toolbar's Door or Window menu) the current kind is placed where the user clicks, on the face the pointer is nearest. The properties panel edits type, width, height, sill, two gaps (one per side), frame width and depth, and the settings of the kind: Opens and Hinge for a swing door and a casement window; Opens, Active leaf and Leaf split for a double door; Panels and Fixed panel for sliding doors and windows; none for a fixed window. The plan draws each kind differently: a leaf and arc for a swing door, two leaves and two arcs for a double door, window lines plus a leaf and arc for a casement window, one line per panel with slide arrows for sliding doors and windows, and three lines for a fixed window. 3D builds frames and closed leaves, panels, panes or a sash for each kind. Doors interrupt the skirting. In 3D, swing doors and double-door leaves also leave a pale amber area on the floor where they sweep open, which a "Door swings" button over the 3D pane turns on and off.
 
 Differences from the PRD: there are no overlap checks between openings, and 3D draws every kind closed.
 
@@ -50,7 +50,7 @@ Web UI:
 - [openingDrag.ts](../../apps/web/src/plan2d/openingDrag.ts) - `beginOpeningDrag`; the preview lives in `openingOffsets` in [dragStore.ts](../../apps/web/src/store/dragStore.ts).
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `OpeningPanel`, the gap fields. The kind labels are shared with the Toolbar and the History menu in [openingKinds.ts](../../apps/web/src/store/openingKinds.ts).
 - [Shell.tsx](../../apps/web/src/app/Shell.tsx) - the Door swings toggle (`door-swings-toggle`) over the 3D pane.
-- [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - opening-type select. [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - D key, Delete.
+- [OpeningMenu.tsx](../../apps/web/src/app/OpeningMenu.tsx) - the Door menu (Swing, Sliding, Double door) and Window menu (Fixed, Casement, Sliding window): hover, focus or click opens, a choice sets `openingKind`, activates the tool and closes the menu; the button is active while the tool runs with a kind of its family (`aria-pressed`). The old Opening type select (`opening-type`) is gone; its hint is `opening-tool-type`, shown in each menu's heading. [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - D key, Delete.
 
 Workers:
 

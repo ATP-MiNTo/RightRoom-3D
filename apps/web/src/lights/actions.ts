@@ -27,6 +27,7 @@ import { hasRooms } from '../objects/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { LIGHT_KIND_LABEL, NEW_BEAM_ANGLE } from './kinds';
+import { moodMinutes } from './rig';
 import { buildPlaceEnv, ceilingSnapHeight, poseFor, type LightPose } from './placement';
 
 const state = () => useProjectStore.getState();
@@ -265,6 +266,22 @@ export function setMood(mood: Project['environment']['mood']): boolean {
   if (state().project.environment.mood === mood) return false;
   return state().commit('Set mood', (d) => {
     d.environment.mood = mood;
+  });
+}
+
+/**
+ * Chooses a mood and moves the time of day to its preset (`MOOD_HOURS`, on the site's own clock,
+ * the date kept), as one history row. A mood already chosen at its preset time changes nothing.
+ */
+export function setMoodPreset(mood: Project['environment']['mood']): boolean {
+  const { environment, site } = state().project;
+  const clock = siteClock(site.dateTime, site.lng);
+  const at = clock ? fromSiteClock(clock.date, moodMinutes(mood), site.lng) : null;
+  const sameTime = !at || at === site.dateTime;
+  if (environment.mood === mood && sameTime) return false;
+  return state().commit('Set mood', (d) => {
+    d.environment.mood = mood;
+    if (at) d.site.dateTime = at;
   });
 }
 

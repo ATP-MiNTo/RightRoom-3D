@@ -11,6 +11,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { SKY_INSET } from '@rp/geometry';
 import { LAMP_SHADOW_MAX, QUALITY_LEVELS } from '../lights/quality';
 import { shadowFit, type DirectionalRig } from '../lights/rig';
 import { FIXTURES, fixtureGeometry } from './lampFixtures';
@@ -23,6 +24,12 @@ import {
   applySky,
   disposeShadow,
   makeLampLight,
+  setShadowBias,
+  SKY_SHADOW_NORMAL_BIAS,
+  SUN_SHADOW_BIAS,
+  SUN_SHADOW_NORMAL_BIAS,
+  POINT_SHADOW_NORMAL_BIAS,
+  SPOT_SHADOW_NORMAL_BIAS,
   makeSkyLight,
   writeCone,
 } from './lightApply';
@@ -308,5 +315,24 @@ describe('writeCone', () => {
     const first = a.slice();
     writeCone(a, 90, 0, 1);
     expect(a).not.toEqual(first);
+  });
+});
+
+describe('shadow biases', () => {
+  it('sets both biases on a light', () => {
+    const l = new DirectionalLight();
+    setShadowBias(l, SUN_SHADOW_BIAS, SUN_SHADOW_NORMAL_BIAS);
+    expect(l.shadow.bias).toBe(SUN_SHADOW_BIAS);
+    expect(l.shadow.normalBias).toBe(SUN_SHADOW_NORMAL_BIAS);
+  });
+
+  it('keeps every normal bias small enough not to detach a shadow from its caster', () => {
+    // the window spot sits SKY_INSET mm inside the exterior face, so it must stay well below it
+    expect(SKY_SHADOW_NORMAL_BIAS * 1000).toBeLessThan(SKY_INSET / 2);
+    expect(makeSkyLight().shadow.normalBias).toBe(SKY_SHADOW_NORMAL_BIAS);
+    expect((makeLampLight('spot') as SpotLight).shadow.normalBias).toBe(SPOT_SHADOW_NORMAL_BIAS);
+    expect((makeLampLight('table') as PointLight).shadow.normalBias).toBe(POINT_SHADOW_NORMAL_BIAS);
+    for (const n of [SUN_SHADOW_NORMAL_BIAS, SPOT_SHADOW_NORMAL_BIAS, POINT_SHADOW_NORMAL_BIAS])
+      expect(n).toBeLessThanOrEqual(0.01);
   });
 });

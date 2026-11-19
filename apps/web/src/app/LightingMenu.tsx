@@ -1,6 +1,6 @@
 import { useUiStore, type Quality } from '../store/uiStore';
 import { useProjectStore } from '../store/projectStore';
-import { CITIES, cityAt } from '../lights/cities';
+import { CITIES, cityAt, siteName } from '../lights/cities';
 import { LIGHT_KIND_LIST } from '../lights/kinds';
 import { addLight, setSite } from '../lights/actions';
 import { defaultPlacement } from '../objects/defaultPlacement';
@@ -8,6 +8,7 @@ import type { LightKind } from '@rp/schema';
 import { NumberField } from './fields';
 import { HoverMenu, useCloseMenu } from './HoverMenu';
 import { FieldLabel, hintIdFor } from './InfoHint';
+import { EnvLightToggle, SkyFields } from './SkyControls';
 
 const QUALITY_NAMES: Record<Quality, string> = {
   1: '1 (fastest)',
@@ -18,12 +19,12 @@ const QUALITY_NAMES: Record<Quality, string> = {
 };
 
 /** The lighting quality level (1 to 5), remembered per device. */
-export function QualitySelect() {
+export function QualitySelect({ label = 'Quality' }: { label?: string }) {
   const quality = useUiStore((s) => s.quality);
   return (
     <>
       <FieldLabel htmlFor="quality" hint="quality">
-        Quality
+        {label}
       </FieldLabel>
       <select
         id="quality"
@@ -67,6 +68,16 @@ function AddLamps() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** A read-only line naming the site in use: its city, or "Custom site" with the coordinates. */
+export function SiteSummary() {
+  const site = useProjectStore((s) => s.project.site);
+  return (
+    <p className="site-summary" data-testid="site-summary">
+      Site: {siteName(site.lat, site.lng)}
+    </p>
   );
 }
 
@@ -127,7 +138,10 @@ function SiteFields() {
   );
 }
 
-/** One toolbar menu for everything about light: add a lamp, the quality level and the site. */
+/**
+ * One toolbar menu for everything about light: add a lamp, the Environment light switch, the
+ * quality level and the site.
+ */
 export function LightingMenu() {
   return (
     <HoverMenu
@@ -138,10 +152,36 @@ export function LightingMenu() {
     >
       <div className="lighting-menu">
         <AddLamps />
+        <div className="lighting-section" role="group" aria-label="Environment light">
+          <EnvLightToggle />
+        </div>
         <div className="lighting-section field" role="group" aria-label="Quality">
           <QualitySelect />
         </div>
         <SiteFields />
+      </div>
+    </HoverMenu>
+  );
+}
+
+/**
+ * The sun controls (time, date, mood) once they are folded out of the 3D view, beside the
+ * Lighting menu; the button at the top puts them back over the view.
+ */
+export function EnvironmentMenu() {
+  const unfold = () => useUiStore.getState().setSkyFolded(false);
+  return (
+    <HoverMenu
+      label="Environment Light"
+      buttonTestId="sky-menu"
+      panelLabel="Environment light"
+      panelTestId="sky-panel"
+    >
+      <div className="sky-menu">
+        <SkyFields />
+        <button type="button" data-testid="sky-unfold" onClick={unfold}>
+          Show over the 3D view
+        </button>
       </div>
     </HoverMenu>
   );

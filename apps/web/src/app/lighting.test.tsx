@@ -7,7 +7,7 @@ import { drawWall } from '../store/actions';
 import { useDragStore } from '../store/dragStore';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { SkyControls } from './SkyControls';
+import { EnvLightToggle, SkyControls } from './SkyControls';
 import { Toolbar } from './Toolbar';
 
 const store = () => useProjectStore.getState();
@@ -58,6 +58,7 @@ describe('Toolbar: Lighting menu', () => {
     fireEvent.click(screen.getByTestId('lighting-menu'));
     for (const id of [
       'add-lamp-ceiling',
+      'env-light',
       'quality',
       'site-city',
       'site-lat',
@@ -75,6 +76,73 @@ describe('Toolbar: Lighting menu', () => {
     expect(screen.getByTestId('lighting-panel')).toBeVisible();
     fireEvent.click(screen.getByTestId('add-lamp-pendant'));
     expect(screen.getByTestId('lighting-panel')).not.toBeVisible();
+  });
+});
+
+const renderBar = () =>
+  render(
+    <Toolbar
+      onProjects={() => undefined}
+      onLibrary={() => undefined}
+      onMaterials={() => undefined}
+    />,
+  );
+
+describe('Environment light placement and folding', () => {
+  beforeEach(() => {
+    useUiStore.setState({ skyFolded: false });
+  });
+
+  it('switches the environment light from the Lighting menu', () => {
+    openLighting();
+    expect(screen.getByTestId('env-light')).not.toBeChecked();
+    fireEvent.click(screen.getByTestId('env-light'));
+    expect(store().project.environment.envLight).toBe(true);
+  });
+
+  it('keeps the checkbox out of the overlay, which only the desktop can fold', () => {
+    const { unmount } = render(<SkyControls />);
+    expect(screen.queryByTestId('env-light')).toBeNull();
+    expect(screen.getByTestId('sky-fold')).toBeInTheDocument();
+    expect(screen.getByTestId('time-of-day')).toBeInTheDocument();
+    unmount();
+    render(<SkyControls viewOnly />);
+    expect(screen.queryByTestId('env-light')).toBeNull();
+    expect(screen.queryByTestId('sky-fold')).toBeNull();
+    expect(screen.getByTestId('time-of-day')).toBeInTheDocument();
+  });
+
+  it('folds the overlay into an Environment Light menu and back', () => {
+    renderBar();
+    render(<SkyControls />);
+    expect(screen.queryByTestId('sky-menu')).toBeNull();
+    fireEvent.click(screen.getByTestId('sky-fold'));
+    expect(useUiStore.getState().skyFolded).toBe(true);
+    expect(screen.queryByTestId('sky-controls')).toBeNull();
+    expect(screen.queryByTestId('time-of-day')).toBeNull();
+    expect(screen.getByTestId('sky-restore')).toBeInTheDocument();
+    expect(screen.getByTestId('sky-menu')).toHaveTextContent('Environment Light');
+    expect(screen.getByTestId('lighting-menu')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('sky-menu'));
+    for (const id of ['time-of-day', 'sky-date', 'mood-day', 'mood-evening', 'mood-night'])
+      expect(within(screen.getByTestId('sky-panel')).getByTestId(id)).toBeDisabled();
+    fireEvent.click(screen.getByTestId('sky-unfold'));
+    expect(useUiStore.getState().skyFolded).toBe(false);
+    expect(screen.queryByTestId('sky-menu')).toBeNull();
+    expect(screen.getByTestId('sky-controls')).toBeInTheDocument();
+  });
+
+  it('restores the overlay from its own button, and never folds on a phone', () => {
+    useUiStore.setState({ skyFolded: true });
+    const { unmount } = render(<SkyControls />);
+    fireEvent.click(screen.getByTestId('sky-restore'));
+    expect(useUiStore.getState().skyFolded).toBe(false);
+    unmount();
+    useUiStore.setState({ skyFolded: true });
+    render(<SkyControls viewOnly />);
+    expect(screen.getByTestId('sky-controls')).toBeInTheDocument();
+    expect(screen.queryByTestId('sky-restore')).toBeNull();
   });
 });
 
@@ -200,7 +268,7 @@ describe('SkyControls', () => {
 
   it('shows the site clock for the stored instant, with Sun by day', () => {
     setTime(BANGKOK_8AM);
-    render(<SkyControls />);
+    render(<SkyControls viewOnly />);
     expect(screen.getByTestId('time-of-day')).toHaveValue('480');
     expect(screen.getByTestId('time-of-day-value')).toHaveTextContent('08:00');
     expect(screen.getByTestId('sky-date')).toHaveValue('2026-03-20');
@@ -208,7 +276,7 @@ describe('SkyControls', () => {
   });
 
   it('steps in 5 minutes over one day', () => {
-    render(<SkyControls />);
+    render(<SkyControls viewOnly />);
     const slider = screen.getByTestId('time-of-day');
     expect(slider).toHaveAttribute('step', '5');
     expect(slider).toHaveAttribute('min', '0');
@@ -217,7 +285,7 @@ describe('SkyControls', () => {
 
   it('scrubbing previews through the UI store and commits site.dateTime once on release', () => {
     setTime(BANGKOK_8AM);
-    render(<SkyControls />);
+    render(<SkyControls viewOnly />);
     const rows = store().history.entries.length;
     const slider = screen.getByTestId('time-of-day');
     fireEvent.input(slider, { target: { value: '600' } });
@@ -239,7 +307,7 @@ describe('SkyControls', () => {
 
   it('shows Moon when only the moon is up', () => {
     // find a Bangkok time in the evening of the date with the sun down and the moon up
-    render(<SkyControls />);
+    render(<SkyControls viewOnly />);
     let seen = false;
     for (let m = 1080; m < 1440 && !seen; m += 60) {
       act(() => {
@@ -252,14 +320,19 @@ describe('SkyControls', () => {
 
   it('commits a new date at the same clock time', () => {
     setTime(BANGKOK_8AM);
-    render(<SkyControls />);
+    render(<SkyControls viewOnly />);
     fireEvent.change(screen.getByTestId('sky-date'), { target: { value: '2026-06-21' } });
     expect(site().dateTime).toBe('2026-06-21T01:00:00.000Z');
   });
 
   it('shows an Environment light checkbox with a note and idle controls while it is off', () => {
     turnOff();
-    render(<SkyControls />);
+    render(
+      <>
+        <EnvLightToggle />
+        <SkyControls viewOnly />
+      </>,
+    );
     const box = screen.getByTestId<HTMLInputElement>('env-light');
     expect(box.type).toBe('checkbox');
     expect(box.checked).toBe(false);
@@ -274,7 +347,12 @@ describe('SkyControls', () => {
 
   it('turns the environment light on and off with one commit each, enabling the sky controls', () => {
     turnOff();
-    render(<SkyControls />);
+    render(
+      <>
+        <EnvLightToggle />
+        <SkyControls viewOnly />
+      </>,
+    );
     const rows = store().history.entries.length;
     fireEvent.click(screen.getByTestId('env-light'));
     expect(store().project.environment.envLight).toBe(true);
@@ -302,15 +380,35 @@ describe('SkyControls', () => {
 
   it('ignores clicks on the mood buttons while the environment light is off', () => {
     turnOff();
-    render(<SkyControls />);
+    render(<SkyControls viewOnly />);
     const rows = store().history.entries.length;
     fireEvent.click(screen.getByTestId('mood-night'));
     expect(store().project.environment.mood).toBe('day');
     expect(store().history.entries.length).toBe(rows);
   });
 
+  it('lists the mood first, above the time and the date', () => {
+    render(<SkyControls viewOnly />);
+    const order = ['mood-day', 'time-of-day', 'sky-date'].map((id) => screen.getByTestId(id));
+    expect(order[0]!.compareDocumentPosition(order[1]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(order[1]!.compareDocumentPosition(order[2]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('moves the time to the mood preset on the site clock, and the slider shows it', () => {
+    setTime(BANGKOK_8AM);
+    render(<SkyControls viewOnly />);
+    fireEvent.click(screen.getByTestId('mood-night'));
+    expect(site().dateTime).toBe('2026-03-20T15:00:00.000Z');
+    expect(screen.getByTestId('time-of-day')).toHaveValue('1320');
+    fireEvent.click(screen.getByTestId('mood-evening'));
+    expect(screen.getByTestId('time-of-day')).toHaveValue('1080');
+    fireEvent.change(screen.getByTestId('time-of-day'), { target: { value: '600' } });
+    fireEvent.pointerUp(screen.getByTestId('time-of-day'));
+    expect(store().project.environment.mood).toBe('evening');
+  });
+
   it('switches the mood with one commit each, and marks the current one', () => {
-    render(<SkyControls />);
+    render(<SkyControls viewOnly />);
     expect(screen.getByTestId('mood-day')).toHaveAttribute('aria-pressed', 'true');
     const rows = store().history.entries.length;
     fireEvent.click(screen.getByTestId('mood-night'));
@@ -326,7 +424,7 @@ describe('SkyControls', () => {
 
   it('follows the site when the place changes', () => {
     setTime(BANGKOK_8AM);
-    render(<SkyControls />);
+    render(<SkyControls viewOnly />);
     act(() => {
       store().commit('t', (d) => {
         d.site.lng = 0;

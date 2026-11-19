@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { drawStandardRoom, openApp, project, reloadApp, screenOf } from './helpers';
+import { drawStandardRoom, openApp, project, reloadApp, screenOf, pickObject } from './helpers';
 
 /** The helpers live in the Snap menu, which opens while the pointer is on its button. */
 const openSnap = (page: Page) => page.getByRole('button', { name: /^Snap/ }).hover();
@@ -23,7 +23,7 @@ test('with every placement helper off an object moves freely', async ({ page }) 
   await openApp(page);
   await drawStandardRoom(page);
   await page.evaluate(() => window.__RP_TEST__.setPlanScale(0.1));
-  await page.getByTestId('add-box').click();
+  await pickObject(page, 'box');
   const id = Object.keys((await project(page)).objects)[0]!;
   await page.getByTestId('tool-select').click();
 
@@ -45,7 +45,7 @@ test('with helpers on the same drag lands on the grid, and Alt turns them off fo
 }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  await page.getByTestId('add-box').click();
+  await pickObject(page, 'box');
   const id = Object.keys((await project(page)).objects)[0]!;
   await page.getByTestId('tool-select').click();
   // 10 cm grid so the difference is visible

@@ -158,12 +158,13 @@ export const HINTS = {
   'sky-date':
     'The date on the site clock, which sets how high and how long the sun runs (Environment light on).',
   'sky-mood':
-    'How bright the sun and sky are: Day full, Evening dimmed, Night no sun, so only the moon and lamps light a room (Environment light on).',
+    'How bright the sun and sky are, and the time each sets on the site clock: Day 08:00, Evening 18:00, Night 22:00 (Environment light on).',
 
   'length-mode':
     'Room face measures a wall between the room-side faces, like a tape; Centre line measures from corner point to corner point.',
   grid: 'The spacing that points snap to when you draw or measure on the plan; Off lets you place them freely.',
-  'opening-tool-type': 'The kind of door or window you will place next.',
+  'opening-tool-type':
+    'The kind of door or window you will place next; choosing one starts the tool, and the D key keeps the last kind.',
   'rotate-by':
     'How many degrees the rotate buttons and the R key turn the selected objects each time.',
   'helper-surface-snap':

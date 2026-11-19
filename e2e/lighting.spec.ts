@@ -7,9 +7,11 @@ import {
   openApp,
   project,
   reloadApp,
+  expectEnvLight,
   setEnvLight,
   tool,
   waitSaved,
+  pickOpening,
 } from './helpers';
 
 const lighting = (page: Page) => page.evaluate(() => window.__RP_TEST__.lighting());
@@ -75,7 +77,7 @@ test('mood and time of day change the sky and survive a reload', async ({ page }
   const again = await project(page);
   expect(again.environment.mood).toBe('night');
   expect(again.environment.envLight).toBe(true);
-  await expect(page.getByTestId('env-light')).toBeChecked();
+  await expectEnvLight(page, true);
   expect(again.site.dateTime).toBe(saved.site.dateTime);
   expect(Object.keys(again.lights)).toHaveLength(1);
   await expect(page.getByTestId('mood-night')).toHaveAttribute('aria-pressed', 'true');
@@ -433,10 +435,9 @@ test('the Environment light checkbox switches between a fixed ambient and the sk
 }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  const box = page.getByTestId('env-light');
 
   // a new project starts off: a readable fixed ambient, no sun, and idle sky controls
-  await expect(box).not.toBeChecked();
+  await expectEnvLight(page, false);
   expect((await project(page)).environment.envLight ?? false).toBe(false);
   await expect.poll(async () => (await lighting(page)).ambient).toBeGreaterThan(0.5);
   const baseline = (await lighting(page)).ambient!;
@@ -472,7 +473,7 @@ test('the Environment light checkbox switches between a fixed ambient and the sk
   expect((await lighting(page)).sun?.visible ?? false).toBe(false);
   await page.locator('body').click({ position: { x: 1, y: 1 } });
   await page.keyboard.press('Control+z');
-  await expect(box).toBeChecked();
+  await expectEnvLight(page, true);
 });
 
 test('sky light enters only through windows in exterior walls', async ({ page }) => {
@@ -487,14 +488,13 @@ test('sky light enters only through windows in exterior walls', async ({ page })
   expect(Object.keys(await sky())).toHaveLength(0);
 
   // a door is opaque: no sky light
-  await tool(page, 'opening');
-  await page.getByTestId('opening-type').selectOption('swingDoor');
+  await pickOpening(page, 'swingDoor');
   await clickAt(page, 2000, 1000);
   await expect.poll(async () => Object.keys((await project(page)).openings).length).toBe(1);
   expect(Object.keys(await sky())).toHaveLength(0);
 
   // a window in the exterior wall gives one shadow-casting light, aimed into the room
-  await page.getByTestId('opening-type').selectOption('fixedWindow');
+  await pickOpening(page, 'fixedWindow');
   await clickAt(page, 4000, 1000);
   await expect.poll(async () => Object.keys(await sky()).length).toBe(1);
   const [light] = Object.values(await sky());
@@ -506,14 +506,69 @@ test('sky light enters only through windows in exterior walls', async ({ page })
   expect(light!.at[2]! * 1000).toBeLessThan(1050);
   expect(light!.aim[2]!).toBeGreaterThan(light!.at[2]!);
 
-  // night mood: no sun, no sky, no light
+  // night mood: the time moves to 22:00, so there is no sun (the moon may light the window)
   await page.getByTestId('mood-night').click();
-  await expect.poll(async () => Object.keys(await sky()).length).toBe(0);
+  await expect.poll(async () => (await lighting(page)).sun?.visible ?? false).toBe(false);
+  // day mood: the time moves to 08:00 and the sun is back
   await page.getByTestId('mood-day').click();
+  await expect.poll(async () => (await lighting(page)).sun?.visible).toBe(true);
   await expect.poll(async () => Object.keys(await sky()).length).toBe(1);
 
   // switching the environment light off drops the sky light and restores the baseline ambient
   await setEnvLight(page, false);
   await expect.poll(async () => Object.keys(await sky()).length).toBe(0);
   await expect.poll(async () => (await lighting(page)).ambient).toBeGreaterThan(0.5);
+});
+
+test('the sun controls fold into the Environment Light menu and unfold again', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await setEnvLight(page, true);
+  await expect(page.getByTestId('sky-controls')).toBeVisible();
+  await expect(page.getByTestId('sky-menu')).toHaveCount(0);
+
+  await page.getByTestId('sky-fold').click();
+  await expect(page.getByTestId('sky-controls')).toHaveCount(0);
+  await expect(page.getByTestId('sky-restore')).toBeVisible();
+  await page.getByTestId('sky-menu').hover();
+  await expect(page.getByTestId('sky-panel')).toBeVisible();
+  await page.getByTestId('sky-date').fill('2026-03-03');
+  await page.getByTestId('time-of-day').fill('720');
+  await page.getByTestId('mood-evening').click();
+  await expect.poll(async () => (await project(page)).environment.mood).toBe('evening');
+  await expect.poll(async () => (await project(page)).site.dateTime).toMatch(/^2026-03-03T/);
+  // the choice survives a reload, and the fold with it
+  await waitSaved(page);
+  await reloadApp(page);
+  await expect(page.getByTestId('sky-menu')).toBeVisible();
+  await expect(page.getByTestId('sky-controls')).toHaveCount(0);
+
+  await page.getByTestId('sky-menu').hover();
+  await page.getByTestId('sky-unfold').click();
+  await expect(page.getByTestId('sky-controls')).toBeVisible();
+  await expect(page.getByTestId('sky-menu')).toHaveCount(0);
+  await expect(page.getByTestId('mood-evening')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('choosing a mood moves the time to its preset on the site clock', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await setEnvLight(page, true);
+  const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+  expect(await top('mood-day')).toBeLessThan(await top('time-of-day'));
+  expect(await top('time-of-day')).toBeLessThan(await top('sky-date'));
+  for (const [mood, hhmm] of [
+    ['evening', '18:00'],
+    ['night', '22:00'],
+    ['day', '08:00'],
+  ] as const) {
+    await page.getByTestId(`mood-${mood}`).click();
+    await expect.poll(async () => (await project(page)).environment.mood).toBe(mood);
+    await expect(page.getByTestId('time-of-day')).toHaveValue(
+      String(Number(hhmm.slice(0, 2)) * 60),
+    );
+  }
+  // moving the slider afterwards changes the time only
+  await page.getByTestId('time-of-day').fill('600');
+  await expect.poll(async () => (await project(page)).environment.mood).toBe('day');
 });
