@@ -42,8 +42,9 @@ export function EnvLightToggle() {
  * The time of day, the date and the mood, with the body that lights the scene. The slider
  * previews the sun live through the UI store and commits `site.dateTime` once when released; the
  * date input and the mood buttons commit on change. While the environment light is off there is
- * no sun, moon or sky, so they are disabled. Choosing a mood also sets the time to its preset on the site's clock. It shows in the 3D overlay or, folded, in the
- * toolbar's Environment Light menu.
+ * no sun, moon or sky, so they are disabled. Choosing a mood also sets the time to its preset on the site's clock. The Mood row ends with
+ * the body that lights the scene, after a bar. It shows in the desktop 3D overlay, in the toolbar's
+ * Environment Light menu once folded, and in the phone sidebar.
  */
 export function SkyFields() {
   const site = useProjectStore((s) => s.project.site);
@@ -63,22 +64,7 @@ export function SkyFields() {
 
   return (
     <div className="sky-fields" role="group" aria-label="Sun and mood" data-testid="sky-fields">
-      <div className="sky-env">
-        {envLight ? (
-          <span className="sky-body" data-testid="sky-body" title="Which body lights the scene">
-            {body}
-          </span>
-        ) : (
-          <span
-            className="sky-body"
-            data-testid="env-light-note"
-            title="Turn on Environment light for the sun, moon and sky"
-          >
-            Fixed light
-          </span>
-        )}
-      </div>
-      <div className="field">
+      <div className="field sky-mood-row">
         <FieldLabel htmlFor="sky-mood" hint="sky-mood">
           Mood
         </FieldLabel>
@@ -97,6 +83,24 @@ export function SkyFields() {
             </button>
           ))}
         </div>
+        <span className="sky-env">
+          <span className="sky-sep" aria-hidden="true">
+            |
+          </span>
+          {envLight ? (
+            <span className="sky-body" data-testid="sky-body" title="Which body lights the scene">
+              {body}
+            </span>
+          ) : (
+            <span
+              className="sky-body"
+              data-testid="env-light-note"
+              title="Turn on Environment light for the sun, moon and sky"
+            >
+              Fixed light
+            </span>
+          )}
+        </span>
       </div>
       <SliderField
         label="Time"
@@ -137,39 +141,26 @@ export function SkyFields() {
 }
 
 /**
- * The overlay over the 3D view. On a desktop it holds the sky fields and a button that folds them
- * into the toolbar (leaving a small restore button); on a phone, which has no toolbar, it holds
- * only the sky fields and never folds.
+ * The overlay over the desktop 3D view: the sky fields and a button that folds them into the
+ * toolbar's Environment Light menu, whose "Show over the 3D view" button brings them back. Folded,
+ * nothing is left over the view. The phone has no overlay; its sidebar holds the sky fields.
  */
-export function SkyControls({ viewOnly = false }: { viewOnly?: boolean }) {
+export function SkyControls() {
   const folded = useUiStore((s) => s.skyFolded);
   const setFolded = useUiStore((s) => s.setSkyFolded);
-  if (!viewOnly && folded)
-    return (
-      <button
-        type="button"
-        className="sky-restore"
-        data-testid="sky-restore"
-        title="Show the sun controls over the 3D view"
-        onClick={() => setFolded(false)}
-      >
-        Sun controls
-      </button>
-    );
+  if (folded) return null;
   return (
     <div className="sky-controls" data-testid="sky-controls">
-      {!viewOnly && (
-        <button
-          type="button"
-          className="sky-fold"
-          data-testid="sky-fold"
-          aria-label="Fold the sun controls into the toolbar"
-          title="Fold into the toolbar (Environment Light menu)"
-          onClick={() => setFolded(true)}
-        >
-          Fold
-        </button>
-      )}
+      <button
+        type="button"
+        className="sky-fold"
+        data-testid="sky-fold"
+        aria-label="Fold the sun controls into the toolbar"
+        title="Fold into the toolbar (Environment Light menu)"
+        onClick={() => setFolded(true)}
+      >
+        Fold
+      </button>
       <SkyFields />
     </div>
   );

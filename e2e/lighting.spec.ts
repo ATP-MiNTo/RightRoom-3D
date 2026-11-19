@@ -12,6 +12,8 @@ import {
   tool,
   waitSaved,
   pickOpening,
+  pickObject,
+  drawChain,
 } from './helpers';
 
 const lighting = (page: Page) => page.evaluate(() => window.__RP_TEST__.lighting());
@@ -462,7 +464,6 @@ test('the Environment light checkbox switches between a fixed ambient and the sk
   await expect(page.getByTestId('time-of-day')).toBeEnabled();
   await expect(page.getByTestId('env-light-note')).toHaveCount(0);
   await expect.poll(async () => (await lighting(page)).sun?.visible).toBe(true);
-  expect(Object.keys((await lighting(page)).sky)).toHaveLength(0);
   const [dark] = await floor(page, room);
   expect(dark).toBeLessThan(lit! / 3);
   expect(dark).toBeLessThan(15);
@@ -476,66 +477,153 @@ test('the Environment light checkbox switches between a fixed ambient and the sk
   await expectEnvLight(page, true);
 });
 
-test('sky light enters only through windows in exterior walls', async ({ page }) => {
-  await openApp(page);
-  await drawStandardRoom(page);
-  await setEnvLight(page, true);
-  await page.getByTestId('sky-date').fill('2026-03-03');
-  await page.getByTestId('time-of-day').fill('720');
-  const sky = async () => (await lighting(page)).sky;
-  // no window, no sky light
-  await expect.poll(async () => (await lighting(page)).sun?.visible).toBe(true);
-  expect(Object.keys(await sky())).toHaveLength(0);
+/** Inner faces of the standard room's walls, mm. */
+const INNER = { west: 1050, east: 5050, north: 1050, south: 4500 };
+const WINDOW_W = 1200;
+const SILL_MID = 1500;
 
-  // a door is opaque: no sky light
-  await pickOpening(page, 'swingDoor');
-  await clickAt(page, 2000, 1000);
-  await expect.poll(async () => Object.keys((await project(page)).openings).length).toBe(1);
-  expect(Object.keys(await sky())).toHaveLength(0);
+/** Sets the date and the time of day (minutes on the site clock) and waits for the sun to follow. */
+async function setSun(page: Page, date: string, minutes: number) {
+  await page.getByTestId('sky-date').fill(date);
+  await page.getByTestId('time-of-day').fill(String(minutes));
+  await expect.poll(async () => (await lighting(page)).sunElevation).not.toBeNull();
+  await expect.poll(() => lighting(page).then((l) => l.sun?.visible)).toBe(true);
+}
 
-  // a window in the exterior wall gives one shadow-casting light, aimed into the room
+/**
+ * Where the sun's ray through the middle of a window lands on the floor: the vector from the
+ * scene to the sun is (cos e sin b, sin e, -cos e cos b), b being the azimuth plus `northDeg` (0
+ * here, so north is up the plan and east is +x).
+ */
+async function patchCentre(page: Page, wall: 'east' | 'west' | 'north', along: number) {
+  const l = await lighting(page);
+  const e = (l.sunElevation! * Math.PI) / 180;
+  const b = (l.sunAzimuth! * Math.PI) / 180;
+  const d = { x: Math.cos(e) * Math.sin(b), y: Math.sin(e), z: -Math.cos(e) * Math.cos(b) };
+  const at =
+    wall === 'east'
+      ? [INNER.east, along]
+      : wall === 'west'
+        ? [INNER.west, along]
+        : [along, INNER.north];
+  const k = SILL_MID / d.y;
+  return { x: at[0]! - d.x * k, y: at[1]! - d.z * k };
+}
+
+const windowOn = async (page: Page, x: number, y: number) => {
+  const n = Object.keys((await project(page)).openings).length;
   await pickOpening(page, 'fixedWindow');
-  await clickAt(page, 4000, 1000);
-  await expect.poll(async () => Object.keys(await sky()).length).toBe(1);
-  const [light] = Object.values(await sky());
-  expect(light!.visible).toBe(true);
-  expect(light!.castShadow).toBe(true);
-  expect(light!.intensity).toBeGreaterThan(1);
-  // the plan's top wall is y = 1000, the room is below it: the light is at the wall, the aim is +y
-  expect(light!.at[2]! * 1000).toBeGreaterThan(950);
-  expect(light!.at[2]! * 1000).toBeLessThan(1050);
-  expect(light!.aim[2]!).toBeGreaterThan(light!.at[2]!);
+  await clickAt(page, x, y);
+  await expect.poll(async () => Object.keys((await project(page)).openings).length).toBe(n + 1);
+};
 
-  // night mood: the time moves to 22:00, so there is no sun (the moon may light the window)
-  await page.getByTestId('mood-night').click();
-  await expect.poll(async () => (await lighting(page)).sun?.visible ?? false).toBe(false);
-  // day mood: the time moves to 08:00 and the sun is back
-  await page.getByTestId('mood-day').click();
-  await expect.poll(async () => (await lighting(page)).sun?.visible).toBe(true);
-  await expect.poll(async () => Object.keys(await sky()).length).toBe(1);
-
-  // switching the environment light off drops the sky light and restores the baseline ambient
-  await setEnvLight(page, false);
-  await expect.poll(async () => Object.keys(await sky()).length).toBe(0);
-  await expect.poll(async () => (await lighting(page)).ambient).toBeGreaterThan(0.5);
-});
-
-test('window opacity dims the sky light, blocks the sun from 50 percent and removes it at 100', async ({
+test('daylight enters only a window that faces the sun, at the sun angle, as a patch of the window shape', async ({
   page,
 }) => {
   await openApp(page);
   await drawStandardRoom(page);
   await setEnvLight(page, true);
-  await page.getByTestId('sky-date').fill('2026-03-03');
-  await page.getByTestId('time-of-day').fill('720');
-  await pickOpening(page, 'fixedWindow');
-  await clickAt(page, 4000, 1000);
-  await expect.poll(async () => Object.keys((await lighting(page)).sky).length).toBe(1);
-  const intensity = async () => Object.values((await lighting(page)).sky)[0]?.intensity;
+
+  // no window: the room stays black in full sun
+  await setSun(page, '2026-03-20', 600);
+  const dark = await floor(page, [
+    [3000, 2750],
+    [4000, 2000],
+  ]);
+  expect(Math.max(...dark)).toBeLessThan(15);
+
+  // 10:00 in Bangkok at the equinox: the sun is high in the east-south-east. A window in the east
+  // wall is lit; one in the west wall is not
+  await windowOn(page, 5100, 2800);
+  await windowOn(page, 1000, 2800);
+  const l = await lighting(page);
+  expect(l.sunAzimuth!).toBeGreaterThan(90);
+  expect(l.sunAzimuth!).toBeLessThan(135);
+  const c = await patchCentre(page, 'east', 2800);
+  expect(c.x).toBeGreaterThan(INNER.west + 500);
+  expect(c.x).toBeLessThan(INNER.east - 500);
+
+  // across the patch, parallel to the window's own width: no hot spot, and the same light all over
+  const half = WINDOW_W / 2;
+  const [mid, side1, side2, off1, off2, west] = await floor(page, [
+    [c.x, c.y],
+    [c.x, c.y - 0.4 * WINDOW_W],
+    [c.x, c.y + 0.4 * WINDOW_W],
+    [c.x, c.y - half - 400],
+    [c.x, c.y + half + 400],
+    [1500, 2800],
+  ]);
+  expect(mid).toBeGreaterThan(40);
+  expect(mid!).toBeLessThan(1.6 * Math.min(side1!, side2!));
+  expect(Math.min(side1!, side2!)).toBeGreaterThan(40);
+  // the patch ends where the window does
+  expect(Math.max(off1!, off2!)).toBeLessThan(15);
+  // the west window faces away from the sun: its side of the floor stays dark
+  expect(west).toBeLessThan(15);
+
+  // 17:00: the sun is in the west, so now the west window is lit and the east one is not
+  await setSun(page, '2026-03-20', 1020);
+  expect((await lighting(page)).sunAzimuth!).toBeGreaterThan(240);
+  const w = await patchCentre(page, 'west', 2800);
+  expect(w.x).toBeGreaterThan(INNER.west + 300);
+  const [lit, westSide] = await floor(page, [
+    [w.x, w.y],
+    [1500, 2800],
+  ]);
+  expect(lit).toBeGreaterThan(30);
+  expect(westSide).toBeLessThan(15);
+});
+
+test('a window on a north wall is lit by a sun in the north-east, offset along the wall', async ({
+  page,
+}) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await setEnvLight(page, true);
+  await windowOn(page, 3000, 1000);
+  // 10:00 at the June solstice: the Bangkok sun is high in the north-east
+  await setSun(page, '2026-06-21', 600);
+  const l = await lighting(page);
+  expect(l.sunAzimuth!).toBeGreaterThan(40);
+  expect(l.sunAzimuth!).toBeLessThan(90);
+  const c = await patchCentre(page, 'north', 3000);
+  // the patch is shifted along the wall towards the west, away from where the sun is
+  expect(c.x).toBeLessThan(3000 - 100);
+  const [lit, mirror] = await floor(page, [
+    [c.x, c.y],
+    [6000 - c.x, c.y],
+  ]);
+  expect(lit).toBeGreaterThan(30);
+  expect(mirror).toBeLessThan(15);
+});
+
+test('a window in an interior wall gives no daylight', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await drawChain(page, [3050, 1000], [{ dir: 'down', cm: 350 }]);
+  await setEnvLight(page, true);
+  await windowOn(page, 3050, 2800);
+  await setSun(page, '2026-03-20', 600);
+  const out = await floor(page, [
+    [2500, 2800],
+    [3600, 2800],
+    [2000, 2800],
+  ]);
+  expect(Math.max(...out)).toBeLessThan(15);
+});
+
+test('window opacity only tints below 50 percent and blocks the sun from 50', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await setEnvLight(page, true);
+  await setSun(page, '2026-03-20', 600);
+  await windowOn(page, 5100, 2800);
+  const c = await patchCentre(page, 'east', 2800);
+  const patch = async () => (await floor(page, [[c.x, c.y]]))[0]!;
   const glass = (page2: Page) => page2.evaluate(() => window.__RP_TEST__.glassGroups());
-  const clear = (await intensity())!;
-  expect(clear).toBeGreaterThan(1);
-  // clear glass: one pane group that casts no shadow, so the sun still shines through
+  const clear = await patch();
+  expect(clear).toBeGreaterThan(40);
+  // clear glass: one pane group that casts no shadow, so the sun shines through
   await expect.poll(async () => (await glass(page)).map((g) => g.bucket)).toEqual([0]);
   expect((await glass(page))[0]).toMatchObject({
     opacity: 0.3,
@@ -543,36 +631,58 @@ test('window opacity dims the sky light, blocks the sun from 50 percent and remo
     depthWrite: false,
   });
 
+  // below 50 the pane only tints: the patch is as bright as for clear glass
   const slider = page.getByTestId('opening-opacity');
   await expect(slider).toBeVisible();
   await slider.fill('25');
   await expect.poll(async () => Object.values((await project(page)).openings)[0]!.opacity).toBe(25);
-  await expect.poll(intensity).toBeCloseTo(clear * 0.75, 3);
-  expect((await glass(page)).map((g) => [g.bucket, g.castShadow])).toEqual([[25, false]]);
+  await expect
+    .poll(async () => (await glass(page)).map((g) => [g.bucket, g.castShadow]))
+    .toEqual([[25, false]]);
+  expect(Math.abs((await patch()) - clear)).toBeLessThan(clear * 0.1);
 
-  // from 50 the pane blocks the sun; the sky light is on the room side so the pane does not shade it
+  // from 50 the pane casts: it blocks the sun like a wall, and the floor goes dark
   await slider.fill('50');
-  await expect.poll(intensity).toBeCloseTo(clear * 0.5, 3);
+  await expect.poll(async () => (await glass(page))[0]?.bucket).toBe(50);
   const [half] = await glass(page);
   expect(half).toMatchObject({ bucket: 50, castShadow: true, depthWrite: false });
   expect(half!.opacity).toBeCloseTo(0.65, 5);
-  const [light] = Object.values((await lighting(page)).sky);
-  expect(light!.visible).toBe(true);
-  expect(light!.at[2]! * 1000).toBeGreaterThan(1000);
+  await expect.poll(patch).toBeLessThan(15);
 
-  // solid: no sky light at all, and the pane writes depth
+  // solid: still dark, and the pane writes depth
   await slider.fill('100');
-  await expect.poll(async () => Object.keys((await lighting(page)).sky).length).toBe(0);
+  await expect.poll(async () => (await glass(page))[0]?.bucket).toBe(100);
   const [solid] = await glass(page);
   expect(solid).toMatchObject({ bucket: 100, opacity: 1, depthWrite: true, castShadow: true });
+  expect(await patch()).toBeLessThan(15);
 
   // back to clear: today's look and light
   await slider.fill('0');
   await expect
     .poll(async () => 'opacity' in Object.values((await project(page)).openings)[0]!)
     .toBe(false);
-  await expect.poll(intensity).toBeCloseTo(clear, 3);
+  await expect.poll(patch).toBeGreaterThan(40);
   expect((await glass(page)).map((g) => g.bucket)).toEqual([0]);
+});
+
+test('moonlight enters a window that faces the moon as a patch too', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await setEnvLight(page, true);
+  await windowOn(page, 5100, 2800);
+  await windowOn(page, 1000, 2800);
+  await page.getByTestId('sky-date').fill('2026-03-03');
+  await page.getByTestId('mood-night').click();
+  await page.getByTestId('time-of-day').fill('1320');
+  await expect.poll(async () => (await lighting(page)).moon?.visible).toBe(true);
+  expect((await lighting(page)).sun?.visible).toBe(false);
+  // the moon is dim, but it lights a floor patch somewhere in the room and leaves most of it dark
+  const grid: [number, number][] = [];
+  for (let x = 1300; x < 5000; x += 250) for (let y = 1300; y < 4400; y += 250) grid.push([x, y]);
+  const lum = await floor(page, grid);
+  expect(Math.max(...lum)).toBeGreaterThan(12);
+  expect(Math.max(...lum)).toBeLessThan(120);
+  expect(lum.filter((v) => v < 6).length).toBeGreaterThan(lum.length / 2);
 });
 
 test('the sun controls fold into the Environment Light menu and unfold again', async ({ page }) => {
@@ -584,7 +694,9 @@ test('the sun controls fold into the Environment Light menu and unfold again', a
 
   await page.getByTestId('sky-fold').click();
   await expect(page.getByTestId('sky-controls')).toHaveCount(0);
-  await expect(page.getByTestId('sky-restore')).toBeVisible();
+  // nothing is left over the view: the way back is the menu's button
+  await expect(page.getByTestId('sky-restore')).toHaveCount(0);
+  await expect(page.getByText('Sun controls')).toHaveCount(0);
   await page.getByTestId('sky-menu').hover();
   await expect(page.getByTestId('sky-panel')).toBeVisible();
   await page.getByTestId('sky-date').fill('2026-03-03');
@@ -612,6 +724,11 @@ test('choosing a mood moves the time to its preset on the site clock', async ({ 
   const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
   expect(await top('mood-day')).toBeLessThan(await top('time-of-day'));
   expect(await top('time-of-day')).toBeLessThan(await top('sky-date'));
+  // the Sun label sits on the Mood row, to the right of the buttons
+  const mood = (await page.getByTestId('mood-night').boundingBox())!;
+  const body = (await page.getByTestId('sky-body').boundingBox())!;
+  expect(Math.abs(body.y + body.height / 2 - (mood.y + mood.height / 2))).toBeLessThan(mood.height);
+  expect(body.x).toBeGreaterThan(mood.x + mood.width);
   for (const [mood, hhmm] of [
     ['evening', '18:00'],
     ['night', '22:00'],
@@ -626,4 +743,53 @@ test('choosing a mood moves the time to its preset on the site clock', async ({ 
   // moving the slider afterwards changes the time only
   await page.getByTestId('time-of-day').fill('600');
   await expect.poll(async () => (await project(page)).environment.mood).toBe('day');
+});
+
+test('a box shadow starts at the box base, with no lit gap between them', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await addLamp(page, 'pendant');
+  await pickObject(page, 'box');
+  await tool(page, 'select');
+  await setEnvLight(page, true);
+  await page.getByTestId('mood-night').click();
+  await expect.poll(async () => (await lighting(page)).ambient!).toBe(0);
+  const proj = await project(page);
+  const lamp = Object.values(proj.lights)[0]!.position;
+  const box = Object.values(proj.objects)[0]!;
+  const half = 300;
+  // a 600 mm box: the probe frame covers just the strip around its right and bottom edges, so a
+  // pixel is about half a millimetre and a 5 by 5 patch stays clear of the box itself
+  const region = {
+    minX: box.position.x - 450,
+    maxX: box.position.x + 450,
+    minY: box.position.z - 300,
+    maxY: box.position.z + 300,
+  };
+  const probe = async (points: [number, number][]) =>
+    (await page.evaluate(([b, p]) => window.__RP_TEST__.topDownProbe(b, p), [
+      region,
+      points,
+    ] as const))!.lum;
+  // the shadow falls away from the lamp, so look at the box edge that faces away from it
+  const dx = box.position.x - lamp.x;
+  const dz = box.position.z - lamp.z;
+  const alongX = Math.abs(dx) >= Math.abs(dz);
+  const sign = (alongX ? dx : dz) >= 0 ? 1 : -1;
+  const at = (out: number): [number, number] =>
+    alongX
+      ? [box.position.x + sign * (half + out), box.position.z]
+      : [box.position.x, box.position.z + sign * (half + out)];
+  const [lit, ...near] = await probe([
+    // a floor patch on the lamp's side of the box, well lit
+    alongX
+      ? [box.position.x - sign * (half + 150), box.position.z]
+      : [box.position.x, box.position.z - sign * (half + 150)],
+    at(6),
+    at(10),
+    at(20),
+  ]);
+  expect(lit!).toBeGreaterThan(40);
+  for (const v of near)
+    expect(v, `floor next to the box base: ${near.join(', ')}`).toBeLessThan(lit! * 0.25);
 });

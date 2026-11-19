@@ -1,5 +1,5 @@
 import type { RootState } from '@react-three/fiber';
-import type { DirectionalLight, HemisphereLight, Light, Object3D, SpotLight } from 'three';
+import type { DirectionalLight, HemisphereLight, Light, Object3D } from 'three';
 import type { Id } from '@rp/schema';
 
 /**
@@ -12,9 +12,6 @@ export const skyLights: {
   sun: DirectionalLight | null;
   moon: DirectionalLight | null;
 } = { hemi: null, sun: null, moon: null };
-
-/** Live sky lights by opening id: one spot per exterior window that lets the sky in. */
-export const skySpots = new Map<Id, SpotLight>();
 
 /** Live three.js lights by lamp id. */
 export const lampLights = new Map<Id, Light>();

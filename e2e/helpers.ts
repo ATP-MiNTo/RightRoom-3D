@@ -88,17 +88,6 @@ interface RpHooks {
   lighting: () => {
     envLight: boolean;
     ambient: number | null;
-    sky: Record<
-      string,
-      {
-        visible: boolean;
-        intensity: number;
-        castShadow: boolean;
-        color: number[];
-        at: number[];
-        aim: number[];
-      }
-    >;
     sun: { visible: boolean; intensity: number; castShadow: boolean } | null;
     moon: { visible: boolean; intensity: number; castShadow: boolean } | null;
     sunElevation: number | null;

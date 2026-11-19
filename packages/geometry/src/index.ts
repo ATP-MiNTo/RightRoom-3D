@@ -34,4 +34,3 @@ export * from './kelvin';
 export * from './sunMoon';
 export * from './photometry';
 export * from './ceilingPlane';
-export * from './skyOpenings';

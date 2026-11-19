@@ -12,7 +12,7 @@ import { shortcutsInstalled } from './shortcuts';
 import { lampClientPoint } from '../viewport3d/MoveLamp3d';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
-import { lampLights, sceneProbe, skyLights, skySpots } from '../viewport3d/lightRegistry';
+import { lampLights, sceneProbe, skyLights } from '../viewport3d/lightRegistry';
 import { glassGroupsInfo, materialGroupsInfo } from '../viewport3d/LevelGeometry';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
@@ -66,7 +66,7 @@ export function installTestHooks(): void {
         : null;
     },
     /**
-     * What the scene holds for lighting: the sky lights as rendered, the sun and moon positions
+     * What the scene holds for lighting: the sun and moon lights as rendered, their positions
      * for the current site and time, and every lamp's light.
      */
     lighting: () => {
@@ -81,24 +81,6 @@ export function installTestHooks(): void {
       return {
         envLight: project.environment.envLight ?? false,
         ambient: skyLights.hemi?.intensity ?? null,
-        // the window lights as rendered, by opening id (metres, as the renderer last saw them)
-        sky: Object.fromEntries(
-          [...skySpots].map(([id, l]) => {
-            // the scene renders on demand, so a new light may not have had its world matrix set
-            l.parent?.updateWorldMatrix(true, true);
-            return [
-              id,
-              {
-                visible: l.visible,
-                intensity: l.intensity,
-                castShadow: l.castShadow,
-                color: [l.color.r, l.color.g, l.color.b],
-                at: new Vector3().setFromMatrixPosition(l.matrixWorld).toArray(),
-                aim: new Vector3().setFromMatrixPosition(l.target.matrixWorld).toArray(),
-              },
-            ];
-          }),
-        ),
         sun: dir(skyLights.sun),
         moon: dir(skyLights.moon),
         sunElevation: sky?.sun.elevation ?? null,

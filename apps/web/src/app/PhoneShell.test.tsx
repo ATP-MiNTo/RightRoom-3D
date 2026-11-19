@@ -40,51 +40,98 @@ afterEach(() => {
 });
 
 describe('phone shell', () => {
-  it('shows the 3D view with the sky controls, a menu button and the status line', async () => {
+  it('shows the bare 3D view with a menu button: no overlay, no status row', async () => {
     render(<Shell />);
     await screen.findByTestId('mock-view');
     expect(screen.getByTestId('phone-name')).toHaveTextContent('Attic');
-    expect(screen.getByTestId('sky-controls')).toBeInTheDocument();
-    expect(screen.queryByTestId('sky-fold')).toBeNull();
-    for (const id of ['env-light', 'theme-select', 'quality', 'phone-drawer'])
+    expect(screen.getByTestId('phone-menu')).toBeInTheDocument();
+    for (const id of [
+      'sky-controls',
+      'sky-fold',
+      'sky-restore',
+      'sky-fields',
+      'time-of-day',
+      'env-light',
+      'theme-select',
+      'quality',
+      'phone-drawer',
+      'app-version',
+    ])
       expect(screen.queryByTestId(id)).toBeNull();
-    expect(screen.getByTestId('time-of-day')).toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'View only on phones. Open on a larger screen to edit.',
-    );
-    expect(screen.getByTestId('app-version')).toHaveTextContent(
-      `v${readFileSync(join(import.meta.dirname, '../../../../VERSION'), 'utf8').trim()}`,
-    );
+    expect(screen.queryByText(/View only on phones/)).toBeNull();
   });
 
-  it('holds the environment light, theme and L.Quality in a sidebar', async () => {
+  it('holds the light, sun controls, theme, L.Quality and site in a sidebar', async () => {
     render(<Shell />);
     await screen.findByTestId('mock-view');
     const menu = screen.getByTestId('phone-menu');
     expect(menu).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(menu);
     expect(menu).toHaveAttribute('aria-expanded', 'true');
+    expect(menu).toHaveAttribute('aria-controls', screen.getByTestId('phone-drawer').id);
     const drawer = screen.getByTestId('phone-drawer');
     expect(screen.getByTestId('phone-drawer-close')).toHaveFocus();
     expect(within(drawer).getByText('L.Quality')).toBeInTheDocument();
     expect(within(drawer).queryByText('Quality')).toBeNull();
 
+    // the order: environment light, mood, time, date, theme, L.Quality, site, then the note
+    const order = [
+      'env-light',
+      'mood-day',
+      'time-of-day',
+      'sky-date',
+      'theme-select',
+      'quality',
+      'site-summary',
+      'app-version',
+    ].map((id) => within(drawer).getByTestId(id));
+    for (let i = 1; i < order.length; i++)
+      expect(order[i - 1]!.compareDocumentPosition(order[i]!)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    // the Sun label sits on the Mood row, not above it
+    const mood = within(drawer).getByTestId('mood-day').closest('.sky-mood-row')!;
+    expect(mood).toContainElement(within(drawer).getByTestId('env-light-note'));
+
+    expect(screen.getByTestId('time-of-day')).toBeDisabled();
     fireEvent.click(screen.getByTestId('env-light'));
     expect(useProjectStore.getState().project.environment.envLight).toBe(true);
     expect(screen.getByTestId('time-of-day')).toBeEnabled();
+    expect(screen.getByTestId('sky-body')).toHaveTextContent(/^(Sun|Moon)$/);
+    fireEvent.click(screen.getByTestId('mood-night'));
+    expect(useProjectStore.getState().project.environment.mood).toBe('night');
     fireEvent.click(screen.getByTestId('theme-dark'));
     expect(useUiStore.getState().themePref).toBe('dark');
     fireEvent.change(screen.getByTestId('quality'), { target: { value: '2' } });
     expect(useUiStore.getState().quality).toBe(2);
   });
 
-  it('closes the sidebar with its button, a tap outside and Escape, and returns focus', async () => {
+  it('ends with the view-only note and the app version', async () => {
+    render(<Shell />);
+    await screen.findByTestId('mock-view');
+    fireEvent.click(screen.getByTestId('phone-menu'));
+    const drawer = screen.getByTestId('phone-drawer');
+    expect(within(drawer).getByText(/View only on phones. Open on a larger screen to edit./)).toBe(
+      drawer.querySelector('.phone-drawer-foot > p'),
+    );
+    expect(within(drawer).getByTestId('app-version')).toHaveTextContent(
+      `v${readFileSync(join(import.meta.dirname, '../../../../VERSION'), 'utf8').trim()}`,
+    );
+    expect(drawer.querySelector('.phone-drawer-foot')).toBe(drawer.lastElementChild);
+  });
+
+  it('closes the sidebar with its Settings header, a tap outside and Escape, and returns focus', async () => {
     render(<Shell />);
     await screen.findByTestId('mock-view');
     const menu = screen.getByTestId('phone-menu');
     const open = () => fireEvent.click(menu);
     open();
-    fireEvent.click(screen.getByTestId('phone-drawer-close'));
+    const head = screen.getByTestId('phone-drawer-close');
+    expect(head).toHaveAccessibleName('Settings, close menu');
+    expect(head).toHaveTextContent('Settings');
+    // the header is the only way to close by button: there is no separate Close button
+    expect(screen.queryByRole('button', { name: /^Close$/ })).toBeNull();
+    fireEvent.click(head);
     expect(screen.queryByTestId('phone-drawer')).toBeNull();
     expect(menu).toHaveFocus();
     open();

@@ -102,14 +102,6 @@ export const SUN_FULL_ELEVATION = 15;
 export const sunStrength = (elevationDeg: number): number =>
   smooth(0, SUN_FULL_ELEVATION, elevationDeg);
 
-/**
- * How much daylight the sky gives at a sun elevation: 0 once the sun is 6 degrees below the
- * horizon (end of civil twilight), 1 from 15 degrees up. Unlike the sun's own strength it
- * lingers a little after sunset and before sunrise.
- */
-export const skyDaylight = (elevationDeg: number): number =>
-  smooth(-6, SUN_FULL_ELEVATION, elevationDeg);
-
 /** Sun colour temperature: orange at the horizon, neutral daylight from 40 degrees up. */
 export const sunKelvin = (elevationDeg: number): number =>
   2200 + 3400 * smooth(0, 40, elevationDeg);

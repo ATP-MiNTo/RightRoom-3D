@@ -11,7 +11,7 @@ async function openPhone(page: Page) {
   await expect(page.getByTestId('viewport3d').locator('canvas')).toBeVisible();
 }
 
-/** Opens the phone sidebar; it holds the Environment light, the theme and L.Quality. */
+/** Opens the phone sidebar; it holds the Environment light, the sun controls, the theme and L.Quality. */
 async function openSidebar(page: Page) {
   await page.getByTestId('phone-menu').click();
   await expect(page.getByTestId('phone-drawer')).toBeVisible();
@@ -28,19 +28,22 @@ test('a phone gets a view-only 3D view that fits the screen', async ({ page }) =
   expect(view.height).toBeGreaterThanOrEqual(300);
   expect(view.width).toBeGreaterThanOrEqual(PHONE.width - 2);
 
-  const sky = (await page.getByTestId('sky-controls').boundingBox())!;
-  await expect(page.getByTestId('sky-controls')).toBeVisible();
-  expect(sky.x).toBeGreaterThanOrEqual(0);
-  expect(sky.x + sky.width).toBeLessThanOrEqual(PHONE.width);
-  expect(sky.y + sky.height).toBeLessThanOrEqual(PHONE.height);
-
+  // nothing sits over the view: the sun controls and the view-only note live in the sidebar
   await expect(page.getByTestId('phone-name')).toBeVisible();
   await expect(page.getByTestId('phone-menu')).toBeVisible();
-  for (const id of ['theme-select', 'quality', 'env-light', 'phone-drawer', 'sky-fold'])
+  for (const id of [
+    'sky-controls',
+    'sky-fields',
+    'time-of-day',
+    'theme-select',
+    'quality',
+    'env-light',
+    'phone-drawer',
+    'sky-fold',
+    'app-version',
+  ])
     await expect(page.getByTestId(id)).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText(
-    'View only on phones. Open on a larger screen to edit.',
-  );
+  await expect(page.getByText(/View only on phones/)).toHaveCount(0);
 
   // nothing to edit with
   for (const id of [
@@ -60,17 +63,20 @@ test('a phone gets a view-only 3D view that fits the screen', async ({ page }) =
 test('the time slider moves the sun on a phone', async ({ page }) => {
   await openPhone(page);
   const lighting = () => page.evaluate(() => window.__RP_TEST__.lighting());
-  // the sky controls are idle until the environment light is on
-  await expect(page.getByTestId('time-of-day')).toBeDisabled();
+  // the sun controls are in the sidebar, idle until the environment light is on
   await openSidebar(page);
+  await expect(page.getByTestId('time-of-day')).toBeDisabled();
   await page.getByTestId('env-light').check();
-  await page.getByTestId('phone-drawer-close').click();
   await expect(page.getByTestId('time-of-day')).toBeEnabled();
   await page.getByTestId('sky-date').fill('2026-03-03');
   await page.getByTestId('time-of-day').fill('720');
   await expect.poll(async () => (await lighting()).sunElevation ?? -90).toBeGreaterThan(40);
+  await expect(page.getByTestId('sky-body')).toHaveText(/Sun/);
   await page.getByTestId('time-of-day').fill('60');
   await expect.poll(async () => (await lighting()).sunElevation ?? 90).toBeLessThan(0);
+  await expect(page.getByTestId('sky-body')).toHaveText(/Moon/);
+  await page.getByTestId('mood-evening').click();
+  await expect.poll(async () => (await project(page)).environment.mood).toBe('evening');
   expect(await noHorizontalScroll(page)).toBe(true);
 });
 
@@ -83,7 +89,48 @@ test('keys do nothing on a phone, and the theme switch works', async ({ page }) 
   await expect(page.getByTestId('phone-shell')).toBeVisible();
 });
 
-test('the sidebar holds L.Quality and closes with Escape, a tap outside and its button', async ({
+test('the sidebar lists the controls in order and ends with the note and the version', async ({
+  page,
+}) => {
+  await openPhone(page);
+  await openSidebar(page);
+  const drawer = page.getByTestId('phone-drawer');
+  await expect.poll(async () => (await drawer.boundingBox())!.x).toBeGreaterThanOrEqual(0);
+  const tops: number[] = [];
+  for (const id of [
+    'env-light',
+    'mood-day',
+    'time-of-day',
+    'sky-date',
+    'theme-select',
+    'quality',
+    'site-summary',
+    'app-version',
+  ])
+    tops.push((await page.getByTestId(id).boundingBox())!.y);
+  expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+  // the Sun label is on the Mood row
+  const mood = (await page.getByTestId('mood-night').boundingBox())!;
+  // the environment light is off here, so the label reads Fixed light
+  const body = (await page.getByTestId('env-light-note').boundingBox())!;
+  expect(body.x).toBeGreaterThan(mood.x + mood.width - 1);
+  expect(Math.abs(body.y - mood.y)).toBeLessThan(mood.height);
+  await expect(
+    drawer.getByText('View only on phones. Open on a larger screen to edit.'),
+  ).toBeVisible();
+  // the Settings header is the one control that closes it; the old Close button is gone
+  const head = page.getByTestId('phone-drawer-close');
+  await expect(head).toHaveAccessibleName('Settings, close menu');
+  await expect(drawer.getByRole('button', { name: /^Close$/ })).toHaveCount(0);
+  for (const box of await Promise.all(
+    ['env-light', 'sky-date', 'quality', 'app-version'].map((id) =>
+      page.getByTestId(id).boundingBox(),
+    ),
+  ))
+    expect(box!.x + box!.width).toBeLessThanOrEqual(PHONE.width);
+});
+
+test('the sidebar holds L.Quality and closes with Escape, a tap outside and its Settings header', async ({
   page,
 }) => {
   await openPhone(page);
