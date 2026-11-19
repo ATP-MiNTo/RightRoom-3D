@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, project } from './helpers';
 
 const PHONE = { width: 390, height: 844 };
 
@@ -9,6 +9,12 @@ async function openPhone(page: Page) {
   await expect(page.getByTestId('phone-shell')).toBeVisible();
   await page.waitForFunction(() => !!window.__RP_TEST__ && window.__RP_TEST__.bootstrapped());
   await expect(page.getByTestId('viewport3d').locator('canvas')).toBeVisible();
+}
+
+/** Opens the phone sidebar; it holds the Environment light, the theme and L.Quality. */
+async function openSidebar(page: Page) {
+  await page.getByTestId('phone-menu').click();
+  await expect(page.getByTestId('phone-drawer')).toBeVisible();
 }
 
 const noHorizontalScroll = (page: Page) =>
@@ -29,8 +35,9 @@ test('a phone gets a view-only 3D view that fits the screen', async ({ page }) =
   expect(sky.y + sky.height).toBeLessThanOrEqual(PHONE.height);
 
   await expect(page.getByTestId('phone-name')).toBeVisible();
-  await expect(page.getByTestId('theme-select')).toBeVisible();
-  await expect(page.getByTestId('quality')).toBeVisible();
+  await expect(page.getByTestId('phone-menu')).toBeVisible();
+  for (const id of ['theme-select', 'quality', 'env-light', 'phone-drawer', 'sky-fold'])
+    await expect(page.getByTestId(id)).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText(
     'View only on phones. Open on a larger screen to edit.',
   );
@@ -55,7 +62,9 @@ test('the time slider moves the sun on a phone', async ({ page }) => {
   const lighting = () => page.evaluate(() => window.__RP_TEST__.lighting());
   // the sky controls are idle until the environment light is on
   await expect(page.getByTestId('time-of-day')).toBeDisabled();
+  await openSidebar(page);
   await page.getByTestId('env-light').check();
+  await page.getByTestId('phone-drawer-close').click();
   await expect(page.getByTestId('time-of-day')).toBeEnabled();
   await page.getByTestId('sky-date').fill('2026-03-03');
   await page.getByTestId('time-of-day').fill('720');
@@ -67,10 +76,37 @@ test('the time slider moves the sun on a phone', async ({ page }) => {
 
 test('keys do nothing on a phone, and the theme switch works', async ({ page }) => {
   await openPhone(page);
+  await openSidebar(page);
   await page.getByTestId('theme-dark').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.keyboard.press('w');
   await expect(page.getByTestId('phone-shell')).toBeVisible();
+});
+
+test('the sidebar holds L.Quality and closes with Escape, a tap outside and its button', async ({
+  page,
+}) => {
+  await openPhone(page);
+  await openSidebar(page);
+  const drawer = page.getByTestId('phone-drawer');
+  await expect(drawer.getByText('L.Quality')).toBeVisible();
+  // the drawer slides in; measure it once it has stopped
+  await expect.poll(async () => (await drawer.boundingBox())!.x).toBeGreaterThanOrEqual(0);
+  const box = (await drawer.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await page.getByTestId('quality').selectOption('2');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByTestId('phone-menu')).toBeFocused();
+
+  await openSidebar(page);
+  await page.mouse.click(PHONE.width - 10, PHONE.height / 2);
+  await expect(drawer).toHaveCount(0);
+  await openSidebar(page);
+  await page.getByTestId('phone-drawer-close').click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByTestId('phone-menu')).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('crossing the breakpoint swaps between the phone and the desktop shell', async ({ page }) => {
@@ -94,4 +130,31 @@ test('the desktop shell is unchanged at 1100 px', async ({ page }) => {
   await openApp(page);
   await expect(page.getByTestId('phone-shell')).toHaveCount(0);
   await expect(page.getByTestId('lighting-menu')).toBeVisible();
+});
+
+test.describe('site from the device position', () => {
+  test.describe('allowed', () => {
+    test.use({ permissions: ['geolocation'], geolocation: { latitude: 35.7, longitude: 139.7 } });
+
+    test('the first sidebar open picks the nearest preset site and shows it', async ({ page }) => {
+      await openPhone(page);
+      await openSidebar(page);
+      await expect(page.getByTestId('site-summary')).toHaveText('Site: Tokyo');
+      const site = (await project(page)).site;
+      expect([site.lat, site.lng]).toEqual([35.6762, 139.6503]);
+      // the device position itself is never stored
+      expect(JSON.stringify(await project(page))).not.toContain('35.7');
+    });
+  });
+
+  test.describe('denied', () => {
+    test.use({ permissions: [] });
+
+    test('keeps the site when the position is not available', async ({ page }) => {
+      await openPhone(page);
+      await openSidebar(page);
+      await expect(page.getByTestId('site-summary')).toHaveText('Site: Bangkok');
+      expect((await project(page)).site.lat).toBe(13.7563);
+    });
+  });
 });

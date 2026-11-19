@@ -51,7 +51,7 @@ Web UI:
 
 ## Key flows
 
-1. Add preset: Toolbar `add-<preset>` -> `defaultPlacement` -> `addPreset` (needs at least one room, else the "Draw a room first" message; `roomAt` gives the room under the point, or none; a beam is forced to y = 2500) -> `instantiatePreset` -> `commit("Add <name>")` -> select.
+1. Add preset: the toolbar's Object menu (`object-menu`), item `add-<preset>` -> `defaultPlacement` -> `addPreset` (needs at least one room, else the "Draw a room first" message; `roomAt` gives the room under the point, or none; a beam is forced to y = 2500) -> `instantiatePreset` -> `commit("Add <name>")` -> select.
 2. Resize: `ObjectInspector` W/D/H -> `resizeObject` -> `resolveResize(part boxes, old size, new size)` -> warnings go to the message banner -> `commit("Resize object")` -> `writeBoxes` (`fitShape` per part, recentre part positions).
 3. Part edit: `PartInspector` -> `updatePart` (locked check) for size (via `fitShape`), name, position and the rule editor. An L-shape part also has "Vertical arm width" (the arm running along the plan's vertical axis: `size.x - cut.x`) and "Horizontal arm depth" (`size.z - cut.y`). They go through `setLArm`, which writes `shape.cut` via `updatePart` and refuses a value under 1 mm or not less than the size on that axis with a message, like the other part fields.
 4. Move and rotate: `moveObjects` and `rotateObjects` expand groups to leaves (`expandToLeaves`) and skip locked ones. `rotateObjects` changes the swivel only; multi-object rotation pivots about the leaves' centroid. `placeObjects` moves a group's members by the group's dx, dy and dz.

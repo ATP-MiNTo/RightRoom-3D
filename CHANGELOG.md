@@ -13,14 +13,24 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- The phone sidebar picks the nearest preset site from the device position the first time it opens, and shows the site in use. The position itself is never stored. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
 - An Environment light checkbox over the 3D view. On, only the sun, moon and sky light through
   windows in exterior walls lights a room, so a room with no such window and no lamp on is dark.
   Off, the scene has a fixed baseline light. [#23](https://github.com/ATP-MiNTo/RightRoom-3D/pull/23)
 - App version file (`VERSION`), this changelog, the version checks and a small version line at the
   bottom right of the app.
 
+### Changed
+
+- Choosing a mood also moves the time to its preset on the site's clock (Day 08:00, Evening 18:00, Night 22:00), and the mood switch sits above the time. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
+- The Door, Window and Object toolbar items are hover menus like Lighting: Door and Window list their kinds and start the tool, and Object holds Box, Cylinder, L-shape, Panel, Wedge, Cabinet, Shelf, Import GLB and Library. The Opening type select is gone. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
+- Environment light now lives in the Lighting menu, and the sun controls can fold into an Environment Light menu beside it. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
+- The phone view gets a sidebar, opened by a hamburger button, with Environment light, the theme and L.Quality. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
+
 ### Fixed
 
+- Thin bright lines along wall edges, corners and around windows: wall pieces are merged and stitched, and wall ends overlap their neighbour by 2 mm. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
+- An object's sun, lamp and window-light shadow no longer starts detached from it: the shadow biases are much smaller. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
 - Windows no longer look lit from inside: glass now receives shadows.
   [#23](https://github.com/ATP-MiNTo/RightRoom-3D/pull/23)
 

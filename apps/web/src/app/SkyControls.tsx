@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { formatClock, fromSiteClock, siteClock, sunMoonDirection } from '@rp/geometry';
 import type { Project } from '@rp/schema';
-import { setDateTime, setEnvLight, setMood } from '../lights/actions';
+import { setDateTime, setEnvLight, setMoodPreset } from '../lights/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useEnvLight } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
@@ -18,13 +18,34 @@ const MOODS: { mood: Project['environment']['mood']; label: string; title: strin
   },
 ];
 
+/** The Environment light switch; it lives in the toolbar's Lighting menu and the phone sidebar. */
+export function EnvLightToggle() {
+  const envLight = useEnvLight();
+  return (
+    <CheckWithHint hint="env-light" label="environment light" controlId="env-light">
+      <label className="check">
+        <input
+          type="checkbox"
+          id="env-light"
+          aria-describedby={hintIdFor('env-light')}
+          data-testid="env-light"
+          checked={envLight}
+          onChange={(e) => setEnvLight(e.target.checked)}
+        />
+        Environment light
+      </label>
+    </CheckWithHint>
+  );
+}
+
 /**
- * The environment light switch, the time of day, the date and the mood, over the 3D view. The
- * slider previews the sun live through the UI store and commits `site.dateTime` once when
- * released; the date input, the mood buttons and the switch commit on change. While the
- * environment light is off there is no sun, moon or sky, so the time, date and mood are disabled.
+ * The time of day, the date and the mood, with the body that lights the scene. The slider
+ * previews the sun live through the UI store and commits `site.dateTime` once when released; the
+ * date input and the mood buttons commit on change. While the environment light is off there is
+ * no sun, moon or sky, so they are disabled. Choosing a mood also sets the time to its preset on the site's clock. It shows in the 3D overlay or, folded, in the
+ * toolbar's Environment Light menu.
  */
-export function SkyControls() {
+export function SkyFields() {
   const site = useProjectStore((s) => s.project.site);
   const mood = useProjectStore((s) => s.project.environment.mood);
   const envLight = useEnvLight();
@@ -41,21 +62,8 @@ export function SkyControls() {
   const setPreview = useUiStore.getState().setPreviewDateTime;
 
   return (
-    <div className="sky-controls" role="group" aria-label="Sun and mood" data-testid="sky-controls">
+    <div className="sky-fields" role="group" aria-label="Sun and mood" data-testid="sky-fields">
       <div className="sky-env">
-        <CheckWithHint hint="env-light" label="environment light" controlId="env-light">
-          <label className="check">
-            <input
-              type="checkbox"
-              id="env-light"
-              aria-describedby={hintIdFor('env-light')}
-              data-testid="env-light"
-              checked={envLight}
-              onChange={(e) => setEnvLight(e.target.checked)}
-            />
-            Environment light
-          </label>
-        </CheckWithHint>
         {envLight ? (
           <span className="sky-body" data-testid="sky-body" title="Which body lights the scene">
             {body}
@@ -69,6 +77,26 @@ export function SkyControls() {
             Fixed light
           </span>
         )}
+      </div>
+      <div className="field">
+        <FieldLabel htmlFor="sky-mood" hint="sky-mood">
+          Mood
+        </FieldLabel>
+        <div className="theme-switch" id="sky-mood" role="group" aria-label="Mood">
+          {MOODS.map((m) => (
+            <button
+              type="button"
+              key={m.mood}
+              data-testid={`mood-${m.mood}`}
+              aria-pressed={mood === m.mood}
+              disabled={!envLight}
+              title={m.title}
+              onClick={() => setMoodPreset(m.mood)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
       </div>
       <SliderField
         label="Time"
@@ -104,26 +132,45 @@ export function SkyControls() {
           }}
         />
       </div>
-      <div className="field">
-        <FieldLabel htmlFor="sky-mood" hint="sky-mood">
-          Mood
-        </FieldLabel>
-        <div className="theme-switch" id="sky-mood" role="group" aria-label="Mood">
-          {MOODS.map((m) => (
-            <button
-              type="button"
-              key={m.mood}
-              data-testid={`mood-${m.mood}`}
-              aria-pressed={mood === m.mood}
-              disabled={!envLight}
-              title={m.title}
-              onClick={() => setMood(m.mood)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-      </div>
+    </div>
+  );
+}
+
+/**
+ * The overlay over the 3D view. On a desktop it holds the sky fields and a button that folds them
+ * into the toolbar (leaving a small restore button); on a phone, which has no toolbar, it holds
+ * only the sky fields and never folds.
+ */
+export function SkyControls({ viewOnly = false }: { viewOnly?: boolean }) {
+  const folded = useUiStore((s) => s.skyFolded);
+  const setFolded = useUiStore((s) => s.setSkyFolded);
+  if (!viewOnly && folded)
+    return (
+      <button
+        type="button"
+        className="sky-restore"
+        data-testid="sky-restore"
+        title="Show the sun controls over the 3D view"
+        onClick={() => setFolded(false)}
+      >
+        Sun controls
+      </button>
+    );
+  return (
+    <div className="sky-controls" data-testid="sky-controls">
+      {!viewOnly && (
+        <button
+          type="button"
+          className="sky-fold"
+          data-testid="sky-fold"
+          aria-label="Fold the sun controls into the toolbar"
+          title="Fold into the toolbar (Environment Light menu)"
+          onClick={() => setFolded(true)}
+        >
+          Fold
+        </button>
+      )}
+      <SkyFields />
     </div>
   );
 }

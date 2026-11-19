@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { drawStandardRoom, openApp, project } from './helpers';
+import { drawStandardRoom, openApp, project, pickObject } from './helpers';
 
 const extent = (page: Page, id: string) =>
   page.evaluate((oid) => {
@@ -24,7 +24,7 @@ test('build a stool in the 3D maker, place it, edit it and watch the linked copy
   await drawStandardRoom(page);
 
   // open the maker from the Library
-  await page.getByTestId('open-library').click();
+  await pickObject(page, 'library');
   await page.getByTestId('maker-open').click();
   await expect(page.getByTestId('maker-view')).toBeVisible();
   // one WebGL canvas: the design view is gone
@@ -97,7 +97,7 @@ test('build a stool in the 3D maker, place it, edit it and watch the linked copy
 
 test('a result with nothing left is refused and nothing is saved', async ({ page }) => {
   await openApp(page);
-  await page.getByTestId('open-library').click();
+  await pickObject(page, 'library');
   await page.getByTestId('maker-open').click();
   await page.getByTestId('maker-add-box').click();
   await page.getByTestId('maker-add-box').click();

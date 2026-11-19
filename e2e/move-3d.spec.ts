@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { drawStandardRoom, openApp, project, tool } from './helpers';
+import { drawStandardRoom, openApp, project, tool, pickObject } from './helpers';
 
 const cursor = async (page: Page) =>
   (await page.evaluate(() => window.__RP_TEST__.getHistory())).cursor;
@@ -10,8 +10,10 @@ test('an object is armed by a double-click in 3D and moved by dragging, in heigh
 }) => {
   await openApp(page);
   await drawStandardRoom(page);
+  // the sun controls would cover part of the 3D view; fold them into the toolbar
+  await page.getByTestId('sky-fold').click();
   await tool(page, 'select');
-  await page.getByTestId('add-cabinet').click();
+  await pickObject(page, 'cabinet');
   await expect(page.getByTestId('object-panel')).toBeVisible();
   const [object] = Object.values((await project(page)).objects);
   const id = object!.id;

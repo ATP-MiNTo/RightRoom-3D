@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { drawStandardRoom, openApp, project } from './helpers';
+import { drawStandardRoom, openApp, project, pickObject } from './helpers';
 
 test('the Items tab lists every object and selects several of them', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);
-  await page.getByTestId('add-cabinet').click();
-  await page.getByTestId('add-box').click();
-  await page.getByTestId('add-shelf').click();
+  await pickObject(page, 'cabinet');
+  await pickObject(page, 'box');
+  await pickObject(page, 'shelf');
   const objects = Object.values((await project(page)).objects);
   expect(objects).toHaveLength(3);
 

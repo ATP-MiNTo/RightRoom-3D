@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { clickAt, drawStandardRoom, openApp, project, tool } from './helpers';
+import { clickAt, drawStandardRoom, openApp, project, tool, pickObject } from './helpers';
 
 test('the plan draws a cylinder as a circle and an L-shape as its L', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);
 
-  await page.getByTestId('add-cylinder').click();
+  await pickObject(page, 'cylinder');
   await expect.poll(async () => Object.keys((await project(page)).objects).length).toBe(1);
   const cyl = Object.values((await project(page)).objects)[0]!;
   const body = page.getByTestId(`object-${cyl.id}`);
@@ -36,7 +36,7 @@ test('the plan draws a cylinder as a circle and an L-shape as its L', async ({ p
     )
     .toBe('room');
 
-  await page.getByTestId('add-lshape').click();
+  await pickObject(page, 'lshape');
   await expect.poll(async () => Object.keys((await project(page)).objects).length).toBe(2);
   const l = Object.values((await project(page)).objects).find((o) => o.id !== cyl.id)!;
   const poly = page.getByTestId(`object-${l.id}`).locator('polygon.object');

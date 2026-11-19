@@ -1,7 +1,7 @@
 import { isDoorKind, type Id, type Opening, type Vec3 } from '@rp/schema';
 import type { Mm } from '@rp/units';
 import { wallShape, type Topology, type WallShape } from './footprints';
-import { subtractHoles } from './holes';
+import { stitchRects, subtractHoles } from './holes';
 import { doubleDoorLeaves, slidingPanels } from './openingLayout';
 import { BOX_FACES, MeshBuilder, NO_MATERIAL, type BoxFace, type MeshData } from './mesh';
 import { wallPieces, type SectionHeight, type WallPiece } from './wallPieces';
@@ -53,6 +53,15 @@ export interface WallChunk {
   glass: MeshData;
   pieces: WallPiece[];
 }
+
+/**
+ * How far a wall's box reaches into the wall it joins, in mm. Walls tile exactly, so a joint is
+ * an edge shared by faces of different boxes, and rasterization can leave a hairline there that
+ * shows the bright room behind. Overlapping the two bodies by a hair covers the joint with
+ * coplanar faces of the same colour. Only ends that stop inside a neighbour's body reach: the end
+ * that grows to a corner's outer edge must not poke out.
+ */
+export const JOINT_OVERLAP = 2;
 
 const GLASS_THICKNESS = 6;
 const LEAF_THICKNESS = 40;
@@ -118,11 +127,27 @@ export function buildWallChunk(
   const trim = new MeshBuilder();
   const glass = new MeshBuilder();
   const holes = input.openings.map(holeOf);
+  const gw = g.walls[wallId]!;
+  const joined = (nodeId: Id): boolean => (topo.get(nodeId)?.length ?? 0) > 1;
+  const uMin = -shape.extStart;
+  const uMax = shape.length + shape.extEnd;
+  const reachStart = joined(gw.a) && shape.extStart <= 0 ? JOINT_OVERLAP : 0;
+  const reachEnd = joined(gw.b) && shape.extEnd <= 0 ? JOINT_OVERLAP : 0;
 
+  // Pieces of one height are one run: a box per piece would leave a joint, where hairlines show,
+  // on a wall that is flat there.
+  const runs: Rect[] = [];
   for (const piece of pieces) {
-    const base: Rect = { u0: piece.u0, u1: piece.u1, h0: 0, h1: piece.heightMm };
-    for (const r of subtractHoles(base, holes)) {
-      const box = [shape, r.u0, r.u1, -half, half, r.h0, r.h1] as const;
+    const last = runs.at(-1);
+    if (last && last.h1 === piece.heightMm && last.u1 === piece.u0) last.u1 = piece.u1;
+    else runs.push({ u0: piece.u0, u1: piece.u1, h0: 0, h1: piece.heightMm });
+  }
+
+  for (const base of runs) {
+    for (const r of stitchRects(subtractHoles(base, holes))) {
+      const u0 = r.u0 === uMin ? r.u0 - reachStart : r.u0;
+      const u1 = r.u1 === uMax ? r.u1 + reachEnd : r.u1;
+      const box = [shape, u0, u1, -half, half, r.h0, r.h1] as const;
       addWallBox(wallBuilder(rightKey), ...box, [rightFace]);
       addWallBox(wallBuilder(leftKey), ...box, [leftFace]);
       addWallBox(wallBuilder(NO_MATERIAL), ...box, rest);

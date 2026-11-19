@@ -21,6 +21,33 @@ import type { DirectionalRig, ShadowFit } from '../lights/rig';
 export type LampLight = PointLight | SpotLight | RectAreaLight;
 
 /**
+ * Shadow biases per light type. `bias` is the depth offset and `normalBias` shifts the lookup
+ * along the surface normal, in metres. A large normal bias slides the lookup off a thin wall's
+ * edge and lets light bleed along corners, or detaches an object's shadow from its base; a small
+ * one brings acne back. Each is the smallest that keeps flat floors and walls clean at the
+ * shadow-map sizes in the quality table. The sky spot sits only `SKY_INSET` (10 mm) inside the
+ * exterior face, so its normal bias must stay well below that.
+ */
+export const SUN_SHADOW_BIAS = -0.0002;
+export const SUN_SHADOW_NORMAL_BIAS = 0.006;
+export const SPOT_SHADOW_BIAS = -0.0003;
+export const SPOT_SHADOW_NORMAL_BIAS = 0.004;
+export const POINT_SHADOW_BIAS = -0.0005;
+export const POINT_SHADOW_NORMAL_BIAS = 0.004;
+export const SKY_SHADOW_BIAS = -0.0003;
+export const SKY_SHADOW_NORMAL_BIAS = 0.003;
+
+/** Sets a light's shadow biases. */
+export function setShadowBias(
+  light: DirectionalLight | PointLight | SpotLight,
+  bias: number,
+  normalBias: number,
+): void {
+  light.shadow.bias = bias;
+  light.shadow.normalBias = normalBias;
+}
+
+/**
  * The three.js light for a lamp kind: an area light for a strip, a spot for a spot and a pendant,
  * a point light for the rest. Every one sits at the origin of the lamp's own space.
  */
@@ -32,15 +59,13 @@ export function makeLampLight(kind: LightKind): LampLight {
     // three starts a spot at (0, 1, 0); the light must sit exactly at the lamp's anchor, or it
     // ends up a metre up, above the ceiling, whose shadow then blacks out the whole beam
     l.position.set(0, 0, 0);
-    l.shadow.bias = -0.0005;
-    l.shadow.normalBias = 0.02;
+    setShadowBias(l, SPOT_SHADOW_BIAS, SPOT_SHADOW_NORMAL_BIAS);
     l.shadow.camera.near = 0.1;
     l.shadow.camera.far = 30;
     return l;
   }
   const l = new PointLight(0xffffff, 1, 0, 2);
-  l.shadow.bias = -0.001;
-  l.shadow.normalBias = 0.02;
+  setShadowBias(l, POINT_SHADOW_BIAS, POINT_SHADOW_NORMAL_BIAS);
   l.shadow.camera.near = 0.1;
   l.shadow.camera.far = 30;
   return l;
@@ -56,8 +81,7 @@ const SKY_CONE_DEG = 120;
 export function makeSkyLight(): SpotLight {
   const l = new SpotLight(0xffffff, 0, 0, ((SKY_CONE_DEG / 2) * Math.PI) / 180, 0.5, 1);
   l.position.set(0, 0, 0);
-  l.shadow.bias = -0.0005;
-  l.shadow.normalBias = 0.02;
+  setShadowBias(l, SKY_SHADOW_BIAS, SKY_SHADOW_NORMAL_BIAS);
   // the light sits in the wall's own thickness, so geometry very close to it must still cast
   l.shadow.camera.near = 0.05;
   l.shadow.camera.far = 30;

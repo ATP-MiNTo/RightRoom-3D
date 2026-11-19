@@ -4,7 +4,7 @@ Status: Partial. PRD: [Custom item library](../PRD.md#objects). Related: [materi
 
 ## Purpose
 
-Any single object can be saved as a library item (name and category typed; tags are always empty). Items are stored in IndexedDB outside any project and listed in the Library panel (toolbar Library button). Placing an item creates a copy at the middle of the first room, either linked (follows the item) or detached. "Update library item from this object" rewrites the item and every linked copy's parts in one commit. A copy's Linked checkbox links or detaches it. Mirror is a per-copy setting.
+Any single object can be saved as a library item (name and category typed; tags are always empty). Items are stored in IndexedDB outside any project and listed in the Library panel (the Library item of the toolbar's Object menu, `open-library`). Placing an item creates a copy at the middle of the first room, either linked (follows the item) or detached. "Update library item from this object" rewrites the item and every linked copy's parts in one commit. A copy's Linked checkbox links or detaches it. Mirror is a per-copy setting.
 
 Items can also be made in the 3D maker (the panel's "Open 3D maker" button), and a row made there has an "Edit in 3D maker" button; see [maker.md](maker.md).
 

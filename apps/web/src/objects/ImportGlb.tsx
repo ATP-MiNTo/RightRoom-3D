@@ -1,7 +1,7 @@
 import { scaleFromTarget } from '@rp/geometry';
 import { newId, type Part } from '@rp/schema';
 import { formatLengthValue, roundMm, tryParseLength } from '@rp/units';
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import type { HintKey } from '../app/hints';
 import { CheckWithHint, FieldLabel, hintIdFor } from '../app/InfoHint';
 import { cacheAsset, putAsset } from '../persistence/assets';
@@ -24,9 +24,14 @@ interface Pending {
   info: GlbInfo;
 }
 
-/** File picker plus a dialog to type the real W x D x H before the model is placed. */
-export function ImportGlb() {
-  const input = useRef<HTMLInputElement>(null);
+/**
+ * The hidden file input plus a dialog to type the real W x D x H before the model is placed. It
+ * has no button of its own: the caller opens the picker through `inputRef` (a menu item that is
+ * not always mounted cannot hold this state itself).
+ */
+export function ImportGlb({ inputRef }: { inputRef?: RefObject<HTMLInputElement | null> }) {
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
   const [pending, setPending] = useState<Pending | null>(null);
   const [fields, setFields] = useState({ w: '', d: '', h: '' });
   const [keepRatio, setKeepRatio] = useState(true);
@@ -123,20 +128,18 @@ export function ImportGlb() {
   const heavy = pending && pending.info.triangles > TRIANGLE_LIMIT;
   return (
     <>
-      <label className="button">
-        Import GLB
-        <input
-          ref={input}
-          type="file"
-          accept=".glb,model/gltf-binary"
-          data-testid="import-glb-input"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void open(f);
-          }}
-        />
-      </label>
+      <input
+        ref={input}
+        type="file"
+        accept=".glb,model/gltf-binary"
+        aria-label="Import GLB"
+        data-testid="import-glb-input"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void open(f);
+        }}
+      />
       {pending && (
         <div className="dialog" role="dialog" aria-label="Import model" data-testid="glb-dialog">
           <h3>Real size of “{pending.name}”</h3>

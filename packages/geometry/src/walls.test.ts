@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { topologyOf, wallShape } from './footprints';
-import { subtractHoles, subtractRect } from './holes';
+import { stitchRects, subtractHoles, subtractRect } from './holes';
 import {
   MeshBuilder,
   boxMesh,
@@ -11,7 +11,7 @@ import {
   NO_MATERIAL,
   polygonMesh,
 } from './mesh';
-import { buildWallChunk, type OpeningIn, type WallChunk } from './wallMesh';
+import { buildWallChunk, JOINT_OVERLAP, type OpeningIn, type WallChunk } from './wallMesh';
 import { wallPieces } from './wallPieces';
 import { chain } from './testUtils';
 import { detectRooms, roomSidesByWall } from './rooms';
@@ -225,6 +225,80 @@ function boxesOf(m: MeshData) {
   }
   return out;
 }
+
+describe('stitchRects', () => {
+  it('leaves a lone rectangle and a clean split alone', () => {
+    const r = { u0: 0, u1: 100, h0: 0, h1: 100 };
+    expect(stitchRects([r])).toEqual([r]);
+  });
+
+  it('cuts the full-height strips of a window wall at the hole edges', () => {
+    const parts = subtractHoles({ u0: 0, u1: 100, h0: 0, h1: 100 }, [
+      { u0: 20, u1: 40, h0: 20, h1: 40 },
+    ]);
+    expect(parts).toHaveLength(4);
+    const out = stitchRects(parts);
+    // each side strip is now three rectangles, so its edge has a vertex where the rows meet it
+    expect(out).toHaveLength(8);
+    const left = out.filter((r) => r.u1 === 20).map((r) => [r.h0, r.h1]);
+    expect(left).toEqual([
+      [0, 20],
+      [20, 40],
+      [40, 100],
+    ]);
+    // the total area is unchanged
+    const area = (rs: typeof out) => rs.reduce((a, r) => a + (r.u1 - r.u0) * (r.h1 - r.h0), 0);
+    expect(area(out)).toBe(area(parts));
+  });
+});
+
+describe('wall joints', () => {
+  it('builds a wall flat across a corner overhang as one box', () => {
+    const g = square();
+    const c = buildWallChunk(g, topologyOf(g), 'w0', {
+      openings: [],
+      sections: [
+        {
+          polygon: [
+            { x: 0, y: 0 },
+            { x: 4100, y: 0 },
+            { x: 4100, y: 3600 },
+            { x: 0, y: 3600 },
+          ],
+          height: 2700,
+        },
+      ],
+      roomSides: { left: true, right: true },
+      faces: { left: {}, right: {} },
+    });
+    expect(c.pieces.length).toBeGreaterThan(1);
+    expect(boxesOf(c.wall[NO_MATERIAL]!)).toHaveLength(1);
+  });
+
+  it('reaches into the wall it joins only where it stops inside that wall', () => {
+    const g = square();
+    const c = buildWallChunk(g, topologyOf(g), 'w1', {
+      openings: [],
+      sections: [],
+      roomSides: { left: false, right: false },
+      faces: { left: {}, right: {} },
+    });
+    const [b] = boxesOf(c.wall[NO_MATERIAL]!);
+    // w1 is the shortened vertical wall: its box reaches past both ends by the overlap
+    expect(b!.z0).toBe(50 - JOINT_OVERLAP);
+    expect(b!.z1).toBe(3550 + JOINT_OVERLAP);
+    // the horizontal wall that grows to the outer corner does not poke out
+    const top = buildWallChunk(g, topologyOf(g), 'w0', {
+      openings: [],
+      sections: [],
+      roomSides: { left: false, right: false },
+      faces: { left: {}, right: {} },
+    });
+    const [t] = boxesOf(top.wall[NO_MATERIAL]!);
+    expect(t!.x0).toBe(-50);
+    expect(t!.x1).toBe(4150);
+  });
+});
 
 describe('opening kinds in 3D', () => {
   const g = square();

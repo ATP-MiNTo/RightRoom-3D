@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clickAt, drawStandardRoom, moveTo, openApp, project, screenOf, tool } from './helpers';
+import {
+  clickAt,
+  drawStandardRoom,
+  moveTo,
+  openApp,
+  pickOpening,
+  project,
+  screenOf,
+  tool,
+} from './helpers';
 
 /** The cursor of the element under the pointer at a plan point. */
 async function cursorAt(page: Page, x: number, y: number): Promise<string> {
@@ -26,7 +35,8 @@ test('the move cursor shows over objects in Select mode only', async ({ page }) 
   const spots = [at(column!), at(beam!)] as const;
 
   for (const name of ['column', 'beam', 'wall', 'opening', 'measure', 'ceiling']) {
-    await tool(page, name);
+    if (name === 'opening') await pickOpening(page, 'swingDoor');
+    else await tool(page, name);
     for (const [x, y] of spots) expect(await cursorAt(page, x, y)).toBe('crosshair');
     // walls too
     expect(await cursorAt(page, 3000, 1000)).toBe('crosshair');

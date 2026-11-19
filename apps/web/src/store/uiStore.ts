@@ -39,6 +39,13 @@ function loadDoorSwings(): boolean {
   return readLocal(DOOR_SWINGS_KEY, (raw) => raw !== 'false', true);
 }
 
+const SKY_FOLDED_KEY = 'rp.skyFolded';
+
+/** Whether the sun controls are folded into the toolbar; only the exact text `true` folds them. */
+function loadSkyFolded(): boolean {
+  return readLocal(SKY_FOLDED_KEY, (raw) => raw === 'true', false);
+}
+
 const QUALITY_KEY = 'rp.quality';
 export type Quality = 1 | 2 | 3 | 4 | 5;
 export const DEFAULT_QUALITY: Quality = 3;
@@ -87,6 +94,8 @@ export interface UiState {
   helpers: HelperSettings;
   /** Show the translucent door swing areas on the 3D floor (per device). */
   doorSwings: boolean;
+  /** The sun controls are folded into the toolbar's Environment Light menu (per device). */
+  skyFolded: boolean;
   /** Render quality level 1 to 5 (per device). */
   quality: Quality;
   /**
@@ -132,6 +141,7 @@ export interface UiState {
   setPropsTab: (tab: PropsTab) => void;
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
   setDoorSwings: (on: boolean) => void;
+  setSkyFolded: (folded: boolean) => void;
   setQuality: (q: Quality) => void;
   setPreviewDateTime: (iso: string | null) => void;
   setLengthMode: (mode: LengthMode) => void;
@@ -177,6 +187,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   propsTab: 'properties',
   helpers: loadHelpers(),
   doorSwings: loadDoorSwings(),
+  skyFolded: loadSkyFolded(),
   quality: loadQuality(),
   previewDateTime: null,
   lengthMode: loadLengthMode(),
@@ -251,6 +262,10 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setDoorSwings: (doorSwings) => {
     writeLocal(DOOR_SWINGS_KEY, String(doorSwings));
     set({ doorSwings });
+  },
+  setSkyFolded: (skyFolded) => {
+    writeLocal(SKY_FOLDED_KEY, String(skyFolded));
+    set({ skyFolded });
   },
   setQuality: (quality) => {
     if (!isQuality(quality)) return;

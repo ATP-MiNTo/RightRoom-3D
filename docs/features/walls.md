@@ -39,7 +39,7 @@ Geometry:
 - [footprints.ts](../../packages/geometry/src/footprints.ts) - `wallFootprint`, joint rules, `topologyOf`.
 - [wallMesh.ts](../../packages/geometry/src/wallMesh.ts) - `buildWallChunk`: wall, trim, glass meshes; skirting and crown boxes.
 - [wallPieces.ts](../../packages/geometry/src/wallPieces.ts) - `wallPieces`: wall split by ceiling heights.
-- [holes.ts](../../packages/geometry/src/holes.ts), [mesh.ts](../../packages/geometry/src/mesh.ts) - hole subtraction and `MeshBuilder`.
+- [holes.ts](../../packages/geometry/src/holes.ts), [mesh.ts](../../packages/geometry/src/mesh.ts) - hole subtraction, `stitchRects` (splits rectangles so shared edges have matching vertices, avoiding T-junctions) and `MeshBuilder`.
 - [measure.ts](../../packages/geometry/src/measure.ts) - `innerLength`.
 - [graphOps.ts](../../packages/geometry/src/graphOps.ts) - `addWallChain`, `splitWallAt`, `wallsAtNode`, `orphanNodes`. Used by tests only.
 
@@ -78,6 +78,8 @@ Workers:
 10. Render: `derive` recomputes footprints for dirty walls; the selection outline is the SVG polygon; 3D meshes come from the worker.
 
 ## Rules and invariants
+
+- Mesh seams: `buildWallChunk` builds one box per run of equal-height pieces (not one per ceiling-cut piece), splits the rectangles around a hole with `stitchRects`, and lets an end that stops inside a neighbouring wall reach `JOINT_OVERLAP` (2 mm) into it; the end that grows to a corner's outer edge does not. Footprints, collision and rooms still use the exact tiling. This removes hairlines along wall edges that let the background show through.
 
 - Walls are orthogonal: `drawWall` rejects diagonals, `wallAxis` throws on them, `moveNodeOrtho` keeps node classes.
 - Minimum length 10 mm. Thickness is even and at least 20 mm (zod, `drawWall`, `setWallThickness`, and every wall on the line in a one-sided change).
