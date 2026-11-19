@@ -146,6 +146,7 @@ interface RpHooks {
     opacity: number;
     depthWrite: boolean;
     castShadow: boolean;
+    shadowOpacity: number;
     receiveShadow: boolean;
   }[];
   objectColors: (id: string) => { color: string; roughness: number; map: boolean }[] | null;

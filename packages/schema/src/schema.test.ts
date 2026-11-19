@@ -6,7 +6,7 @@ import {
   isDoorKind,
   hasGlass,
   hasOpacity,
-  glassCasts,
+  glassLightBlock,
   opacityBucket,
   openingOpacity,
   DEFAULT_BEAM_ANGLE,
@@ -501,9 +501,11 @@ describe('opening helpers', () => {
     expect(openingOpacity({ opacity: 35 })).toBe(35);
   });
 
-  it('rounds opacity to 5 percent buckets and lets a pane cast from 50', () => {
+  it('rounds opacity to 5 percent buckets and blocks light in proportion', () => {
     expect([0, 2, 3, 47, 48, 52, 100].map(opacityBucket)).toEqual([0, 0, 5, 45, 50, 50, 100]);
-    expect([0, 47, 48, 50, 100].map(glassCasts)).toEqual([false, false, true, true, true]);
+    expect([0, 2, 25, 47, 48, 50, 100].map(glassLightBlock)).toEqual([
+      0, 0, 0.25, 0.45, 0.5, 0.5, 1,
+    ]);
   });
 
   it('defaults a missing swing to in and a missing hinge to left', () => {

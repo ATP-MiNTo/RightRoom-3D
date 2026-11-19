@@ -11,15 +11,20 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-19
+
 ### Changed
 
 - With the Environment light on, daylight now comes only from the sun, or at night the moon, at
   its real position. It enters only the windows that face it, at the sun's angle, as a
   window-shaped patch with a soft rim; a window facing away from the sun, or one in an interior
   wall, gets none. The per-window sky light, a point of light at the window's centre, is removed.
-  A window's opacity now blocks the light from 50 percent instead of dimming it, and only tints
-  the pane below that.
+  A window's opacity dims the light it lets in.
   [#27](https://github.com/ATP-MiNTo/RightRoom-3D/pull/27)
+
+### Fixed
+
+- Window opacity now dims daylight gradually instead of cutting it off at 50 percent. The light a window lets in falls smoothly from full at 0 percent to none at 100 percent, for the sun, the moon and lamps.
 
 ## [0.5.0] - 2026-11-19
 

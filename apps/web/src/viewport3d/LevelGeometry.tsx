@@ -1,10 +1,18 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import { NO_MATERIAL, type MeshData } from '@rp/geometry';
-import { glassCasts } from '@rp/schema';
+import { glassLightBlock } from '@rp/schema';
 import { materialColorHex, useMaterials } from '../store/materialStore';
 import { useUiStore } from '../store/uiStore';
-import { DoubleSide, Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
+import {
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshDepthMaterial,
+  MeshDistanceMaterial,
+  MeshStandardMaterial,
+  type BufferGeometry,
+} from 'three';
 import { useSceneVersion } from './geometryClient';
 import { meshCache, toGeometry } from './meshCache';
 import { textureCache } from './textureCache';
@@ -63,7 +71,7 @@ const FIXED = ['trim', 'hardware', 'bulkhead', 'swing'] as const;
 type FixedKey = (typeof FIXED)[number];
 type SurfaceKey = GroupedKey | FixedKey;
 
-/** Glass casts per group instead (see `glassCasts`), so it is not listed here. */
+/** Glass casts per group instead (see `glassShadowMaterials`), so it is not listed here. */
 const NO_CAST: ReadonlySet<SurfaceKey> = new Set(['floor', 'swing']);
 const NO_RECEIVE: ReadonlySet<SurfaceKey> = new Set(['swing']);
 
@@ -95,7 +103,7 @@ export interface Surfaces {
  * Sets a pane group's material for an opacity bucket (percent): the clear glass look at 0, a
  * solid pane at 100. A solid pane writes depth, as nothing shows through it. The pane receives
  * shadows either way, so a pane the ceiling or walls shade does not light up; it casts them
- * from 50 percent (shadow maps are binary), see `glassCasts`.
+ * in proportion to its opacity, see `glassShadowMaterials`.
  */
 function styleGlass(target: MeshStandardMaterial, bucket: number): void {
   const clear = SURFACES.glass.material.opacity;
@@ -149,9 +157,68 @@ export function createSurfaces(): Surfaces {
   };
 }
 
+/** Side of the Bayer matrix the glass shadow dither uses (8 gives 64 evenly spread levels). */
+const DITHER_SIDE = 8;
+
+/** GLSL for an ordered Bayer threshold in (0, 1) from a texel position, built recursively. */
+const BAYER_GLSL = /* glsl */ `
+uniform float glassOpacity;
+float bayerThreshold( vec2 p ) {
+  ivec2 q = ivec2( mod( p, ${DITHER_SIDE}.0 ) );
+  int v = 0;
+  for ( int i = 0; i < ${Math.log2(DITHER_SIDE)}; i ++ ) {
+    int bx = ( q.x >> i ) & 1;
+    int by = ( ( q.x ^ q.y ) >> i ) & 1;
+    v = ( v << 2 ) | ( by << 1 ) | bx;
+  }
+  return ( float( v ) + 0.5 ) / ${DITHER_SIDE * DITHER_SIDE}.0;
+}
+`;
+
+/**
+ * Makes a shadow pass material drop the texels an ordered dither leaves clear, so a pane keeps a
+ * share of its shadow equal to its opacity. The opacity is a uniform, so each material type
+ * compiles once whatever the bucket.
+ */
+function ditherShadow(material: MeshDepthMaterial | MeshDistanceMaterial, opacity: number): void {
+  material.userData.glassOpacity = opacity;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.glassOpacity = { value: opacity };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', `${BAYER_GLSL}\nvoid main() {`)
+      .replace(
+        'vec4 diffuseColor = vec4( 1.0 );',
+        'vec4 diffuseColor = vec4( 1.0 );\n\tif ( glassOpacity <= bayerThreshold( gl_FragCoord.xy ) ) discard;',
+      );
+  };
+  material.customProgramCacheKey = () => `glassDither${material.type}`;
+}
+
+/**
+ * The shadow pass materials of a pane group of this opacity bucket. A shadow map is binary, so
+ * the pane is dithered with an ordered Bayer pattern in shadow-map texel space: the share of
+ * texels it blocks equals the opacity, and the shadow filter turns that into a proportional
+ * dimming (a regular pattern filters far more evenly than random noise). Directional and spot
+ * lights use the depth material, point lights the distance one. Created once per mesh; a group's
+ * bucket never changes.
+ */
+function glassShadowMaterials(bucket: number): {
+  depth: MeshDepthMaterial;
+  distance: MeshDistanceMaterial;
+} {
+  const opacity = glassLightBlock(bucket);
+  const depth = new MeshDepthMaterial();
+  const distance = new MeshDistanceMaterial();
+  ditherShadow(depth, opacity);
+  ditherShadow(distance, opacity);
+  return { depth, distance };
+}
+
 const disposeMesh = (mesh: Mesh): void => {
   mesh.geometry.dispose();
   (mesh.material as MeshStandardMaterial).dispose();
+  mesh.customDepthMaterial?.dispose();
+  mesh.customDistanceMaterial?.dispose();
 };
 
 /**
@@ -182,7 +249,16 @@ export function syncGroups(
     else styleMaterial(material, surface, key);
     const created = new Mesh(toGeometry(mesh), material);
     created.name = `${SURFACES[surface].name}:${key}`;
-    created.castShadow = surface === 'glass' ? glassCasts(Number(key)) : !NO_CAST.has(surface);
+    if (surface === 'glass') {
+      // bucket 0 is clear glass and casts nothing; any other bucket casts a dithered shadow
+      const bucket = Number(key);
+      created.castShadow = bucket > 0;
+      if (bucket > 0) {
+        const shadow = glassShadowMaterials(bucket);
+        created.customDepthMaterial = shadow.depth;
+        created.customDistanceMaterial = shadow.distance;
+      }
+    } else created.castShadow = !NO_CAST.has(surface);
     created.receiveShadow = !NO_RECEIVE.has(surface);
     surfaces.group.add(created);
     map.set(key, created);
@@ -252,6 +328,8 @@ export function glassGroupsInfo(): {
   opacity: number;
   depthWrite: boolean;
   castShadow: boolean;
+  /** The share of light the pane's shadow pass keeps blocking (its dither opacity), 0 without one. */
+  shadowOpacity: number;
   receiveShadow: boolean;
 }[] {
   if (!active) return [];
@@ -263,6 +341,7 @@ export function glassGroupsInfo(): {
         opacity: material.opacity,
         depthWrite: material.depthWrite,
         castShadow: mesh.castShadow,
+        shadowOpacity: (mesh.customDepthMaterial?.userData.glassOpacity as number | undefined) ?? 0,
         receiveShadow: mesh.receiveShadow,
       };
     })

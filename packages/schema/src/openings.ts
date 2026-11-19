@@ -13,16 +13,16 @@ export const MIN_OPACITY = 0;
 export const MAX_OPACITY = 100;
 /** Glass is drawn in groups of this many percent, one mesh and material per group. */
 export const OPACITY_STEP = 5;
-/** From this drawn opacity on, a pane blocks the sun and the moon (shadow maps are binary). */
-export const GLASS_CAST_OPACITY = 50;
 
 /** The opacity group a pane is drawn in: the percent rounded to a multiple of `OPACITY_STEP`. */
 export const opacityBucket = (percent: number): number =>
   Math.round(percent / OPACITY_STEP) * OPACITY_STEP;
 
-/** Whether a pane of this opacity blocks the sun and the moon. */
-export const glassCasts = (percent: number): boolean =>
-  opacityBucket(percent) >= GLASS_CAST_OPACITY;
+/**
+ * The share of the sun, moon and lamp light a pane blocks, 0 to 1: its drawn opacity bucket as a
+ * fraction. 0 is clear glass (all light passes), 1 a solid pane (none does).
+ */
+export const glassLightBlock = (percent: number): number => opacityBucket(percent) / 100;
 
 /** Which optional `Opening` fields each kind uses. Every other field is deleted. */
 export interface OpeningFields {
