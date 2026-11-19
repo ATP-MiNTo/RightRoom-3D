@@ -24,15 +24,12 @@ export type LampLight = PointLight | SpotLight | RectAreaLight;
  * Shadow biases per light type. `bias` is the depth offset and `normalBias` shifts the lookup
  * along the surface normal, in metres. Both detach a shadow from its caster's base. A normal bias
  * slides the lookup along the floor by `normalBias / tan(elevation)`, which grows as the light
- * gets low. A depth bias on a perspective shadow map (spot and point lamps, the window sky spots)
+ * gets low. A depth bias on a perspective shadow map (spot and point lamps)
  * is a fixed step in a hyperbolic depth, worth about `bias * distance^2 / near` metres of world
- * space: a bias of -0.0003 left a 25 mm lit gap at a box three metres from a window. So the lamps
+ * space: a bias of -0.0003 left a 25 mm lit gap at a box three metres from a lamp. So the lamps
  * use none: the floor does not cast, and objects, walls and ceilings are closed, one-sided solids
  * whose back faces fill the shadow map, so a lit surface sits well in front of its stored depth
- * and shows no acne. The sun needs only a 1 mm normal bias. The window spots keep a little of
- * each because they graze the window's own reveals and trim, which acne would otherwise hatch;
- * the sky spot sits only `SKY_INSET` (10 mm) inside the exterior face, so its normal bias must stay
- * well below that.
+ * and shows no acne. The sun and moon need only a 1 mm normal bias.
  */
 export const SUN_SHADOW_BIAS = 0;
 export const SUN_SHADOW_NORMAL_BIAS = 0.001;
@@ -40,8 +37,6 @@ export const SPOT_SHADOW_BIAS = 0;
 export const SPOT_SHADOW_NORMAL_BIAS = 0;
 export const POINT_SHADOW_BIAS = 0;
 export const POINT_SHADOW_NORMAL_BIAS = 0;
-export const SKY_SHADOW_BIAS = -0.00005;
-export const SKY_SHADOW_NORMAL_BIAS = 0.002;
 
 /** Sets a light's shadow biases. */
 export function setShadowBias(
@@ -77,38 +72,6 @@ export function makeLampLight(kind: LightKind): LampLight {
   return l;
 }
 
-/** Full cone angle of a window's sky light, degrees. */
-const SKY_CONE_DEG = 120;
-
-/**
- * The sky light of one window: a wide, soft spot at the opening, aimed into the room. It casts a
- * shadow, so the walls and ceiling confine it to the room behind the window.
- */
-export function makeSkyLight(): SpotLight {
-  const l = new SpotLight(0xffffff, 0, 0, ((SKY_CONE_DEG / 2) * Math.PI) / 180, 0.5, 1);
-  l.position.set(0, 0, 0);
-  setShadowBias(l, SKY_SHADOW_BIAS, SKY_SHADOW_NORMAL_BIAS);
-  // the light sits in the wall's own thickness, so geometry very close to it must still cast
-  l.shadow.camera.near = 0.05;
-  l.shadow.camera.far = 30;
-  return l;
-}
-
-/** Writes a window's sky colour, intensity and shadow settings into its light. */
-export function applySky(
-  light: SpotLight,
-  colour: Rgb,
-  intensity: number,
-  spec: QualitySpec,
-): void {
-  light.color.setRGB(colour.r, colour.g, colour.b, LinearSRGBColorSpace);
-  light.intensity = intensity;
-  light.visible = intensity > 0;
-  light.castShadow = light.visible;
-  setShadowSize(light, Math.min(spec.shadowMap, LAMP_SHADOW_MAX));
-  light.shadow.radius = spec.radius;
-}
-
 /** Gives a light's shadow map a size, discarding the old map when the size changed. */
 function setShadowSize(light: DirectionalLight | PointLight | SpotLight, size: number): void {
   if (light.shadow.mapSize.x === size) return;
@@ -116,6 +79,13 @@ function setShadowSize(light: DirectionalLight | PointLight | SpotLight, size: n
   light.shadow.map?.dispose();
   light.shadow.map = null;
 }
+
+/**
+ * Blur radius of the sun's and moon's shadow edges on the floor, metres, so a patch of light
+ * through a window gets a soft rim. Only the filtering quality levels honour it, and the filter
+ * radius never drops below the quality level's own.
+ */
+export const LIGHT_PENUMBRA = 0.06;
 
 /** Writes the sky rig, the quality level and the fitted shadow camera into a directional light. */
 export function applyDirectional(
@@ -129,7 +99,9 @@ export function applyDirectional(
   light.visible = rig.active;
   light.castShadow = rig.active;
   setShadowSize(light, spec.shadowMap);
-  light.shadow.radius = spec.radius;
+  const texel = (fit.right - fit.left) / spec.shadowMap;
+  light.shadow.radius =
+    spec.shadowType === 'pcf' ? Math.max(spec.radius, LIGHT_PENUMBRA / texel) : spec.radius;
   light.position.set(...fit.position);
   light.target.position.set(...fit.target);
   light.target.updateMatrixWorld();

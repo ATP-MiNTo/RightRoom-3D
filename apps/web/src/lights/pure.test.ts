@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { OrthographicCamera, Vector3 } from 'three';
-import { MOON_TINT, kelvinToLinearRgb, tintRgb, type SkyOpening } from '@rp/geometry';
+import { MOON_TINT, kelvinToLinearRgb, tintRgb } from '@rp/geometry';
 import { LAMP_LUMENS, createEmptyProject } from '@rp/schema';
-import {
-  SKY_LIGHT_MAX,
-  chooseCasters,
-  chooseSkyOpenings,
-  sameSet,
-  skyCap,
-  type CasterCandidate,
-} from './casters';
+import { chooseCasters, sameSet, type CasterCandidate } from './casters';
 import { CITIES, cityAt } from './cities';
 import {
   CANDELA_SCALE,
@@ -27,15 +20,10 @@ import { LAMP_SHADOW_MAX, QUALITY_LEVELS } from './quality';
 import {
   EVENING_SUN,
   HEMI_BASE,
-  MOOD_SKY,
   MOON_PEAK,
-  MOON_SKY,
-  SKY_PEAK,
   SUN_PEAK,
   projectBounds,
   shadowFit,
-  skyLevel,
-  skyOpeningIntensity,
   skyRig,
 } from './rig';
 
@@ -189,24 +177,19 @@ describe('lamp light', () => {
     );
   });
 
-  describe('calibration against the baseline ambient and the sky', () => {
+  describe('calibration against the baseline ambient', () => {
     /** Scene irradiance on a floor point straight below a light `h` metres up. */
     const below = (cd: number, h: number) => cd / (h * h);
     const day = HEMI_BASE;
 
-    it('lets a default ceiling lamp beat the baseline ambient and a window at noon', () => {
-      const e = below(lampIntensity(lamp()), 2.65);
-      expect(e).toBeGreaterThan(2 * day);
-      // a reference window, seen from 2.5 m away on the axis (its light falls off with 1 / d)
-      const window = skyOpeningIntensity(1, 1200, 1200) / 2.5;
-      expect(window).toBeGreaterThan(0.5);
-      expect(window).toBeLessThan(day * 1.5);
-      expect(e).toBeGreaterThan(window);
+    it('lets a default ceiling lamp beat the baseline ambient', () => {
+      expect(below(lampIntensity(lamp()), 2.65)).toBeGreaterThan(2 * day);
     });
 
-    it('leaves a moonlit window far dimmer than a lamp', () => {
-      const moon = skyOpeningIntensity(skyLevel('night', -30, 1).level, 1200, 1200) / 2.5;
-      expect(below(lampIntensity(lamp()), 2.65)).toBeGreaterThan(20 * moon);
+    it('leaves a moonlit floor clearly dimmer than a lamp', () => {
+      // the moon's light on a floor from an elevation of 45 degrees
+      const moon = MOON_PEAK * Math.sin(Math.PI / 4);
+      expect(below(lampIntensity(lamp()), 2.65)).toBeGreaterThan(3 * moon);
     });
 
     it('makes the pool under a default spot and pendant much brighter than Day ambient', () => {
@@ -298,13 +281,12 @@ describe('skyRig', () => {
       }
     });
 
-    it('has no sun, moon or sky light', () => {
+    it('has no sun or moon', () => {
       for (const t of [noon, dusk, night]) {
         const r = rig('day', t, false);
         expect(r.sun.active).toBe(false);
         expect(r.sun.intensity).toBe(0);
         expect(r.moon.active).toBe(false);
-        expect(r.sky.level).toBe(0);
       }
     });
   });
@@ -323,13 +305,11 @@ describe('skyRig', () => {
       expect(r.sun.dir.y).toBeGreaterThan(0.9);
       expect(r.moon.active).toBe(false);
       expect(r.sunElevation!).toBeGreaterThan(70);
-      expect(r.sky.level).toBeCloseTo(1, 9);
     });
 
-    it('dims the sun and the sky in Evening and turns the sun off in Night', () => {
+    it('dims the sun in Evening and turns the sun off in Night', () => {
       const e = rig('evening', noon);
       expect(e.sun.intensity).toBeCloseTo(SUN_PEAK * EVENING_SUN, 9);
-      expect(e.sky.level).toBeCloseTo(EVENING_SUN, 9);
       const n = rig('night', noon);
       expect(n.sun.active).toBe(false);
       expect(n.sun.intensity).toBe(0);
@@ -343,11 +323,10 @@ describe('skyRig', () => {
       expect(low.colour.b / low.colour.r).toBeLessThan(high.colour.b / high.colour.r);
     });
 
-    it('has no sun below the horizon, and only a faint sky', () => {
+    it('has no sun below the horizon', () => {
       const r = rig('day', night);
       expect(r.sun.active).toBe(false);
       expect(r.sunElevation!).toBeLessThan(0);
-      expect(r.sky.level).toBeLessThanOrEqual(MOON_SKY);
     });
 
     it('lets the moon light the room only when the sun does not', () => {
@@ -362,10 +341,6 @@ describe('skyRig', () => {
           expect(r.moon.intensity).toBeLessThanOrEqual(MOON_PEAK);
           expect(r.moon.colour.b).toBeGreaterThan(r.moon.colour.r);
           expect(r.sun.active).toBe(false);
-          // moonlight gives the sky a small, bluish level
-          expect(r.sky.level).toBeGreaterThan(0);
-          expect(r.sky.level).toBeLessThanOrEqual(MOON_SKY);
-          expect(r.sky.colour.b).toBeGreaterThan(r.sky.colour.r);
         }
         expect(rig('day', t).moon.active && rig('day', t).sun.active).toBe(false);
       }
@@ -378,126 +353,8 @@ describe('skyRig', () => {
       const r = rig('day', 'later');
       expect(r.sun.active || r.moon.active).toBe(false);
       expect(r.sunElevation).toBeNull();
-      expect(r.sky.level).toBe(0);
       expect(r.ambient).toBe(0);
     });
-  });
-});
-
-describe('skyLevel', () => {
-  it('follows the sun: full at 15 degrees and up, fading through twilight, none by -6', () => {
-    expect(skyLevel('day', 60, 0).level).toBe(1);
-    expect(skyLevel('day', 15, 0).level).toBe(1);
-    const low = skyLevel('day', 0, 0).level;
-    expect(low).toBeGreaterThan(0.1);
-    expect(low).toBeLessThan(1);
-    expect(skyLevel('day', -3, 0).level).toBeLessThan(low);
-    expect(skyLevel('day', -6, 0).level).toBe(0);
-    expect(skyLevel('day', -40, 0).level).toBe(0);
-  });
-
-  it('scales by the mood: Day 1, Evening 0.35, Night 0', () => {
-    expect(MOOD_SKY).toEqual({ day: 1, evening: EVENING_SUN, night: 0 });
-    expect(skyLevel('evening', 60, 0).level).toBeCloseTo(EVENING_SUN, 9);
-    expect(skyLevel('night', 60, 0).level).toBe(0);
-  });
-
-  it('gives a small moonlight, in proportion to the moon, and nothing for no moon', () => {
-    expect(skyLevel('night', -30, 1).level).toBeCloseTo(MOON_SKY, 9);
-    expect(skyLevel('night', -30, 0.5).level).toBeCloseTo(MOON_SKY / 2, 9);
-    expect(skyLevel('night', -30, 0).level).toBe(0);
-    expect(MOON_SKY).toBeLessThan(0.1);
-  });
-
-  it('adds moonlight to daylight, capped at 1', () => {
-    expect(skyLevel('day', 60, 1).level).toBe(1);
-    expect(skyLevel('evening', 60, 1).level).toBeCloseTo(EVENING_SUN + MOON_SKY, 9);
-  });
-
-  it('is white-blue by day and bluer still by moon, and level 0 when unknown', () => {
-    const d = skyLevel('day', 60, 0).colour;
-    const m = skyLevel('night', -30, 1).colour;
-    expect(d.b).toBeGreaterThanOrEqual(d.r);
-    expect(m.b / m.r).toBeGreaterThan(d.b / d.r);
-    const unknown = skyLevel('day', null, 0);
-    expect(unknown.level).toBe(0);
-  });
-
-  it('is brighter for a larger window, within limits', () => {
-    const ref = skyOpeningIntensity(1, 1200, 1200);
-    expect(ref).toBeCloseTo(SKY_PEAK, 9);
-    expect(skyOpeningIntensity(1, 2400, 1200)).toBeCloseTo(SKY_PEAK * 2, 9);
-    expect(skyOpeningIntensity(1, 10000, 3000)).toBeCloseTo(SKY_PEAK * 3, 9);
-    expect(skyOpeningIntensity(1, 200, 200)).toBeCloseTo(SKY_PEAK * 0.5, 9);
-    expect(skyOpeningIntensity(0.5, 1200, 1200)).toBeCloseTo(SKY_PEAK / 2, 9);
-    expect(skyOpeningIntensity(0, 1200, 1200)).toBe(0);
-  });
-
-  it('dims a window by its glass opacity: clear is unchanged, solid gives nothing', () => {
-    const clear = skyOpeningIntensity(1, 1200, 1200);
-    expect(skyOpeningIntensity(1, 1200, 1200, 0)).toBe(clear);
-    expect(skyOpeningIntensity(1, 1200, 1200, 100)).toBe(0);
-    expect(skyOpeningIntensity(1, 1200, 1200, 25)).toBeCloseTo(clear * 0.75, 9);
-    expect(skyOpeningIntensity(1, 1200, 1200, 50)).toBeCloseTo(clear / 2, 9);
-    // the area limits still apply before the dimming
-    expect(skyOpeningIntensity(1, 10000, 3000, 50)).toBeCloseTo(SKY_PEAK * 1.5, 9);
-    // out-of-range values are clamped rather than made negative or brighter
-    expect(skyOpeningIntensity(1, 1200, 1200, 150)).toBe(0);
-    expect(skyOpeningIntensity(1, 1200, 1200, -20)).toBe(clear);
-  });
-});
-
-describe('sky light budget', () => {
-  const win = (id: string, x: number, y = 0): SkyOpening => ({
-    id,
-    x,
-    y,
-    z: 1500,
-    nx: 0,
-    ny: 1,
-    width: 1200,
-    height: 1200,
-    opacity: 0,
-  });
-
-  it('gives windows half of what the sun and moon leave, at least one, at most eight', () => {
-    expect(skyCap(1, 0)).toBe(1);
-    expect(skyCap(1, 1)).toBe(1);
-    expect(skyCap(2, 1)).toBe(1);
-    expect(skyCap(4, 1)).toBe(2);
-    expect(skyCap(4, 0)).toBe(2);
-    expect(skyCap(8, 1)).toBe(4);
-    expect(skyCap(Infinity, 1)).toBe(SKY_LIGHT_MAX);
-    expect(SKY_LIGHT_MAX).toBe(8);
-  });
-
-  it('follows the quality table', () => {
-    expect([1, 2, 3, 4, 5].map((q) => skyCap(QUALITY_LEVELS[q as 1].casters, 1))).toEqual([
-      1, 1, 2, 4, 8,
-    ]);
-  });
-
-  it('picks the windows nearest the target, in metres', () => {
-    const o = [win('far', 9000), win('near', 1000), win('mid', 4000)];
-    expect([...chooseSkyOpenings(o, ORIGIN, 2, new Set())].sort()).toEqual(['mid', 'near']);
-    // plan y (mm) is world z, so the target's z counts
-    const target = { x: 0, y: 0, z: 9 };
-    expect([
-      ...chooseSkyOpenings([win('a', 0, 9000), win('b', 0, 0)], target, 1, new Set()),
-    ]).toEqual(['a']);
-  });
-
-  it('takes every window under the cap, none for a cap of zero', () => {
-    const o = [win('a', 1000), win('b', 2000)];
-    expect(chooseSkyOpenings(o, ORIGIN, 8, new Set()).size).toBe(2);
-    expect(chooseSkyOpenings(o, ORIGIN, 0, new Set()).size).toBe(0);
-    expect(chooseSkyOpenings([], ORIGIN, 3, new Set()).size).toBe(0);
-  });
-
-  it('keeps the previous choice for equal distances', () => {
-    const o = [win('a', 1000), win('b', -1000)];
-    expect([...chooseSkyOpenings(o, ORIGIN, 1, new Set(['b']))]).toEqual(['b']);
-    expect([...chooseSkyOpenings(o, ORIGIN, 1, new Set(['a']))]).toEqual(['a']);
   });
 });
 
