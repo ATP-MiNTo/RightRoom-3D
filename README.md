@@ -19,6 +19,10 @@ The product and technical background is in [docs/PRD.md](docs/PRD.md) and
 pnpm install
 pnpm dev          # Vite dev server for apps/web
 ```
+One-command start: `bash scripts/dev-start.sh` (Git Bash, Linux, or macOS Terminal) or
+`scripts\dev-start.cmd` (Windows) switches to main, pulls, installs, builds and starts the dev
+server. On macOS you can also double-click `scripts/dev-start.command` in Finder. It aborts on the
+first failure, so it will fail if a dirty working tree conflicts with the checkout or pull.
 
 ## Version
 
