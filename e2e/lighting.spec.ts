@@ -612,7 +612,9 @@ test('a window in an interior wall gives no daylight', async ({ page }) => {
   expect(Math.max(...out)).toBeLessThan(15);
 });
 
-test('window opacity only tints below 50 percent and blocks the sun from 50', async ({ page }) => {
+test('window opacity dims the sun gradually and blocks it only at 100 percent', async ({
+  page,
+}) => {
   await openApp(page);
   await drawStandardRoom(page);
   await setEnvLight(page, true);
@@ -628,33 +630,42 @@ test('window opacity only tints below 50 percent and blocks the sun from 50', as
   expect((await glass(page))[0]).toMatchObject({
     opacity: 0.3,
     castShadow: false,
+    shadowOpacity: 0,
     depthWrite: false,
   });
 
-  // below 50 the pane only tints: the patch is as bright as for clear glass
+  // the patch dims with the opacity: each step is darker than the one before, and 50 is no cliff
   const slider = page.getByTestId('opening-opacity');
   await expect(slider).toBeVisible();
-  await slider.fill('25');
-  await expect.poll(async () => Object.values((await project(page)).openings)[0]!.opacity).toBe(25);
-  await expect
-    .poll(async () => (await glass(page)).map((g) => [g.bucket, g.castShadow]))
-    .toEqual([[25, false]]);
-  expect(Math.abs((await patch()) - clear)).toBeLessThan(clear * 0.1);
+  const levels: number[] = [clear];
+  for (const percent of [25, 50, 75]) {
+    await slider.fill(String(percent));
+    await expect
+      .poll(async () => Object.values((await project(page)).openings)[0]!.opacity)
+      .toBe(percent);
+    await expect.poll(async () => (await glass(page))[0]?.bucket).toBe(percent);
+    const [group] = await glass(page);
+    expect(group).toMatchObject({ castShadow: true, shadowOpacity: percent / 100 });
+    await page.waitForTimeout(300);
+    levels.push(await patch());
+  }
+  for (let i = 1; i < levels.length; i++) expect(levels[i]!).toBeLessThan(levels[i - 1]!);
+  // 25 percent still lets most of the light through, and 50 percent does not cut it off
+  expect(levels[1]!).toBeGreaterThan(clear * 0.4);
+  expect(levels[2]!).toBeGreaterThan(5);
 
-  // from 50 the pane casts: it blocks the sun like a wall, and the floor goes dark
-  await slider.fill('50');
-  await expect.poll(async () => (await glass(page))[0]?.bucket).toBe(50);
-  const [half] = await glass(page);
-  expect(half).toMatchObject({ bucket: 50, castShadow: true, depthWrite: false });
-  expect(half!.opacity).toBeCloseTo(0.65, 5);
-  await expect.poll(patch).toBeLessThan(15);
-
-  // solid: still dark, and the pane writes depth
+  // solid: the pane writes depth and blocks the sun like a wall
   await slider.fill('100');
   await expect.poll(async () => (await glass(page))[0]?.bucket).toBe(100);
   const [solid] = await glass(page);
-  expect(solid).toMatchObject({ bucket: 100, opacity: 1, depthWrite: true, castShadow: true });
-  expect(await patch()).toBeLessThan(15);
+  expect(solid).toMatchObject({
+    bucket: 100,
+    opacity: 1,
+    depthWrite: true,
+    castShadow: true,
+    shadowOpacity: 1,
+  });
+  await expect.poll(patch).toBeLessThan(15);
 
   // back to clear: today's look and light
   await slider.fill('0');
