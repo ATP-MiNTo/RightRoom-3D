@@ -11,36 +11,28 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ## [Unreleased]
 
-### Fixed
-
-- An object's shadow no longer starts a few millimetres away from its base. The cause was the shadow biases, not the object or the floor: the sun's normal bias slid the floor lookup along the floor by `normalBias / tan(elevation)`, and the depth bias on spot, point and window lights is a step in hyperbolic depth that grows with the square of the distance (about 25 mm at three metres), leaving a lit strip between the box and its shadow. The biases are now 0 or tiny, the sun's shadow camera is fitted to the box's extent in the light's view instead of a sphere, and a test checks the floor next to a box base is dark. [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
+## [0.5.0] - 2026-11-19
 
 ### Added
 
+- An Environment light checkbox in the Lighting menu. On, only the sun, moon and sky light through windows in exterior walls lights a room, so a room with no such window and no lamp on is dark. Off, the scene has a fixed baseline light. The sun controls (mood, time, date) can fold into an Environment Light menu beside Lighting. [#23](https://github.com/ATP-MiNTo/RightRoom-3D/pull/23) [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
 - A simple brass knob on both faces of every door leaf. On a swing door it sits on the side opposite the hinge and moves when the Hinge setting changes; a double door has one on each leaf at the meeting edge, and a sliding door a handle on the leading edge of each sliding panel. [#25](https://github.com/ATP-MiNTo/RightRoom-3D/pull/25)
 - An Opacity slider for windows, from 0 percent (clear, as before) to 100 percent (solid). It makes the pane more opaque, dims the daylight the window lets in, and from 50 percent also blocks the sun and moon. [#25](https://github.com/ATP-MiNTo/RightRoom-3D/pull/25)
-- The phone sidebar picks the nearest preset site from the device position the first time it opens, and shows the site in use. The position itself is never stored. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
-- An Environment light checkbox over the 3D view. On, only the sun, moon and sky light through
-  windows in exterior walls lights a room, so a room with no such window and no lamp on is dark.
-  Off, the scene has a fixed baseline light. [#23](https://github.com/ATP-MiNTo/RightRoom-3D/pull/23)
-- App version file (`VERSION`), this changelog, the version checks and a small version line at the
-  bottom right of the app.
+- A phone sidebar, opened by a hamburger button, with the Environment light, mood, time and date controls, the theme, L.Quality, the site in use, and at the bottom the view-only note and the app version. The first time it opens it picks the nearest preset site from the device position; the position itself is never stored. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24) [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
+- App version file (`VERSION`), this changelog, the version checks and a small version line at the bottom right of the app. [#21](https://github.com/ATP-MiNTo/RightRoom-3D/pull/21)
 
 ### Changed
 
-- The Sun or Moon label now sits on the Mood row after a bar (`Mood [Day][Evening][Night] | Sun`), in the overlay and in the Environment Light menu, and the small "Sun controls" button left behind when the overlay is folded is gone (the menu's "Show over the 3D view" brings it back). [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
-- The phone view has no overlay on the 3D view. Its sidebar now holds the Environment light, the Mood, Time and Date controls, the theme, L.Quality, the site, and at the bottom the view-only note and the app version; the Settings header closes it and the separate Close button is gone. [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
-- Choosing a mood also moves the time to its preset on the site's clock (Day 08:00, Evening 18:00, Night 22:00), and the mood switch sits above the time. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
 - The Door, Window and Object toolbar items are hover menus like Lighting: Door and Window list their kinds and start the tool, and Object holds Box, Cylinder, L-shape, Panel, Wedge, Cabinet, Shelf, Import GLB and Library. The Opening type select is gone. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
-- Environment light now lives in the Lighting menu, and the sun controls can fold into an Environment Light menu beside it. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
-- The phone view gets a sidebar, opened by a hamburger button, with Environment light, the theme and L.Quality. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
+- Choosing a mood also moves the time to its preset on the site's clock (Day 08:00, Evening 18:00, Night 22:00), and the mood switch sits above the time. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
+- The Sun or Moon label sits on the Mood row after a bar (`Mood [Day][Evening][Night] | Sun`), and the "Sun controls" button left behind when the overlay is folded is gone (the Environment Light menu's "Show over the 3D view" brings it back). [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
+- The phone view has no overlay on the 3D view; the Settings header of its sidebar closes it and the separate Close button is gone. [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
 
 ### Fixed
 
+- Windows no longer look lit from inside: glass now receives shadows. [#23](https://github.com/ATP-MiNTo/RightRoom-3D/pull/23)
 - Thin bright lines along wall edges, corners and around windows: wall pieces are merged and stitched, and wall ends overlap their neighbour by 2 mm. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
-- An object's sun, lamp and window-light shadow no longer starts detached from it: the shadow biases are much smaller. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
-- Windows no longer look lit from inside: glass now receives shadows.
-  [#23](https://github.com/ATP-MiNTo/RightRoom-3D/pull/23)
+- An object's shadow no longer starts a few millimetres away from its base. The cause was the shadow biases: the sun's normal bias slid the floor lookup along the floor by `normalBias / tan(elevation)`, and the depth bias on spot, point and window lights grows with the square of the distance (about 25 mm at three metres). The biases are now 0 or tiny, the sun's shadow camera is fitted to the scene's extent in the light's view instead of a sphere, and a test checks the floor next to a box base is dark. [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
 
 ## [0.4.1] - 2026-11-19
 
