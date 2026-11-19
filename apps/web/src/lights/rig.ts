@@ -220,32 +220,83 @@ export function projectBounds(p: Pick<Project, 'nodes' | 'ceilings'>): Bounds {
   };
 }
 
-/** An orthographic shadow camera that exactly encloses the bounds, as seen along a direction. */
+/** An orthographic shadow camera that tightly encloses the bounds, as seen along a direction. */
 export interface ShadowFit {
-  /** Where the light stands and what it looks at, metres. */
+  /** Where the light stands and what it looks at (the middle of the bounds), metres. */
   position: [number, number, number];
   target: [number, number, number];
-  /** Half the side of the square frustum, and its depth range, metres. */
-  half: number;
+  /** The frustum's sides in the light's own view, relative to the target, and its depth range, metres. */
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
   near: number;
   far: number;
 }
 
-/** Fits a directional shadow camera to the bounds: a sphere around the box, so any direction fits. */
+/** Slack around the fitted frustum, metres: room for the filter taps at its edge. */
+const FIT_PAD = 0.1;
+
+/**
+ * Fits a directional shadow camera to the bounds: the frustum is the box's extent in the light's
+ * own view (its eight corners projected on the light's axes), not a sphere around it, so a shadow
+ * map texel covers as little floor as it can. The axes are the ones three.js builds for a light
+ * looking at its target with `up` (0, 1, 0).
+ */
 export function shadowFit(b: Bounds, dir: { x: number; y: number; z: number }): ShadowFit {
   const cx = (b.minX + b.maxX) / 2000;
   const cz = (b.minZ + b.maxZ) / 2000;
   const cy = b.top / 2000;
-  const hx = (b.maxX - b.minX) / 2000;
-  const hz = (b.maxZ - b.minZ) / 2000;
-  const hy = b.top / 2000;
-  const radius = Math.hypot(hx, hy, hz);
+  // z points from the target to the light; x = up cross z, y = z cross x (x is (1, 0, 0) straight above)
+  const zx = dir.x;
+  const zy = dir.y;
+  const zz = dir.z;
+  let xx = zz;
+  let xz = -zx;
+  const xl = Math.hypot(xx, xz);
+  if (xl < 1e-9) {
+    xx = 1;
+    xz = 0;
+  } else {
+    xx /= xl;
+    xz /= xl;
+  }
+  const yx = zy * xz;
+  const yy = zz * xx - zx * xz;
+  const yz = -zy * xx;
+  let left = Infinity;
+  let right = -Infinity;
+  let bottom = Infinity;
+  let top = -Infinity;
+  let nearest = Infinity;
+  let farthest = -Infinity;
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const dx = (sx * (b.maxX - b.minX)) / 2000;
+        const dy = (sy * b.top) / 2000;
+        const dz = (sz * (b.maxZ - b.minZ)) / 2000;
+        const u = dx * xx + dz * xz;
+        const v = dx * yx + dy * yy + dz * yz;
+        const w = dx * zx + dy * zy + dz * zz;
+        left = Math.min(left, u);
+        right = Math.max(right, u);
+        bottom = Math.min(bottom, v);
+        top = Math.max(top, v);
+        nearest = Math.min(nearest, w);
+        farthest = Math.max(farthest, w);
+      }
+  // the light stands just beyond the box's nearest-to-the-light corner
+  const dist = farthest + FIT_PAD;
   return {
-    position: [cx + dir.x * radius * 2, cy + dir.y * radius * 2, cz + dir.z * radius * 2],
+    position: [cx + dir.x * dist, cy + dir.y * dist, cz + dir.z * dist],
     target: [cx, cy, cz],
-    half: radius,
-    near: radius * 0.5,
-    far: radius * 3.5,
+    left: left - FIT_PAD,
+    right: right + FIT_PAD,
+    top: top + FIT_PAD,
+    bottom: bottom - FIT_PAD,
+    near: FIT_PAD / 2,
+    far: dist - nearest + FIT_PAD,
   };
 }
 

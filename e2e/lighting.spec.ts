@@ -12,6 +12,7 @@ import {
   tool,
   waitSaved,
   pickOpening,
+  pickObject,
 } from './helpers';
 
 const lighting = (page: Page) => page.evaluate(() => window.__RP_TEST__.lighting());
@@ -584,7 +585,9 @@ test('the sun controls fold into the Environment Light menu and unfold again', a
 
   await page.getByTestId('sky-fold').click();
   await expect(page.getByTestId('sky-controls')).toHaveCount(0);
-  await expect(page.getByTestId('sky-restore')).toBeVisible();
+  // nothing is left over the view: the way back is the menu's button
+  await expect(page.getByTestId('sky-restore')).toHaveCount(0);
+  await expect(page.getByText('Sun controls')).toHaveCount(0);
   await page.getByTestId('sky-menu').hover();
   await expect(page.getByTestId('sky-panel')).toBeVisible();
   await page.getByTestId('sky-date').fill('2026-03-03');
@@ -612,6 +615,11 @@ test('choosing a mood moves the time to its preset on the site clock', async ({ 
   const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
   expect(await top('mood-day')).toBeLessThan(await top('time-of-day'));
   expect(await top('time-of-day')).toBeLessThan(await top('sky-date'));
+  // the Sun label sits on the Mood row, to the right of the buttons
+  const mood = (await page.getByTestId('mood-night').boundingBox())!;
+  const body = (await page.getByTestId('sky-body').boundingBox())!;
+  expect(Math.abs(body.y + body.height / 2 - (mood.y + mood.height / 2))).toBeLessThan(mood.height);
+  expect(body.x).toBeGreaterThan(mood.x + mood.width);
   for (const [mood, hhmm] of [
     ['evening', '18:00'],
     ['night', '22:00'],
@@ -626,4 +634,53 @@ test('choosing a mood moves the time to its preset on the site clock', async ({ 
   // moving the slider afterwards changes the time only
   await page.getByTestId('time-of-day').fill('600');
   await expect.poll(async () => (await project(page)).environment.mood).toBe('day');
+});
+
+test('a box shadow starts at the box base, with no lit gap between them', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await addLamp(page, 'pendant');
+  await pickObject(page, 'box');
+  await tool(page, 'select');
+  await setEnvLight(page, true);
+  await page.getByTestId('mood-night').click();
+  await expect.poll(async () => (await lighting(page)).ambient!).toBe(0);
+  const proj = await project(page);
+  const lamp = Object.values(proj.lights)[0]!.position;
+  const box = Object.values(proj.objects)[0]!;
+  const half = 300;
+  // a 600 mm box: the probe frame covers just the strip around its right and bottom edges, so a
+  // pixel is about half a millimetre and a 5 by 5 patch stays clear of the box itself
+  const region = {
+    minX: box.position.x - 450,
+    maxX: box.position.x + 450,
+    minY: box.position.z - 300,
+    maxY: box.position.z + 300,
+  };
+  const probe = async (points: [number, number][]) =>
+    (await page.evaluate(([b, p]) => window.__RP_TEST__.topDownProbe(b, p), [
+      region,
+      points,
+    ] as const))!.lum;
+  // the shadow falls away from the lamp, so look at the box edge that faces away from it
+  const dx = box.position.x - lamp.x;
+  const dz = box.position.z - lamp.z;
+  const alongX = Math.abs(dx) >= Math.abs(dz);
+  const sign = (alongX ? dx : dz) >= 0 ? 1 : -1;
+  const at = (out: number): [number, number] =>
+    alongX
+      ? [box.position.x + sign * (half + out), box.position.z]
+      : [box.position.x, box.position.z + sign * (half + out)];
+  const [lit, ...near] = await probe([
+    // a floor patch on the lamp's side of the box, well lit
+    alongX
+      ? [box.position.x - sign * (half + 150), box.position.z]
+      : [box.position.x, box.position.z - sign * (half + 150)],
+    at(6),
+    at(10),
+    at(20),
+  ]);
+  expect(lit!).toBeGreaterThan(40);
+  for (const v of near)
+    expect(v, `floor next to the box base: ${near.join(', ')}`).toBeLessThan(lit! * 0.25);
 });

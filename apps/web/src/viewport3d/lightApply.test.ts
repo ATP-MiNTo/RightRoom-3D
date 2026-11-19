@@ -148,8 +148,10 @@ describe('applyDirectional', () => {
     expect(l.intensity).toBe(2.5);
     expect(l.shadow.mapSize.x).toBe(2048);
     const cam = l.shadow.camera;
-    expect(cam.right).toBe(fit.half);
-    expect(cam.left).toBe(-fit.half);
+    expect(cam.right).toBe(fit.right);
+    expect(cam.left).toBe(fit.left);
+    expect(cam.top).toBe(fit.top);
+    expect(cam.bottom).toBe(fit.bottom);
     expect(cam.near).toBe(fit.near);
     expect(cam.far).toBe(fit.far);
     expect(l.position.toArray()).toEqual(fit.position);

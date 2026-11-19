@@ -22,20 +22,26 @@ export type LampLight = PointLight | SpotLight | RectAreaLight;
 
 /**
  * Shadow biases per light type. `bias` is the depth offset and `normalBias` shifts the lookup
- * along the surface normal, in metres. A large normal bias slides the lookup off a thin wall's
- * edge and lets light bleed along corners, or detaches an object's shadow from its base; a small
- * one brings acne back. Each is the smallest that keeps flat floors and walls clean at the
- * shadow-map sizes in the quality table. The sky spot sits only `SKY_INSET` (10 mm) inside the
- * exterior face, so its normal bias must stay well below that.
+ * along the surface normal, in metres. Both detach a shadow from its caster's base. A normal bias
+ * slides the lookup along the floor by `normalBias / tan(elevation)`, which grows as the light
+ * gets low. A depth bias on a perspective shadow map (spot and point lamps, the window sky spots)
+ * is a fixed step in a hyperbolic depth, worth about `bias * distance^2 / near` metres of world
+ * space: a bias of -0.0003 left a 25 mm lit gap at a box three metres from a window. So the lamps
+ * use none: the floor does not cast, and objects, walls and ceilings are closed, one-sided solids
+ * whose back faces fill the shadow map, so a lit surface sits well in front of its stored depth
+ * and shows no acne. The sun needs only a 1 mm normal bias. The window spots keep a little of
+ * each because they graze the window's own reveals and trim, which acne would otherwise hatch;
+ * the sky spot sits only `SKY_INSET` (10 mm) inside the exterior face, so its normal bias must stay
+ * well below that.
  */
-export const SUN_SHADOW_BIAS = -0.0002;
-export const SUN_SHADOW_NORMAL_BIAS = 0.006;
-export const SPOT_SHADOW_BIAS = -0.0003;
-export const SPOT_SHADOW_NORMAL_BIAS = 0.004;
-export const POINT_SHADOW_BIAS = -0.0005;
-export const POINT_SHADOW_NORMAL_BIAS = 0.004;
-export const SKY_SHADOW_BIAS = -0.0003;
-export const SKY_SHADOW_NORMAL_BIAS = 0.003;
+export const SUN_SHADOW_BIAS = 0;
+export const SUN_SHADOW_NORMAL_BIAS = 0.001;
+export const SPOT_SHADOW_BIAS = 0;
+export const SPOT_SHADOW_NORMAL_BIAS = 0;
+export const POINT_SHADOW_BIAS = 0;
+export const POINT_SHADOW_NORMAL_BIAS = 0;
+export const SKY_SHADOW_BIAS = -0.00005;
+export const SKY_SHADOW_NORMAL_BIAS = 0.002;
 
 /** Sets a light's shadow biases. */
 export function setShadowBias(
@@ -128,10 +134,10 @@ export function applyDirectional(
   light.target.position.set(...fit.target);
   light.target.updateMatrixWorld();
   const cam = light.shadow.camera;
-  cam.left = -fit.half;
-  cam.right = fit.half;
-  cam.top = fit.half;
-  cam.bottom = -fit.half;
+  cam.left = fit.left;
+  cam.right = fit.right;
+  cam.top = fit.top;
+  cam.bottom = fit.bottom;
   cam.near = fit.near;
   cam.far = fit.far;
   cam.updateProjectionMatrix();

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OrthographicCamera, Vector3 } from 'three';
 import { MOON_TINT, kelvinToLinearRgb, tintRgb, type SkyOpening } from '@rp/geometry';
 import { LAMP_LUMENS, createEmptyProject } from '@rp/schema';
 import {
@@ -551,33 +552,56 @@ describe('shadow fit', () => {
     expect(b.maxX - b.minX).toBeGreaterThan(0);
   });
 
-  it('encloses the whole bounding box for any sun direction', () => {
+  it('encloses the whole bounding box for any sun direction, tighter than a sphere', () => {
     const b = projectBounds(p);
     const corners = [b.minX, b.maxX].flatMap((x) =>
-      [b.minZ, b.maxZ].flatMap((z) => [0, b.top].map((y) => [x / 1000, y / 1000, z / 1000])),
+      [b.minZ, b.maxZ].flatMap((z) =>
+        [0, b.top].map((y) => new Vector3(x, y, z).divideScalar(1000)),
+      ),
     );
+    const sphere = Math.hypot(b.maxX - b.minX, b.top, b.maxZ - b.minZ) / 2000;
     for (const dir of [
       { x: 0, y: 1, z: 0 },
       { x: 1, y: 0.1, z: 0 },
       { x: -0.6, y: 0.5, z: 0.62 },
+      { x: 0, y: 0.3, z: -1 },
     ]) {
       const len = Math.hypot(dir.x, dir.y, dir.z);
       const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len };
       const fit = shadowFit(b, d);
+      // build the camera the way three does for the light, so the axes are the real ones
+      const cam = new OrthographicCamera(
+        fit.left,
+        fit.right,
+        fit.top,
+        fit.bottom,
+        fit.near,
+        fit.far,
+      );
+      cam.position.set(...fit.position);
+      cam.lookAt(...fit.target);
+      cam.updateMatrixWorld();
+      cam.updateProjectionMatrix();
       for (const c of corners) {
-        // distance from the box point to the light along the view axis and sideways
-        const rel = [c[0]! - fit.position[0], c[1]! - fit.position[1], c[2]! - fit.position[2]];
-        const along = -(rel[0]! * d.x + rel[1]! * d.y + rel[2]! * d.z);
-        expect(along).toBeGreaterThanOrEqual(fit.near);
-        expect(along).toBeLessThanOrEqual(fit.far);
-        const side = Math.sqrt(
-          Math.max(0, rel[0]! ** 2 + rel[1]! ** 2 + rel[2]! ** 2 - along ** 2),
-        );
-        expect(side).toBeLessThanOrEqual(fit.half * Math.SQRT2 + 1e-9);
+        const ndc = c.clone().project(cam);
+        expect(Math.abs(ndc.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(ndc.y)).toBeLessThanOrEqual(1);
+        expect(Math.abs(ndc.z)).toBeLessThanOrEqual(1);
       }
       // the light looks at the middle of the box
       expect(fit.target[0]).toBeCloseTo((b.minX + b.maxX) / 2000, 9);
+      // a texel covers no more floor than the old sphere's did
+      expect(Math.max(fit.right - fit.left, fit.top - fit.bottom)).toBeLessThanOrEqual(
+        2 * sphere + 1e-9,
+      );
     }
+  });
+
+  it('fits a flat overhead light to the plan footprint', () => {
+    const b = { minX: 0, maxX: 6000, minZ: 0, maxZ: 4000, top: 3000 };
+    const fit = shadowFit(b, { x: 0, y: 1, z: 0 });
+    expect(fit.right - fit.left).toBeCloseTo(6 + 0.2, 9);
+    expect(fit.top - fit.bottom).toBeCloseTo(4 + 0.2, 9);
   });
 });
 

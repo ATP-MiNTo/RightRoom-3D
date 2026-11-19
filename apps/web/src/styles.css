@@ -298,27 +298,34 @@ main[data-layout-mode='split'] {
   display: grid;
   gap: 6px;
 }
-.sky-fold,
-.sky-restore {
-  font-size: 12px;
-}
 .sky-fold {
   justify-self: end;
+  font-size: 12px;
 }
-.sky-restore {
-  position: absolute;
-  top: 36px;
-  right: 8px;
-  z-index: 2;
+/* Mood, its buttons, then "| Sun" on the same row; it wraps only when the row is too narrow */
+.sky-fields .sky-mood-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+.sky-mood-row > .field-label {
+  flex: none;
+  min-width: 3.4em;
+}
+.sky-mood-row .theme-switch {
+  gap: 2px;
+}
+.sky-mood-row .theme-switch button {
+  padding: 2px 5px;
 }
 .sky-env {
-  display: flex;
-  gap: 8px;
+  display: inline-flex;
+  gap: 6px;
   align-items: center;
-  justify-content: flex-end;
 }
+.sky-sep,
 .sky-body {
-  justify-self: end;
   color: var(--muted);
 }
 .viewport-hint {
@@ -1416,7 +1423,7 @@ fieldset {
 /* Phone: view only, see docs/features/layout.md */
 .phone {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   min-width: 0;
 }
@@ -1492,10 +1499,16 @@ fieldset {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.phone-drawer-head h2 {
-  margin: 0;
-  font-size: 1em;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1.05em;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
 }
 .phone-drawer-row {
   display: flex;
@@ -1517,39 +1530,52 @@ fieldset {
   /* the orbit gestures stay with the canvas, not the page */
   touch-action: none;
 }
-.phone-bottom {
+.phone-drawer-foot {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  padding-right: 10px;
-  background: var(--panel);
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
+  font-size: 12px;
 }
 .phone-status {
-  flex: 1;
-  min-width: 0;
   margin: 0;
-  padding: 4px 10px;
+}
+.phone-drawer .sky-fields {
+  min-width: 0;
+}
+.phone-drawer .sky-fields .field {
+  grid-template-columns: 4.5em minmax(0, 1fr) auto;
+}
+.phone-drawer .sky-mood-row {
+  flex-wrap: nowrap;
+  gap: 4px;
   font-size: 12px;
+}
+.phone-drawer .sky-mood-row > .field-label {
+  min-width: 4.5em;
+  font-size: 14px;
+}
+.phone-drawer .sky-mood-row .theme-switch {
+  gap: 3px;
+}
+.phone-drawer .sky-mood-row .theme-switch button {
+  padding: 2px 5px;
+  font-size: 12px;
+}
+.phone-drawer .sky-env {
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.phone-drawer-foot .app-version {
+  margin-left: 0;
 }
 @media (max-width: 767px) {
   .phone .viewport-toggle {
     display: none;
-  }
-  .phone .sky-controls {
-    top: 8px;
-    right: 8px;
-    left: 8px;
-    min-width: 0;
-  }
-  .phone .sky-fields {
-    min-width: 0;
-  }
-  .phone .sky-fields .field {
-    grid-template-columns: 4.5em minmax(0, 1fr) auto;
-  }
-  .phone .sky-fields .theme-switch {
-    flex-wrap: wrap;
   }
 }
 .menu-list {

@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { locateNearestCity } from '../lights/geolocate';
 import { setSite } from '../lights/actions';
+import { AppVersion } from './AppVersion';
 import { QualitySelect, SiteSummary } from './LightingMenu';
-import { EnvLightToggle } from './SkyControls';
+import { EnvLightToggle, SkyFields } from './SkyControls';
 import { ThemeSwitch } from './ThemeSwitch';
 
 let located = false;
@@ -26,18 +27,19 @@ function locateOnce(): void {
 
 /**
  * The phone's hamburger button and the drawer it opens over the 3D view: the Environment light
- * switch, the theme and the lighting quality. It closes on the close button, on a tap outside and
- * on Escape, and focus goes into it on open and back to the button on close.
+ * switch, the sun controls (mood, time, date), the theme, the lighting quality, the site and, at
+ * the bottom, the view-only note and the app version. It closes on its Settings header button, on
+ * a tap outside and on Escape, and focus goes into it on open and back to the hamburger on close.
  */
 export function PhoneSidebar() {
   const [open, setOpen] = useState(false);
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
+  const head = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
 
   useEffect(() => {
-    if (open) close.current?.focus();
+    if (open) head.current?.focus();
     else if (wasOpen.current) button.current?.focus();
     wasOpen.current = open;
   }, [open]);
@@ -81,28 +83,47 @@ export function PhoneSidebar() {
             onClick={() => setOpen(false)}
           />
           <aside id={id} className="phone-drawer" aria-label="Settings" data-testid="phone-drawer">
-            <div className="phone-drawer-head">
-              <h2>Settings</h2>
-              <button
-                ref={close}
-                type="button"
-                data-testid="phone-drawer-close"
-                aria-label="Close the settings sidebar"
-                onClick={() => setOpen(false)}
+            <button
+              ref={head}
+              type="button"
+              className="phone-drawer-head"
+              data-testid="phone-drawer-close"
+              aria-label="Settings, close menu"
+              title="Close the settings sidebar"
+              onClick={() => setOpen(false)}
+            >
+              <span>Settings</span>
+              <svg
+                viewBox="0 0 16 16"
+                width="18"
+                height="18"
+                aria-hidden="true"
+                stroke="currentColor"
               >
-                Close
-              </button>
-            </div>
-            <SiteSummary />
+                <path
+                  d="M10 3.5 5.5 8l4.5 4.5"
+                  fill="none"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
             <div className="phone-drawer-row">
               <EnvLightToggle />
             </div>
+            <SkyFields />
             <div className="phone-drawer-row">
               <span className="phone-drawer-label">Theme</span>
               <ThemeSwitch />
             </div>
             <div className="phone-drawer-row field">
               <QualitySelect label="L.Quality" />
+            </div>
+            <SiteSummary />
+            <div className="phone-drawer-foot">
+              <p className="phone-status">View only on phones. Open on a larger screen to edit.</p>
+              <AppVersion />
             </div>
           </aside>
         </div>

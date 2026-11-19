@@ -11,6 +11,10 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ## [Unreleased]
 
+### Fixed
+
+- An object's shadow no longer starts a few millimetres away from its base. The cause was the shadow biases, not the object or the floor: the sun's normal bias slid the floor lookup along the floor by `normalBias / tan(elevation)`, and the depth bias on spot, point and window lights is a step in hyperbolic depth that grows with the square of the distance (about 25 mm at three metres), leaving a lit strip between the box and its shadow. The biases are now 0 or tiny, the sun's shadow camera is fitted to the box's extent in the light's view instead of a sphere, and a test checks the floor next to a box base is dark. [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
+
 ### Added
 
 - A simple brass knob on both faces of every door leaf. On a swing door it sits on the side opposite the hinge and moves when the Hinge setting changes; a double door has one on each leaf at the meeting edge, and a sliding door a handle on the leading edge of each sliding panel. [#25](https://github.com/ATP-MiNTo/RightRoom-3D/pull/25)
@@ -24,6 +28,8 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Changed
 
+- The Sun or Moon label now sits on the Mood row after a bar (`Mood [Day][Evening][Night] | Sun`), in the overlay and in the Environment Light menu, and the small "Sun controls" button left behind when the overlay is folded is gone (the menu's "Show over the 3D view" brings it back). [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
+- The phone view has no overlay on the 3D view. Its sidebar now holds the Environment light, the Mood, Time and Date controls, the theme, L.Quality, the site, and at the bottom the view-only note and the app version; the Settings header closes it and the separate Close button is gone. [#26](https://github.com/ATP-MiNTo/RightRoom-3D/pull/26)
 - Choosing a mood also moves the time to its preset on the site's clock (Day 08:00, Evening 18:00, Night 22:00), and the mood switch sits above the time. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
 - The Door, Window and Object toolbar items are hover menus like Lighting: Door and Window list their kinds and start the tool, and Object holds Box, Cylinder, L-shape, Panel, Wedge, Cabinet, Shelf, Import GLB and Library. The Opening type select is gone. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)
 - Environment light now lives in the Lighting menu, and the sun controls can fold into an Environment Light menu beside it. [#24](https://github.com/ATP-MiNTo/RightRoom-3D/pull/24)

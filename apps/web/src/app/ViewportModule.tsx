@@ -9,8 +9,8 @@ const Viewport = lazy(() => import('../viewport3d/Viewport'));
 /**
  * The 3D view with its overlays. It tells the on-demand canvas when a layout change may have shown
  * it again, and it subscribes here, not in `Viewport`, so the 3D view does not depend on the
- * layout store. With `viewOnly` (the phone) the view has no moving and no editing hints, only the
- * sky controls.
+ * layout store. With `viewOnly` (the phone) the view has no overlay at all: no moving or editing
+ * hints, no sky controls (the phone sidebar holds those).
  */
 export function ViewportModule({ viewOnly = false }: { viewOnly?: boolean }) {
   const redrawKey = useLayoutStore((s) => {
@@ -39,7 +39,7 @@ export function ViewportModule({ viewOnly = false }: { viewOnly?: boolean }) {
           Door swings
         </button>
       )}
-      <SkyControls viewOnly={viewOnly} />
+      {!viewOnly && <SkyControls />}
       {!viewOnly && armed && (
         <p className="viewport-hint" role="status" data-testid="move3d-hint">
           Drag to move, Shift-drag for height, Esc to stop
