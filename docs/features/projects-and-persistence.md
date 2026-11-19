@@ -10,6 +10,7 @@ Differences from the PRD: there is no `.roomplan` zip export or import, no stora
 
 ## Data model
 
+- The `schemaVersion` below is independent of the app version in [versioning.md](versioning.md); an app release does not change it.
 - Schema: `Project` in [types.ts](../../packages/schema/src/types.ts) (`schemaVersion` literal 2 (`CURRENT_SCHEMA_VERSION`; `migrateProject` runs each step from the stored version, and `migrations[1]` turns a lamp's `brightness` into `lumens`, see [environment-lighting.md](environment-lighting.md)); `site`; `levels`, `nodes`, `walls`, `rooms`, `openings`, `ceilings`, `variants`, `objects`, `parts`, `lights` as Records; `environment`). Validated by `projectSchema` in [zod.ts](../../packages/schema/src/zod.ts). `createEmptyProject` in [defaults.ts](../../packages/schema/src/defaults.ts) makes one "Level 1" and default `site` values.
 - Migrations: `CURRENT_SCHEMA_VERSION`, `migrateProject` and `NewerSchemaError` in [migrate.ts](../../packages/schema/src/migrate.ts). The migrations map is empty.
 - Dexie tables (version 1, [db.ts](../../apps/web/src/persistence/db.ts); version 2 adds `materials`, key `id`, and keeps every version 1 store, see [materials.md](materials.md)): `projects` (`ProjectRow` id, name, updatedAt, doc), `assets` (`AssetRow`, key = content hash), `library`, `history` (key `[projectId+seq]`), `snapshots` (defined, never written), `meta` (`lastProject`, `cursor:<projectId>`).

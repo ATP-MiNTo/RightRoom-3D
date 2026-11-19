@@ -20,9 +20,15 @@ pnpm install
 pnpm dev          # Vite dev server for apps/web
 ```
 
+## Version
+
+The app version is in `VERSION` and the history in [CHANGELOG.md](CHANGELOG.md). After editing `VERSION`, run `pnpm version:sync` to update every `package.json`. See [docs/features/versioning.md](docs/features/versioning.md).
+
 ## Checks
 
 ```sh
+pnpm docs-check
+pnpm version-check        # VERSION, package.json versions and CHANGELOG.md agree
 pnpm typecheck
 pnpm lint
 pnpm format:check

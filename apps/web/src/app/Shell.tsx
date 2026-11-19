@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { PlanView } from '../plan2d/PlanView';
 import { PropsModule } from './PropsModule';
 import { ProjectsDialog } from './ProjectsDialog';
+import { AppVersion } from './AppVersion';
 import { SaveStatus } from './SaveStatus';
 import { Toolbar } from './Toolbar';
 import { useUiStore } from '../store/uiStore';
@@ -73,6 +74,7 @@ function DesktopShell() {
           V select · W wall · D door/window · C column · B beam · S ceiling · M measure · Alt while
           dragging turns helpers off
         </span>
+        <AppVersion />
       </footer>
       {projects && <ProjectsDialog onClose={() => setProjects(false)} />}
       {materials && (
