@@ -25,9 +25,15 @@ One-command start: `bash scripts/dev-start.sh` (Git Bash, Linux, or macOS Termin
 server. On macOS you can also double-click `scripts/dev-start.command` in Finder. It aborts on the
 first failure, so it will fail if a dirty working tree conflicts with the checkout or pull.
 
+## Version
+
+The app version is in `VERSION` and the history in [CHANGELOG.md](CHANGELOG.md). After editing `VERSION`, run `pnpm version:sync` to update every `package.json`. See [docs/features/versioning.md](docs/features/versioning.md).
+
 ## Checks
 
 ```sh
+pnpm docs-check
+pnpm version-check        # VERSION, package.json versions and CHANGELOG.md agree
 pnpm typecheck
 pnpm lint
 pnpm format:check

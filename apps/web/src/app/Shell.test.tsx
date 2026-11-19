@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -222,6 +224,16 @@ describe('Split, Overlay and floating Properties', () => {
     fireEvent.click(screen.getByTestId('swap-views'));
     expect(mod('view3d')).toHaveAttribute('data-role', 'main');
     expect(mod('plan')).toHaveAttribute('data-role', 'mini');
+  });
+});
+
+describe('footer', () => {
+  it('ends with the app version', async () => {
+    await setup();
+    const version = readFileSync(join(import.meta.dirname, '../../../../VERSION'), 'utf8').trim();
+    const footer = document.querySelector('footer')!;
+    expect(footer.lastElementChild).toBe(screen.getByTestId('app-version'));
+    expect(footer).toHaveTextContent(`v${version}`);
   });
 });
 

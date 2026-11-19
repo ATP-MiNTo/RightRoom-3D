@@ -1,6 +1,6 @@
 # App shell
 
-Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [maker.md](maker.md), [materials.md](materials.md), [app-theme.md](app-theme.md), [property-hints.md](property-hints.md), [layout.md](layout.md), [plan-view.md](plan-view.md), [objects.md](objects.md), [object-snapping.md](object-snapping.md), [projects-and-persistence.md](projects-and-persistence.md), [history.md](history.md).
+Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [versioning.md](versioning.md), [maker.md](maker.md), [materials.md](materials.md), [app-theme.md](app-theme.md), [property-hints.md](property-hints.md), [layout.md](layout.md), [plan-view.md](plan-view.md), [objects.md](objects.md), [object-snapping.md](object-snapping.md), [projects-and-persistence.md](projects-and-persistence.md), [history.md](history.md).
 
 ## Purpose
 
@@ -10,7 +10,7 @@ A single page. The window layout (four modes, module title bars, floating Proper
 - Work area (`main`): three module windows, each with a title bar: the plan, the 3D view, and Properties (the Library panel when open, then two tabs: Properties, the selection editor and message banner, and Items, the list of all objects; see [items-panel.md](items-panel.md)). In the Default layout the plan is on the left and the 3D view is above Properties on the right, in any arrangement; the other modes and the floating Properties are in [layout.md](layout.md).
 - Most property labels, and the toolbar's grid, rotation and helper controls, carry a circled "i" hint; see [property-hints.md](property-hints.md).
 - While the 3D maker is open (see [maker.md](maker.md)) the work area shows the maker instead of the three windows and the design toolbar is hidden (the maker has its own); the footer stays. `useAppView` in [appViewStore.ts](../../apps/web/src/app/appViewStore.ts) holds the view and is not persisted.
-- Footer: save status and a hint line that lists the plan tool keys and the Alt rule.
+- Footer: save status, a hint line that lists the plan tool keys and the Alt rule, and the small app version (`v0.4.1` style) at the far right end; see [versioning.md](versioning.md).
 - Shortcuts are global except while typing in an input.
 
 Widths:
@@ -23,7 +23,7 @@ Phone mode (view only). `Shell` picks `PhoneShell` instead of the editor when `u
 
 - A compact header: the project name as plain text (it opens nothing), the Light, Auto and Dark theme buttons, and the Quality select.
 - The 3D view over the full remaining height and width, with the time, date and mood overlay (`SkyControls`) so the room can still be seen under different light. Orbit and zoom touch gestures work; `touch-action: none` keeps them off the page scroll.
-- A status line: "View only on phones. Open on a larger screen to edit."
+- A status line: "View only on phones. Open on a larger screen to edit.", with the small app version at its right end (both sit in the `.phone-bottom` row).
 
 Hidden: the toolbar and every tool, the plan, the Properties and Items window, the Library and Materials dialogs, the Projects dialog, the Door swings toggle, the footer and its tool-key hint, and the narrow note. Not installed: the keyboard shortcuts. Not mounted in the 3D view: `MoveObject3d` and `MoveLamp3d` (`Viewport` takes `editable={false}`), so a double-click arms nothing and the move hint never shows. Bootstrap, autosave and the theme sync run as on desktop, so the project loads and the view shows it; nothing on a phone writes to the project except the site clock and mood that `SkyControls` sets (these are saved with the project, as on desktop) and the per-device theme and quality. The phone CSS is the `.phone*` rules and one `(max-width: 767px)` block at the end of [styles.css](../../apps/web/src/styles.css); the desktop rules are unchanged.
 
@@ -49,6 +49,7 @@ Web UI:
 - [PropsModule.tsx](../../apps/web/src/app/PropsModule.tsx) - the Properties module body: Library panel, then the Properties and Items tabs. [MessageBanner.tsx](../../apps/web/src/app/MessageBanner.tsx) - the message banner both tabs show.
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - selection routing to room, wall, opening, ceiling, object and lamp editors ([LightPanel.tsx](../../apps/web/src/app/LightPanel.tsx)); the message banner; the empty-selection hint ("Select a room, wall, opening, ceiling section or object to edit it.").
 - [SkyControls.tsx](../../apps/web/src/app/SkyControls.tsx) - the time, date and mood overlay on the 3D pane.
+- [AppVersion.tsx](../../apps/web/src/app/AppVersion.tsx) - the `v<version>` line from the build-time `__APP_VERSION__` (see [versioning.md](versioning.md)); last child of the desktop footer and the end of the phone bottom row.
 - [SaveStatus.tsx](../../apps/web/src/app/SaveStatus.tsx), [ProjectsDialog.tsx](../../apps/web/src/app/ProjectsDialog.tsx), [MaterialsDialog.tsx](../../apps/web/src/app/MaterialsDialog.tsx) (the file input and drop target for photos live here), [CalibrationDialog.tsx](../../apps/web/src/materials/CalibrationDialog.tsx), [bootstrap.ts](../../apps/web/src/app/bootstrap.ts).
 - [fields.tsx](../../apps/web/src/app/fields.tsx) - `LengthField`, `NumberField`, `TextField` (each takes an optional `hint`), `SelectField` and `SliderField` (preview while dragging, one commit on release). [InfoHint.tsx](../../apps/web/src/app/InfoHint.tsx) and [hints.ts](../../apps/web/src/app/hints.ts) are described in [property-hints.md](property-hints.md).
 - [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `handleKey`, `escapeKey`, `installShortcuts` (reference-counted: the listener is attached by the first owner and removed when the last cleanup runs; each cleanup is idempotent), `shortcutsInstalled` (true while any owner holds it), `isTyping`, `stepBack`, `TOOL_KEYS`.
@@ -79,6 +80,7 @@ Web store:
 - [fields.test.tsx](../../apps/web/src/app/fields.test.tsx), [ProjectsDialog.test.tsx](../../apps/web/src/app/ProjectsDialog.test.tsx), [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - fields, projects dialog, toolbar helper toggles and the Lengths select.
 - Theme tests are listed in [app-theme.md](app-theme.md).
 - [useMediaQuery.test.tsx](../../apps/web/src/app/useMediaQuery.test.tsx), [PhoneShell.test.tsx](../../apps/web/src/app/PhoneShell.test.tsx) - the query hook (missing `matchMedia`, live changes, unsubscribe) and the phone shell (3D view, sky controls, theme, quality, status line; no tools, plan, Properties, shortcuts or moving; the desktop shell when the query does not match). [phone.spec.ts](../../e2e/phone.spec.ts) - at 390 x 844: no horizontal scroll, a canvas at least 300 px tall, the sky controls inside the screen, no tools, the time slider moves the sun, and the swap to the desktop shell at 1400 x 900 and back.
+- [AppVersion.test.tsx](../../apps/web/src/app/AppVersion.test.tsx) - the version text equals the `VERSION` file; `Shell.test.tsx` (footer ends with it) and `PhoneShell.test.tsx` (shown next to the status line).
 - [HoverMenu.test.tsx](../../apps/web/src/app/HoverMenu.test.tsx) - hover opens, leaving closes after the delay, focus keeps it open, click pins, Escape closes and returns focus, a press outside closes. [components.test.tsx](../../apps/web/src/objects/components.test.tsx) also covers the Snap menu: its count, and the digit shortcuts with a menu checkbox focused.
 - Hint tests are listed in [property-hints.md](property-hints.md). Tab tests are in [items-panel.md](items-panel.md).
 - Layout tests are listed in [layout.md](layout.md). Lighting control tests are listed in [environment-lighting.md](environment-lighting.md).

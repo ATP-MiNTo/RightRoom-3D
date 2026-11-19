@@ -9,7 +9,7 @@ How the code is checked. Three layers plus build gates, all run by `pnpm check` 
 - Unit tests (Vitest, node) for `packages/geometry`, `packages/units`, `packages/schema` and `packages/calibration`, with a 90% line coverage gate. `scripts/*.test.mjs` (the docs checker) also runs in the Vitest `packages` project.
 - Component and store tests (Vitest, jsdom, Testing Library) in `apps/web/src`. Web code is not in the coverage gate.
 - Playwright e2e for the acceptance checks in the PRD.
-- A docs check and a bundle size gate.
+- A docs check, a version check and a bundle size gate.
 
 ## Data model
 
@@ -41,12 +41,13 @@ E2E:
 Scripts:
 
 - [check-bundle.mjs](../../scripts/check-bundle.mjs) - fails if the start-up JS is over 800 kB gzipped: the entry chunk (`index-*.js`) plus every chunk `dist/index.html` loads with it (the module script and the `modulepreload` links, such as the shared three and r3f chunks); lazy chunks (the 3D view, the maker, decoders) are not counted. `startupChunks` and `startupSize` are exported; or if any `dist/assets/*.js` contains `__RP_TEST__` (the e2e hooks). `findTestHooks` is exported too; all are covered by [check-bundle.test.mjs](../../scripts/check-bundle.test.mjs).
+- [check-version.mjs](../../scripts/check-version.mjs) - the version guard (`pnpm version-check`): `VERSION` is semver, every `package.json` version matches, and `CHANGELOG.md` has the `## [VERSION]` heading; `checkVersion` is exported and covered by [check-version.test.mjs](../../scripts/check-version.test.mjs). [sync-version.mjs](../../scripts/sync-version.mjs) (`pnpm version:sync`) copies `VERSION` into every `package.json`. See [versioning.md](versioning.md).
 - [check-docs.mjs](../../scripts/check-docs.mjs) - the docs drift guard; its unit test is [check-docs.test.mjs](../../scripts/check-docs.test.mjs). It strips fenced code (indented fences too, and a closing fence must repeat the opener's run) and inline code before checking links. Link targets lose `?query` and `#anchor`, are percent-decoded, and may be written as `<path with spaces>`. The index table's status is read from its `Status` column and must be exactly Built, Partial or Not built. A doc with two index rows is reported. The success line counts feature docs other than README.
 
 ## Key flows
 
-1. `pnpm check` runs, in order: `docs-check`, `typecheck`, `lint`, `format:check`, `test:coverage`, `build` (production), `bundle-check`, `build:e2e` (rebuilds `dist` with the test hooks), `e2e`.
-2. CI ([ci.yml](../../.github/workflows/ci.yml)) job `web` runs the same steps (docs check first), installs Chromium with `playwright install chromium --with-deps`, then runs `pnpm e2e`. After `bundle-check` it runs `pnpm build:e2e`, which replaces the production `dist` with the hooks build that the specs need. It uploads `test-results/` on failure. Job `converter` is a no-op placeholder.
+1. `pnpm check` runs, in order: `docs-check`, `version-check`, `typecheck`, `lint`, `format:check`, `test:coverage`, `build` (production), `bundle-check`, `build:e2e` (rebuilds `dist` with the test hooks), `e2e`.
+2. CI ([ci.yml](../../.github/workflows/ci.yml)) job `web` runs the same steps (docs check and version check first), installs Chromium with `playwright install chromium --with-deps`, then runs `pnpm e2e`. After `bundle-check` it runs `pnpm build:e2e`, which replaces the production `dist` with the hooks build that the specs need. It uploads `test-results/` on failure. Job `converter` is a no-op placeholder.
 3. Locally: run `pnpm build:e2e` before `pnpm e2e`, because preview serves `apps/web/dist`. Use the Chromium already on the machine; do not run `playwright install` locally.
 4. An e2e spec opens the app with `openApp`, drives it with plan-coordinate helpers, and reads state through `window.__RP_TEST__`.
 5. `openApp` and `reloadApp` share one readiness wait: plan visible, saved, 3D canvas visible, and `__RP_TEST__.ready()`. The hooks are installed before bootstrap, so their existence alone does not mean the app is ready; `ready()` means bootstrap is done and shortcuts are installed. Before waiting, `waitReady` checks that `ready` is a function and throws a clear error if not, which means the preview is a stale build: run `pnpm build:e2e` and stop any preview on port 4173.

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createEmptyProject } from '@rp/schema';
@@ -45,6 +47,9 @@ describe('phone shell', () => {
     expect(screen.getByTestId('quality')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(
       'View only on phones. Open on a larger screen to edit.',
+    );
+    expect(screen.getByTestId('app-version')).toHaveTextContent(
+      `v${readFileSync(join(import.meta.dirname, '../../../../VERSION'), 'utf8').trim()}`,
     );
     fireEvent.click(screen.getByTestId('theme-dark'));
     expect(useUiStore.getState().themePref).toBe('dark');
