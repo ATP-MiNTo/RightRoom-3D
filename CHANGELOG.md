@@ -13,6 +13,13 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- Top and Walk cameras next to Orbit, picked with the Orbit, Top and Walk buttons over the 3D view
+  (also on phones). Top looks straight down on the whole plan, the right way up as in the 2D
+  plan, and pans and zooms; objects and lamps can still be moved there. Walk stands you at eye
+  height (1.6 m) in the middle of the largest room: drag to look around, and walk with W, A, S, D
+  or the arrow keys while the pointer is over the view (Shift goes faster), or hold the on-screen
+  arrows on a touch screen. Walls stop you and doors let you through. The camera is not saved
+  with the project. [#30](https://github.com/ATP-MiNTo/RightRoom-3D/pull/30)
 - The 3D view now keeps itself smooth: when frames take over 50 ms on average for 2 seconds, the
   quality level in use drops by one for the session and a notice over the view says so, with a
   button to keep the higher level. The Quality select keeps showing your choice and marks it as
