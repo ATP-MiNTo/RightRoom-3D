@@ -6,8 +6,14 @@ import { mergeJournal } from '../store/journal';
 import type { RoomPlannerDb } from './db';
 
 export const cursorKey = (projectId: string): string => `cursor:${projectId}`;
+/**
+ * `meta` key of the ISO time of the first autosave in this browser. Written once, in the save
+ * transaction, only while absent; the backup reminder counts from it until the first export.
+ */
+export const FIRST_SAVE_KEY = 'firstSaveAt';
 let persistRequested = false;
 
+/** Asks once per page load for persistent storage, on the first save. */
 async function requestPersistence(): Promise<void> {
   if (persistRequested) return;
   persistRequested = true;
@@ -31,6 +37,8 @@ export function startAutosave(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running: Promise<void> = Promise.resolve();
   let lastVersion = store.getState().change.version;
+  // once a save has seen (or written) firstSaveAt, later saves skip the extra read
+  let firstSaveKnown = false;
 
   const flushNow = async (): Promise<void> => {
     const s = store.getState();
@@ -64,7 +72,10 @@ export function startAutosave(
         }
         await db.meta.put({ key: cursorKey(project.id), value: history.cursor });
         await db.meta.put({ key: 'lastProject', value: project.id });
+        if (!firstSaveKnown && !(await db.meta.get(FIRST_SAVE_KEY)))
+          await db.meta.put({ key: FIRST_SAVE_KEY, value: new Date().toISOString() });
       });
+      firstSaveKnown = true;
       if (store.getState().change.version === s.change.version)
         store.getState().setSaveStatus('saved');
     } catch (e) {

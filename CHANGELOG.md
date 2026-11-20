@@ -13,6 +13,13 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- The Projects dialog has a Storage section: how much space the app uses of what the browser
+  allows (for example "Using 12.3 MB of 4.2 GB (0.3%)") with a thin meter, whether the browser
+  granted persistent storage, and the date of the last backup. At 80% of the allowance a notice
+  on the desktop advises exporting backups and deleting unused projects and materials; it can be
+  dismissed for the session. When the last `.roomplan` export from this browser is more than 7
+  days old, a reminder offers Export… and Remind me tomorrow. The phone sidebar shows the usage
+  as one line. [#39](https://github.com/ATP-MiNTo/RightRoom-3D/pull/39)
 - The plan can be exported as a PNG or PDF (Export, then Export plan, in the toolbar; desktop
   only) on A4 or A3, at 1:20, 1:50, 1:100, 1:200 or fitted to the page, at 150 or 300 dpi. It
   shows rooms with names and areas, walls, doors and windows with their symbols, a length on

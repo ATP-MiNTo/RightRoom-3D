@@ -13,6 +13,7 @@ import { useProjectStore } from '../store/projectStore';
 import { flushSave, switchProject } from './bootstrap';
 import { MessageBanner } from './MessageBanner';
 import { exportProject, importProjectFile } from './projectFile';
+import { StorageSection } from './StorageNotices';
 
 export function ProjectsDialog({ onClose }: { onClose: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -153,6 +154,7 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
         Export saves a project with its library items, materials and files as one .roomplan file.
         History is not included: an imported project starts with an empty history.
       </p>
+      <StorageSection />
       <MessageBanner />
       <button type="button" onClick={onClose}>
         Close

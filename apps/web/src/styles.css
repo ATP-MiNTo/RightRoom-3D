@@ -364,6 +364,51 @@ main[data-layout-mode='split'] {
   font-size: 12px;
   padding: 1px 6px;
 }
+/* The desktop shell's storage and backup notices: bottom right, above the footer */
+.shell-notices {
+  position: fixed;
+  right: 12px;
+  bottom: 40px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: min(440px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.shell-notices .shell-notice {
+  position: static;
+  max-width: none;
+  pointer-events: auto;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+.storage-section h4 {
+  margin: 10px 0 4px;
+}
+.storage-section p {
+  margin: 4px 0;
+}
+.storage-warn {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.storage-meter {
+  height: 4px;
+  max-width: 340px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.storage-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.storage-meter.warn > span {
+  background: var(--warn-ink);
+}
 .module-header {
   display: flex;
   align-items: center;

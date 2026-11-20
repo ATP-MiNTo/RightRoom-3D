@@ -112,6 +112,13 @@ export interface UiState {
   guardNotice: Quality | null;
   /** The user kept the higher level: the guard stays off for the rest of the session. UI only. */
   guardOff: boolean;
+  /** The storage warning was dismissed; it stays hidden for the rest of the session. UI only. */
+  storageNoticeDismissed: boolean;
+  /**
+   * Raised after an export (or a snooze) so the backup reminder and the Projects dialog read the
+   * backup dates again without polling. UI only.
+   */
+  backupCheck: number;
   /**
    * The instant the sun and moon are drawn for while the time slider is being dragged. UI only,
    * never saved: the slider commits `site.dateTime` once on release and clears this.
@@ -182,6 +189,8 @@ export interface UiState {
   openCalibration: (target: { originalAssetId: string; materialId?: Id; name?: string }) => void;
   closeCalibration: () => void;
   setMessage: (m: string) => void;
+  dismissStorageNotice: () => void;
+  bumpBackupCheck: () => void;
   /** Compares `variantId` in the room, or stops comparing there with null. */
   setCompare: (roomId: Id, variantId: Id | null) => void;
   /** Replaces every compare choice at once. */
@@ -232,6 +241,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   qualityCap: null,
   guardNotice: null,
   guardOff: false,
+  storageNoticeDismissed: false,
+  backupCheck: 0,
   previewDateTime: null,
   lengthMode: loadLengthMode(),
   planGrid: 10,
@@ -346,6 +357,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   openCalibration: (calibration) => set({ calibration }),
   closeCalibration: () => set({ calibration: null }),
   setMessage: (message) => set({ message }),
+  dismissStorageNotice: () => set({ storageNoticeDismissed: true }),
+  bumpBackupCheck: () => set((s) => ({ backupCheck: s.backupCheck + 1 })),
   setCompare: (roomId, variantId) =>
     set((s) => {
       const compare = { ...s.compare };

@@ -202,6 +202,11 @@ interface RpHooks {
   setPlanOrigin: (x: number, y: number) => void;
   getWallSnap: () => { kind: string; point: { x: number; y: number }; targetId?: string } | null;
   flushSave: () => Promise<void>;
+  setBackupDates: (dates: {
+    lastExportAt?: string | null;
+    firstSaveAt?: string | null;
+  }) => Promise<void>;
+  backupDates: () => Promise<{ lastExportAt: string | null; firstSaveAt: string | null }>;
   planExportSvg: (options?: Record<string, unknown>) => Promise<string | null>;
   ready: () => boolean;
   bootstrapped: () => boolean;

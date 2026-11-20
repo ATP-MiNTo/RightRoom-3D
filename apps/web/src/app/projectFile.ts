@@ -36,6 +36,8 @@ export async function exportProject(id: Id, name: string): Promise<boolean> {
     const { exportProjectFile } = await roomplan();
     const file = await exportProjectFile(getDb(), id);
     downloadFile(file.fileName, file.bytes, 'application/zip');
+    // the export time is stored: the backup reminder and the Projects dialog read it again
+    useUiStore.getState().bumpBackupCheck();
     say(`Exported “${name}” as ${file.fileName}. Its history is not included.`);
     return true;
   } catch (e) {

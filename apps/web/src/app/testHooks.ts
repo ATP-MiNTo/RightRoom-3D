@@ -9,6 +9,8 @@ import {
 } from 'three';
 import type { PlanExportOptions } from '../export/planExport';
 import { flushSave, isBootstrapDone } from './bootstrap';
+import { getDb } from '../persistence/db';
+import { backupDates } from '../persistence/projects';
 import { readDeviceSignals } from './deviceCheck';
 import { pickStartQuality } from '../lights/deviceCheck';
 import { feedFrames } from '../lights/qualityGuard';
@@ -293,6 +295,26 @@ export function installTestHooks(): void {
     /** True once the project has loaded; unlike `ready` it does not need the shortcuts (the phone shell has none). */
     bootstrapped: () => isBootstrapDone(),
     flushSave,
+    /**
+     * Writes the backup reminder's dates into `meta` (null deletes one) and has the reminder read
+     * them again, so a spec can make a backup look old without waiting a week.
+     */
+    setBackupDates: async (dates: {
+      lastExportAt?: string | null;
+      firstSaveAt?: string | null;
+    }) => {
+      const db = getDb();
+      const entries = Object.entries(dates);
+      await db.transaction('rw', db.meta, async () => {
+        await db.meta.bulkDelete(entries.filter(([, v]) => v === null).map(([key]) => key));
+        await db.meta.bulkPut(
+          entries.filter(([, v]) => typeof v === 'string').map(([key, value]) => ({ key, value })),
+        );
+      });
+      useUiStore.getState().bumpBackupCheck();
+    },
+    /** The backup reminder's dates as stored. */
+    backupDates: () => backupDates(getDb()),
   };
   (window as unknown as { __RP_TEST__: typeof hooks }).__RP_TEST__ = hooks;
 }

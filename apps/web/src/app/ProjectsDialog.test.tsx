@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RoomPlannerDb, setDbForTests } from '../persistence/db';
 import { createProject, lastExportAt, listProjects, setLastProject } from '../persistence/projects';
 import { exportProjectFile } from '../persistence/roomplan';
+import { resetStorageEstimateCache } from '../persistence/storageHealth';
 import { createColorMaterial } from '@rp/schema';
 import { useLibrary } from '../objects/library/libraryStore';
 import { useMaterials } from '../store/materialStore';
@@ -140,5 +141,63 @@ describe('ProjectsDialog export and import', () => {
     fireEvent.click(screen.getByTestId('import-project'));
     expect(pick).toHaveBeenCalled();
     expect(input.accept).toContain('.roomplan');
+  });
+});
+
+describe('ProjectsDialog storage section', () => {
+  // jsdom has no navigator.storage; Dexie needs the real navigator, so add the property to it
+  const withStorage = (usage: number, quota: number, persisted: boolean) =>
+    Object.defineProperty(navigator, 'storage', {
+      configurable: true,
+      value: {
+        estimate: () => Promise.resolve({ usage, quota }),
+        persisted: () => Promise.resolve(persisted),
+      },
+    });
+  beforeEach(() => resetStorageEstimateCache());
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'storage');
+    Reflect.deleteProperty(URL, 'createObjectURL');
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+    useUiStore.getState().setMessage('');
+  });
+
+  it('shows usage, a meter, persistence and no backup yet', async () => {
+    withStorage(12.3 * 1024 ** 2, 4.2 * 1024 ** 3, true);
+    render(<ProjectsDialog onClose={() => undefined} />);
+    const usage = await screen.findByText('Using 12.3 MB of 4.2 GB (0.3%)');
+    expect(usage).not.toHaveClass('storage-warn');
+    expect(screen.getByRole('meter', { name: 'Storage used' })).toHaveAttribute(
+      'aria-valuenow',
+      '0.3',
+    );
+    expect(screen.getByTestId('storage-persisted')).toHaveTextContent(
+      'Persistent storage granted.',
+    );
+    expect(await screen.findByText(/^No backup yet\./)).toBeInTheDocument();
+  });
+
+  it('warns at 80% with advice, and shows the backup date after an export', async () => {
+    withStorage(80, 100, false);
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: () => 'blob:x' });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: () => undefined });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<ProjectsDialog onClose={() => undefined} />);
+    const usage = await screen.findByText(/^Using 80 B of 100 B \(80%\)/);
+    expect(usage).toHaveClass('storage-warn');
+    expect(usage).toHaveTextContent(/export .roomplan backups, then delete projects and materials/);
+    expect(screen.getByTestId('storage-persisted')).toHaveTextContent(/not granted/);
+    expect(await screen.findByText(/^No backup yet\./)).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId('export-project-Home'));
+    expect(await screen.findByText(/^Last backup: /)).toHaveTextContent(
+      new Date().toLocaleDateString(),
+    );
+  });
+
+  it('says so when the browser does not report storage', async () => {
+    render(<ProjectsDialog onClose={() => undefined} />);
+    expect(
+      await screen.findByText('This browser does not report its storage use.'),
+    ).toBeInTheDocument();
   });
 });

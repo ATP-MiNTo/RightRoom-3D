@@ -4,6 +4,7 @@ import { PropsModule } from './PropsModule';
 import { ProjectsDialog } from './ProjectsDialog';
 import { AppVersion } from './AppVersion';
 import { SaveStatus } from './SaveStatus';
+import { StorageNotices } from './StorageNotices';
 import { Toolbar } from './Toolbar';
 import { useUiStore } from '../store/uiStore';
 import { ModuleFrame } from './ModuleFrame';
@@ -76,6 +77,7 @@ function DesktopShell() {
         </span>
         <AppVersion />
       </footer>
+      <StorageNotices onExport={() => setProjects(true)} />
       {projects && <ProjectsDialog onClose={() => setProjects(false)} />}
       {materials && (
         <Suspense fallback={null}>

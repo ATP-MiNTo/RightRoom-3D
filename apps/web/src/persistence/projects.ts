@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import { createEmptyProject, type Project } from '@rp/schema';
-import { cursorKey } from './autosave';
+import { cursorKey, FIRST_SAVE_KEY } from './autosave';
 import type { RoomPlannerDb } from './db';
 
 export interface ProjectSummary {
@@ -69,4 +69,18 @@ export async function lastExportAt(db: RoomPlannerDb): Promise<string | null> {
 
 export async function setLastExportAt(db: RoomPlannerDb, at: string): Promise<void> {
   await db.meta.put({ key: LAST_EXPORT_KEY, value: at });
+}
+
+export interface BackupDates {
+  /** The last `.roomplan` export from this browser, of any project. */
+  lastExportAt: string | null;
+  /** The first autosave in this browser: the reminder's baseline before any export. */
+  firstSaveAt: string | null;
+}
+
+/** Both dates the backup reminder needs, in one read. */
+export async function backupDates(db: RoomPlannerDb): Promise<BackupDates> {
+  const [exported, first] = await db.meta.bulkGet([LAST_EXPORT_KEY, FIRST_SAVE_KEY]);
+  const text = (v: unknown) => (typeof v === 'string' ? v : null);
+  return { lastExportAt: text(exported?.value), firstSaveAt: text(first?.value) };
 }

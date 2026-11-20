@@ -126,7 +126,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 
 | Feature                   | Doc                                                                   | Status  | One line                                                                                 |
 | ------------------------- | --------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
-| Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog, `.roomplan` zip export and import.        |
+| Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog, `.roomplan` zip export and import, storage usage and backup reminder. |
 | History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads, a jump menu, and a log with Revert and Restore. |
 | Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                                    |
 | Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, grow side, trim, delete.                   |
@@ -153,5 +153,5 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 
 Not built yet, with no doc until work starts: window light
-sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, storage warnings, offline install, and
+sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, offline install, and
 the phase 2 converter.
