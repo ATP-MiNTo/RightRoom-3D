@@ -4,8 +4,8 @@ import { ViewportModule } from './ViewportModule';
 
 /**
  * The phone layout: the room in 3D to look at under different light, and nothing to edit. There is
- * no plan, toolbar, Properties window, shortcut or overlay on the view; the sidebar holds the light
- * settings and the view-only note. The project is loaded by the app as usual.
+ * no plan, toolbar, Properties window, shortcut or overlay on the view (only the frame guard's
+ * notice, when it lowers the quality); the sidebar holds the light settings and the view-only note. The project is loaded by the app as usual.
  */
 export function PhoneShell() {
   const name = useProjectStore((s) => s.project.name);

@@ -11,6 +11,15 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ## [Unreleased]
 
+### Added
+
+- The 3D view now keeps itself smooth: when frames take over 50 ms on average for 2 seconds, the
+  quality level in use drops by one for the session and a notice over the view says so, with a
+  button to keep the higher level. The Quality select keeps showing your choice and marks it as
+  lowered; choosing a level clears the drop. On first load with no level stored, a quick device
+  check picks a start level (1 for software rendering, 2 for phones and devices with four cores or
+  fewer, otherwise 3).
+
 ## [0.5.1] - 2026-11-19
 
 ### Changed

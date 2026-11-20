@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { useLayoutStore } from './layoutStore';
+import { QualityGuardNotice } from './QualityGuardNotice';
 import { SkyControls } from './SkyControls';
 
 const Viewport = lazy(() => import('../viewport3d/Viewport'));
@@ -9,8 +10,8 @@ const Viewport = lazy(() => import('../viewport3d/Viewport'));
 /**
  * The 3D view with its overlays. It tells the on-demand canvas when a layout change may have shown
  * it again, and it subscribes here, not in `Viewport`, so the 3D view does not depend on the
- * layout store. With `viewOnly` (the phone) the view has no overlay at all: no moving or editing
- * hints, no sky controls (the phone sidebar holds those).
+ * layout store. With `viewOnly` (the phone) the view has almost no overlay: no moving or editing
+ * hints, no sky controls (the phone sidebar holds those); only the frame guard's notice can show.
  */
 export function ViewportModule({ viewOnly = false }: { viewOnly?: boolean }) {
   const redrawKey = useLayoutStore((s) => {
@@ -45,6 +46,7 @@ export function ViewportModule({ viewOnly = false }: { viewOnly?: boolean }) {
           Drag to move, Shift-drag for height, Esc to stop
         </p>
       )}
+      <QualityGuardNotice />
     </>
   );
 }

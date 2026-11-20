@@ -341,6 +341,29 @@ main[data-layout-mode='split'] {
   color: var(--warn-ink);
   pointer-events: none;
 }
+/* The frame guard's notice: top left of the 3D view, inside it on a phone too */
+.guard-notice {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.guard-notice button {
+  font-size: 12px;
+  padding: 1px 6px;
+}
 .module-header {
   display: flex;
   align-items: center;

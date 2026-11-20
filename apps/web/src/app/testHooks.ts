@@ -8,6 +8,9 @@ import {
   type MeshStandardMaterial,
 } from 'three';
 import { flushSave, isBootstrapDone } from './bootstrap';
+import { readDeviceSignals } from './deviceCheck';
+import { pickStartQuality } from '../lights/deviceCheck';
+import { feedFrames } from '../lights/qualityGuard';
 import { shortcutsInstalled } from './shortcuts';
 import { lampClientPoint } from '../viewport3d/MoveLamp3d';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
@@ -207,6 +210,16 @@ export function installTestHooks(): void {
     getWallSnap: () => useWallTool.getState().snap,
     measureText: () =>
       document.querySelector('[data-testid="measure-readout"]')?.textContent ?? null,
+    /**
+     * Feeds the quality frame guard `count` frames `ms` apart on a fake clock. Real frames never
+     * reach the guard in this build, so the suite keeps the level it sets.
+     */
+    feedFrames,
+    /** The device check's signals as this browser reports them, and the level they give. */
+    deviceCheck: () => {
+      const signals = readDeviceSignals();
+      return { signals, level: pickStartQuality(signals) };
+    },
     /** True once the app has mounted and keyboard shortcuts are listening. */
     ready: () => isBootstrapDone() && shortcutsInstalled(),
     /** True once the project has loaded; unlike `ready` it does not need the shortcuts (the phone shell has none). */

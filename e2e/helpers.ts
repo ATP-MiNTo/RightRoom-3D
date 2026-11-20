@@ -118,6 +118,19 @@ interface RpHooks {
     armedLight: string | null;
     selection: { kind: string; ids: string[] };
     lengthMode: 'inner' | 'centre';
+    quality: number;
+    qualityCap: number | null;
+    guardOff: boolean;
+  };
+  feedFrames: (ms: number, count: number) => void;
+  deviceCheck: () => {
+    signals: {
+      renderer: string | null;
+      coarsePointer: boolean;
+      screenShort: number | null;
+      cores: number | null;
+    };
+    level: number;
   };
   getInnerLengths: () => Record<string, number>;
   objectClientPoint: (id: string) => { x: number; y: number } | null;

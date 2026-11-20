@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { ACESFilmicToneMapping } from 'three';
 import { QUALITY_LEVELS } from '../lights/quality';
 import { selectTheme, VIEWPORT_BG } from '../store/theme';
-import { useUiStore } from '../store/uiStore';
+import { selectQuality, useUiStore } from '../store/uiStore';
 import { useProjectStore } from '../store/projectStore';
 import { useObjectIds } from '../store/selectors';
 import { LevelGeometry } from './LevelGeometry';
@@ -12,6 +12,7 @@ import { Lights } from './Lights';
 import { MoveLamp3d } from './MoveLamp3d';
 import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
+import { QualityGuard } from './QualityGuard';
 import { startGeometry } from './geometryClient';
 import { frameCamera } from './cameraRig';
 
@@ -78,7 +79,7 @@ export default function Viewport({
   editable?: boolean;
 }) {
   useEffect(() => startGeometry(), []);
-  const dpr = useUiStore((s) => QUALITY_LEVELS[s.quality].dpr);
+  const dpr = useUiStore((s) => QUALITY_LEVELS[selectQuality(s)].dpr);
   return (
     <Canvas
       frameloop="demand"
@@ -92,6 +93,7 @@ export default function Viewport({
       }
     >
       <Background />
+      <QualityGuard />
       <Scene redrawKey={redrawKey} editable={editable} />
       <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />
     </Canvas>

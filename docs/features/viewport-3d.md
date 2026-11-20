@@ -20,7 +20,7 @@ Library materials are drawn on wall faces, floors, ceiling sections and object p
 
 Web viewport:
 
-- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props; takes a `redrawKey` string prop), `Scene`, `CameraFit`, `Background` (theme-dependent clear colour; it calls `invalidate` when the colour changes because rendering is on demand), `LayoutRedraw` (takes the `redrawKey` prop and invalidates the on-demand canvas whenever it changes; the viewport does not import the layout store, see [layout.md](layout.md)).
+- [Viewport.tsx](../../apps/web/src/viewport3d/Viewport.tsx) - `Viewport` (Canvas props; takes a `redrawKey` string prop), `Scene`, `CameraFit`, `Background` (theme-dependent clear colour; it calls `invalidate` when the colour changes because rendering is on demand), `LayoutRedraw` (takes the `redrawKey` prop and invalidates the on-demand canvas whenever it changes; the viewport does not import the layout store, see [layout.md](layout.md)), and `QualityGuard` ([QualityGuard.tsx](../../apps/web/src/viewport3d/QualityGuard.tsx), the frame guard's `useFrame` callback at priority 0, so it never takes over rendering, with an after-effect that tells busy frames from input-driven ones through [frameBusy.ts](../../apps/web/src/viewport3d/frameBusy.ts)).
 - [LevelGeometry.tsx](../../apps/web/src/viewport3d/LevelGeometry.tsx) - `createSurfaces`, `syncGroups` (one mesh per material id for walls, floors and ceilings), `restyleGroups` (colour, roughness and textures from the library), `materialGroupsInfo` (E2E: colour, roughness, whether `map` and `normalMap` are set, the albedo `repeat` and the `uvSpan` of the group's UVs), `setGeometry`, the swap effect, `useSwingVisibility`, disposal.
 - `ViewportModule` in [Shell.tsx](../../apps/web/src/app/Shell.tsx) - the "Door swings" toggle button over the pane; see [openings.md](openings.md).
 - [Lights.tsx](../../apps/web/src/viewport3d/Lights.tsx), [LampMesh.tsx](../../apps/web/src/viewport3d/LampMesh.tsx), [lightApply.ts](../../apps/web/src/viewport3d/lightApply.ts) - the scene's lights; see [environment-lighting.md](environment-lighting.md).
@@ -66,7 +66,7 @@ Geometry:
 
 ## Tests
 
-- [Viewport.test.tsx](../../apps/web/src/viewport3d/Viewport.test.tsx) - with react-three-fiber mocked: demand frameloop, and one `invalidate` per `redrawKey` change.
+- [Viewport.test.tsx](../../apps/web/src/viewport3d/Viewport.test.tsx) - with react-three-fiber mocked: demand frameloop, one `invalidate` per `redrawKey` change, the frame guard's callback at priority 0 and `dpr` following the level in use.
 - [MoveObject3d.test.tsx](../../apps/web/src/viewport3d/MoveObject3d.test.tsx) - with react-three-fiber mocked and a real camera and raycaster: arming by double-click, disarming, orbit switched off only on the armed object, floor and Shift drags, Escape, a locked object. [moveMath.test.ts](../../apps/web/src/viewport3d/moveMath.test.ts), [highlight.test.ts](../../apps/web/src/viewport3d/highlight.test.ts).
 - [move-3d.spec.ts](../../e2e/move-3d.spec.ts) - double-click, drag, Shift-drag and Escape in the real 3D pane.
 - [LevelGeometry.test.ts](../../apps/web/src/viewport3d/LevelGeometry.test.ts) - level surface materials, shadow flags, the door swing surface and its visibility following the toggle, and the material groups (one mesh per id, colours, fallbacks, disposal, restyle without new geometry).
@@ -80,7 +80,7 @@ Geometry:
 
 - The `Viewport` is unmounted while the 3D maker is open, so only one WebGL canvas exists; the maker has its own preview canvas (see [maker.md](maker.md)).
 - Textures are WebP at the baked size, not KTX2 with a size per quality level (M4 and M5). Exterior wall faces, trim, glass, bulkheads, wall tops and ends, and imported GLB parts do not take library materials (see [materials.md](materials.md)).
-- No walk or top-down camera, no camera switch animation, no adaptive frame guard. The pixel ratio follows the quality level only.
+- No walk or top-down camera, no camera switch animation. The pixel ratio follows the level in use: the quality level, lowered for the session when the adaptive frame guard finds the view slow (`QualityGuard` in `Viewport`, see [environment-lighting.md](environment-lighting.md)).
 - No ceiling height gauge.
 - `objectMatrix` is used only by tests; it mirrors the steps `ObjectMesh` takes.
 - No compare overlay (variants are not built).

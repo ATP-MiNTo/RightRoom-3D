@@ -65,6 +65,11 @@ function loadQuality(): Quality {
   );
 }
 
+/** Whether this device has a quality level stored, valid or not. */
+export function hasStoredQuality(): boolean {
+  return readLocal(QUALITY_KEY, () => true, false);
+}
+
 const LENGTH_MODE_KEY = 'rp.lengthMode';
 
 /** Lengths are room-side (inner) unless the device chose the centre line. */
@@ -96,8 +101,17 @@ export interface UiState {
   doorSwings: boolean;
   /** The sun controls are folded into the toolbar's Environment Light menu (per device). */
   skyFolded: boolean;
-  /** Render quality level 1 to 5 (per device). */
+  /** Render quality level 1 to 5 (per device): the user's choice. The renderer uses `selectQuality`. */
   quality: Quality;
+  /**
+   * The highest level the frame guard allows this session, or null for no cap. UI only, never
+   * saved; choosing a level clears it.
+   */
+  qualityCap: Quality | null;
+  /** The level the guard just lowered the view to, while its notice shows. UI only. */
+  guardNotice: Quality | null;
+  /** The user kept the higher level: the guard stays off for the rest of the session. UI only. */
+  guardOff: boolean;
   /**
    * The instant the sun and moon are drawn for while the time slider is being dragged. UI only,
    * never saved: the slider commits `site.dateTime` once on release and clears this.
@@ -142,7 +156,13 @@ export interface UiState {
   setHelper: <K extends keyof HelperSettings>(key: K, value: HelperSettings[K]) => void;
   setDoorSwings: (on: boolean) => void;
   setSkyFolded: (folded: boolean) => void;
+  /** Sets the user's level, stores it and clears the guard's cap and notice. */
   setQuality: (q: Quality) => void;
+  /** The frame guard lowers the level in use by one step (never below 1) and shows its notice. */
+  lowerQuality: () => void;
+  /** Lifts the guard's cap and stops the guard for the rest of the session. */
+  keepQuality: () => void;
+  dismissGuardNotice: () => void;
   setPreviewDateTime: (iso: string | null) => void;
   setLengthMode: (mode: LengthMode) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
@@ -158,6 +178,10 @@ export interface UiState {
   setThemePref: (p: ThemePref) => void;
   setSystemDark: (dark: boolean) => void;
 }
+
+/** The level the renderer uses: the user's choice, lowered to the frame guard's cap if any. */
+export const selectQuality = (s: Pick<UiState, 'quality' | 'qualityCap'>): Quality =>
+  s.qualityCap !== null && s.qualityCap < s.quality ? s.qualityCap : s.quality;
 
 const none: Selection = { kind: 'none', ids: [], partId: null };
 
@@ -189,6 +213,9 @@ export const useUiStore = create<UiState>()((set, get) => ({
   doorSwings: loadDoorSwings(),
   skyFolded: loadSkyFolded(),
   quality: loadQuality(),
+  qualityCap: null,
+  guardNotice: null,
+  guardOff: false,
   previewDateTime: null,
   lengthMode: loadLengthMode(),
   planGrid: 10,
@@ -270,8 +297,17 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setQuality: (quality) => {
     if (!isQuality(quality)) return;
     writeLocal(QUALITY_KEY, String(quality));
-    set({ quality });
+    set({ quality, qualityCap: null, guardNotice: null });
   },
+  lowerQuality: () => {
+    const s = get();
+    const now = selectQuality(s);
+    if (s.guardOff || now <= 1) return;
+    const cap = (now - 1) as Quality;
+    set({ qualityCap: cap, guardNotice: cap });
+  },
+  keepQuality: () => set({ qualityCap: null, guardNotice: null, guardOff: true }),
+  dismissGuardNotice: () => set({ guardNotice: null }),
   setPreviewDateTime: (previewDateTime) => set({ previewDateTime }),
   setLengthMode: (lengthMode) => {
     writeLocal(LENGTH_MODE_KEY, lengthMode);
