@@ -19,7 +19,7 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   height (1.6 m) in the middle of the largest room: drag to look around, and walk with W, A, S, D
   or the arrow keys while the pointer is over the view (Shift goes faster), or hold the on-screen
   arrows on a touch screen. Walls stop you and doors let you through. The camera is not saved
-  with the project.
+  with the project. [#30](https://github.com/ATP-MiNTo/RightRoom-3D/pull/30)
 
 ## [0.5.1] - 2026-11-19
 
