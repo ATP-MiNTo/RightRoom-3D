@@ -149,6 +149,25 @@ export function installTestHooks(): void {
       st.invalidate();
       return { lum, image };
     },
+    /**
+     * The 3D camera: its mode, its position in mm (world axes: x and z are plan x and y, y is
+     * height), the unit direction it looks along, its up vector, vertical field of view and aspect.
+     */
+    camera: () => {
+      const st = sceneProbe.get?.();
+      if (!st) return null;
+      const c = st.camera;
+      c.updateMatrixWorld();
+      const d = c.getWorldDirection(new Vector3());
+      return {
+        mode: useUiStore.getState().cameraMode,
+        position: { x: c.position.x * 1000, y: c.position.y * 1000, z: c.position.z * 1000 },
+        direction: { x: d.x, y: d.y, z: d.z },
+        up: { x: c.up.x, y: c.up.y, z: c.up.z },
+        fov: 'fov' in c ? c.fov : null,
+        aspect: 'aspect' in c ? c.aspect : null,
+      };
+    },
     /** The 3D material groups of walls, floors and ceilings: surface, material key, colour, texture and its repeat. */
     materialGroups: materialGroupsInfo,
     /** The window pane groups: opacity bucket, material opacity, depth write and shadow flags. */

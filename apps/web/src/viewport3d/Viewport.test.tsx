@@ -19,14 +19,16 @@ vi.mock('./ObjectMesh', () => ({ ObjectMesh: () => null }));
 vi.mock('./MoveObject3d', () => ({ MoveObject3d: () => null }));
 vi.mock('./MoveLamp3d', () => ({ MoveLamp3d: () => null }));
 vi.mock('./geometryClient', () => ({ startGeometry: () => () => undefined }));
-vi.mock('./cameraRig', () => ({ frameCamera: vi.fn() }));
+vi.mock('./Cameras', () => ({ CameraControls: () => null, CameraFit: () => null }));
 vi.mock('../store/selectors', () => ({ useObjectIds: () => [] }));
 
+import { useUiStore } from '../store/uiStore';
 import Viewport from './Viewport';
 
 afterEach(() => {
   cleanup();
   invalidate.mockClear();
+  useUiStore.setState({ cameraMode: 'orbit' });
 });
 
 describe('Viewport', () => {
@@ -46,5 +48,19 @@ describe('Viewport', () => {
 
     rerender(<Viewport redrawKey="fullscreen" />);
     expect(invalidate).toHaveBeenCalledTimes(onMount + 1);
+  });
+
+  it('can take focus, so the walk keys reach it', () => {
+    render(<Viewport redrawKey="a" />);
+    expect(canvas.props).toMatchObject({ tabIndex: 0, 'aria-label': '3D view' });
+  });
+
+  it('makes its camera with the up vector of the camera mode it opens in', () => {
+    render(<Viewport redrawKey="a" />);
+    expect(canvas.props!.camera).toMatchObject({ up: [0, 1, 0], fov: 50 });
+    cleanup();
+    useUiStore.setState({ cameraMode: 'top' });
+    render(<Viewport redrawKey="a" />);
+    expect(canvas.props!.camera).toMatchObject({ up: [0, 0, -1] });
   });
 });

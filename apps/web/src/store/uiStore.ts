@@ -10,6 +10,8 @@ export type RotationStep = 1 | 15 | 90;
 export type PropsTab = 'properties' | 'items';
 /** What a wall length means when typed and shown: the room-side face, or the centre line. */
 export type LengthMode = 'inner' | 'centre';
+/** How the 3D view is looked at: orbiting, straight down over the plan, or walking at eye height. */
+export type CameraMode = 'orbit' | 'top' | 'walk';
 
 export interface Selection {
   kind: 'none' | 'wall' | 'opening' | 'ceiling' | 'room' | 'object' | 'light';
@@ -105,6 +107,8 @@ export interface UiState {
   previewDateTime: string | null;
   /** Whether wall lengths are room-side or centre-line lengths (per device). */
   lengthMode: LengthMode;
+  /** The 3D camera. UI only, never saved, and not kept between page loads. */
+  cameraMode: CameraMode;
   /** Drawing grid in mm: 10, 50, 100, or 0 for off. */
   planGrid: 0 | 10 | 50 | 100;
   rotationStep: RotationStep;
@@ -145,6 +149,8 @@ export interface UiState {
   setQuality: (q: Quality) => void;
   setPreviewDateTime: (iso: string | null) => void;
   setLengthMode: (mode: LengthMode) => void;
+  /** Switches the 3D camera. Walking disarms the object or lamp armed for moving in 3D. */
+  setCameraMode: (mode: CameraMode) => void;
   setPlanGrid: (g: UiState['planGrid']) => void;
   setRotationStep: (r: RotationStep) => void;
   setOpeningKind: (k: OpeningKind) => void;
@@ -191,6 +197,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   quality: loadQuality(),
   previewDateTime: null,
   lengthMode: loadLengthMode(),
+  cameraMode: 'orbit',
   planGrid: 10,
   rotationStep: 15,
   openingKind: 'swingDoor',
@@ -277,6 +284,10 @@ export const useUiStore = create<UiState>()((set, get) => ({
     writeLocal(LENGTH_MODE_KEY, lengthMode);
     set({ lengthMode });
   },
+  setCameraMode: (cameraMode) =>
+    set(
+      cameraMode === 'walk' ? { cameraMode, armedObject: null, armedLight: null } : { cameraMode },
+    ),
   setPlanGrid: (planGrid) => set({ planGrid }),
   setRotationStep: (rotationStep) => set({ rotationStep }),
   setOpeningKind: (openingKind) => set({ openingKind }),
