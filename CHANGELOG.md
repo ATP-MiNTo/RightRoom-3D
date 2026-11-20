@@ -20,6 +20,11 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   or the arrow keys while the pointer is over the view (Shift goes faster), or hold the on-screen
   arrows on a touch screen. Walls stop you and doors let you through. The camera is not saved
   with the project. [#30](https://github.com/ATP-MiNTo/RightRoom-3D/pull/30)
+- Ambient occlusion in the 3D view from quality level 3: room corners, the joints between walls
+  and floor and the floor around furniture darken softly, so a room reads with more
+  depth. Level 3 uses a light, half-resolution version with FXAA smoothing; levels 4 and 5 use a
+  sharper full-resolution version with SMAA. Levels 1 and 2 look and run as before.
+  [#31](https://github.com/ATP-MiNTo/RightRoom-3D/pull/31)
 
 ## [0.5.1] - 2026-11-19
 

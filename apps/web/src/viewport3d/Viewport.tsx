@@ -1,5 +1,5 @@
 import { Canvas, useThree } from '@react-three/fiber';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ACESFilmicToneMapping } from 'three';
 import { QUALITY_LEVELS } from '../lights/quality';
 import { selectTheme, VIEWPORT_BG } from '../store/theme';
@@ -14,6 +14,9 @@ import { startGeometry } from './geometryClient';
 import { CAMERA_UP } from './cameraRig';
 import { CameraControls, CameraFit } from './Cameras';
 
+// Only the levels with ambient occlusion load the postprocessing code.
+const AmbientOcclusion = lazy(() => import('./AmbientOcclusion'));
+
 /** The canvas renders on demand, so ask for a frame whenever a layout change may have shown it again. */
 function LayoutRedraw({ redrawKey }: { redrawKey: string }) {
   const invalidate = useThree((s) => s.invalidate);
@@ -27,6 +30,17 @@ function Background() {
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => invalidate(), [color, invalidate]);
   return <color attach="background" args={[color]} />;
+}
+
+/** Screen-space ambient occlusion when the quality level has it; otherwise the plain render. */
+function Effects() {
+  const ao = useUiStore((s) => QUALITY_LEVELS[s.quality].ao);
+  if (ao === 'none') return null;
+  return (
+    <Suspense fallback={null}>
+      <AmbientOcclusion level={ao} />
+    </Suspense>
+  );
 }
 
 function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }) {
@@ -82,6 +96,7 @@ export default function Viewport({
     >
       <Background />
       <Scene redrawKey={redrawKey} editable={editable} />
+      <Effects />
       <CameraControls />
     </Canvas>
   );
