@@ -18,7 +18,7 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   button to keep the higher level. The Quality select keeps showing your choice and marks it as
   lowered; choosing a level clears the drop. On first load with no level stored, a quick device
   check picks a start level (1 for software rendering, 2 for phones and devices with four cores or
-  fewer, otherwise 3).
+  fewer, otherwise 3). [#32](https://github.com/ATP-MiNTo/RightRoom-3D/pull/32)
 
 ## [0.5.1] - 2026-11-19
 

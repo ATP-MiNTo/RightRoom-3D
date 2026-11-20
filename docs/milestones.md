@@ -26,7 +26,8 @@ PR #1 was closed without merging and replaced by #2.
 - **M1 Room shell:** [#2](https://github.com/ATP-MiNTo/RightRoom-3D/pull/2) room shell and objects (first version, also covers M2), [#3](https://github.com/ATP-MiNTo/RightRoom-3D/pull/3) wall snapping, [#4](https://github.com/ATP-MiNTo/RightRoom-3D/pull/4) draggable dividers, [#5](https://github.com/ATP-MiNTo/RightRoom-3D/pull/5) property hints, [#7](https://github.com/ATP-MiNTo/RightRoom-3D/pull/7) wall thickness side, [#8](https://github.com/ATP-MiNTo/RightRoom-3D/pull/8) layout modes, [#10](https://github.com/ATP-MiNTo/RightRoom-3D/pull/10) Windows e2e build. Open: [#13](https://github.com/ATP-MiNTo/RightRoom-3D/pull/13) typed wall lengths.
 - **M2 Objects:** [#9](https://github.com/ATP-MiNTo/RightRoom-3D/pull/9) known gaps in openings, objects, library and walls, [#11](https://github.com/ATP-MiNTo/RightRoom-3D/pull/11) manual test findings.
 - **M5 History, variants and polish:** [#6](https://github.com/ATP-MiNTo/RightRoom-3D/pull/6) app theme, [#12](https://github.com/ATP-MiNTo/RightRoom-3D/pull/12) history change details.
-- **M3, M4, M6, v2:** none yet.
+- **M4 Lighting:** Open: [#32](https://github.com/ATP-MiNTo/RightRoom-3D/pull/32) adaptive quality guard and device check.
+- **M3, M6, v2:** none yet.
 
 ## Using milestones in PRs
 
