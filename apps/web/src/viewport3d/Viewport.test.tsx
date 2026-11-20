@@ -23,7 +23,9 @@ vi.mock('./Cameras', () => ({ CameraControls: () => null, CameraFit: () => null 
 vi.mock('../store/selectors', () => ({ useObjectIds: () => [] }));
 // stands in for the lazy effect composer chunk
 vi.mock('./AmbientOcclusion', () => ({
-  default: ({ level }: { level: string }) => <div data-testid="ao-composer" data-level={level} />,
+  default: ({ level, reflections }: { level: string; reflections: number | null }) => (
+    <div data-testid="ao-composer" data-level={level} data-reflections={String(reflections)} />
+  ),
 }));
 
 import { useUiStore } from '../store/uiStore';
@@ -74,6 +76,20 @@ describe('Viewport', () => {
 
     act(() => useUiStore.setState({ quality: 2 }));
     expect(screen.queryByTestId('ao-composer')).toBeNull();
+  });
+
+  it('asks the composer for screen-space reflections at levels 4 and 5 only', async () => {
+    useUiStore.setState({ quality: 3 });
+    render(<Viewport redrawKey="a" />);
+    const composer = () => screen.getByTestId('ao-composer');
+    await screen.findByTestId('ao-composer');
+    expect(composer()).toHaveAttribute('data-reflections', 'null');
+    act(() => useUiStore.setState({ quality: 4 }));
+    expect(composer()).toHaveAttribute('data-reflections', '4');
+    act(() => useUiStore.setState({ quality: 5 }));
+    expect(composer()).toHaveAttribute('data-reflections', '5');
+    act(() => useUiStore.setState({ quality: 3 }));
+    expect(composer()).toHaveAttribute('data-reflections', 'null');
   });
 
   it('keeps the effect composer through camera mode changes', async () => {

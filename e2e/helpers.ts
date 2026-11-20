@@ -89,6 +89,8 @@ interface RpHooks {
     envLight: boolean;
     ao: 'none' | 'low' | 'high';
     aoAntialias: 'fxaa' | 'smaa' | null;
+    reflections: 'none' | 'ssr';
+    reflectionsHalfRes: boolean | null;
     ambient: number | null;
     sun: { visible: boolean; intensity: number; castShadow: boolean } | null;
     moon: { visible: boolean; intensity: number; castShadow: boolean } | null;

@@ -25,6 +25,11 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   depth. Level 3 uses a light, half-resolution version with FXAA smoothing; levels 4 and 5 use a
   sharper full-resolution version with SMAA. Levels 1 and 2 look and run as before.
   [#31](https://github.com/ATP-MiNTo/RightRoom-3D/pull/31)
+- Reflections on glossy surfaces in the 3D view at quality levels 4 and 5: set a library
+  material towards Gloss on its roughness slider and the floor, wall or furniture it is applied
+  to faintly mirrors the lit room and lamps, more at low viewing angles. Only what is on screen
+  can be reflected. Matte surfaces, which is every surface by default, look as before, and levels
+  1 to 3 are unchanged.
 
 ## [0.5.1] - 2026-11-19
 

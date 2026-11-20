@@ -83,6 +83,9 @@ export function installTestHooks(): void {
         // the ambient occlusion the last frame was drawn with, and the anti-aliasing after it
         ao: aoState.level,
         aoAntialias: aoState.antialias,
+        // whether that frame had screen-space reflections, and at half resolution
+        reflections: aoState.reflections,
+        reflectionsHalfRes: aoState.reflectionsHalfRes,
         ambient: skyLights.hemi?.intensity ?? null,
         sun: dir(skyLights.sun),
         moon: dir(skyLights.moon),

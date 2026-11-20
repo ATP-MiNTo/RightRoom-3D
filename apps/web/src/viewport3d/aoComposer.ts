@@ -18,7 +18,8 @@ import {
   type Scene,
   type WebGLRenderer,
 } from 'three';
-import type { AoSettings } from '../lights/quality';
+import type { AoSettings, SsrSettings } from '../lights/quality';
+import { SsrPass } from './ssrPass';
 
 /**
  * Tone maps the lit scene and lays it over the theme background. The scene is drawn into a
@@ -60,20 +61,24 @@ function disposeAoExtras(pass: N8AOPostPass): void {
 
 /**
  * The frame with ambient occlusion: the scene into a half-float buffer with depth, n8ao's
- * occlusion multiplied in (in linear light, before tone mapping), tone mapping and the
- * background, then FXAA or SMAA, which the canvas's MSAA cannot provide for a composed frame.
- * It renders only when `render` is called, so the on-demand frame loop decides when.
+ * occlusion multiplied in (in linear light, before tone mapping), screen-space reflections when
+ * `reflections` is given (also linear), tone mapping and the background, then FXAA or SMAA, which
+ * the canvas's MSAA cannot provide for a composed frame. It renders only when `render` is called,
+ * so the on-demand frame loop decides when.
  */
 export class AoComposer {
   private readonly composer: EffectComposer;
   private readonly ao: N8AOPostPass;
   private readonly background = new Uniform(new Color());
+  /** The reflection pass, when the level has one. */
+  readonly ssr: SsrPass | null;
 
   constructor(
     private readonly gl: WebGLRenderer,
     private readonly scene: Scene,
     camera: Camera,
     settings: AoSettings,
+    reflections: SsrSettings | null,
     onChange: () => void,
   ) {
     const autoClear = gl.autoClear;
@@ -124,6 +129,8 @@ export class AoComposer {
 
     this.composer.addPass(scenePass);
     this.composer.addPass(this.ao);
+    this.ssr = reflections ? new SsrPass(scene, camera, reflections) : null;
+    if (this.ssr) this.composer.addPass(this.ssr);
     this.composer.addPass(new EffectPass(camera, new SceneCompositeEffect(this.background)));
     this.composer.addPass(new EffectPass(camera, antialias));
   }
@@ -148,7 +155,8 @@ export class AoComposer {
   }
 
   dispose(): void {
-    // the composer disposes its buffers and every pass; the AO pass's quads need a hand
+    // the composer disposes its buffers and every pass (the reflection pass its own buffers and
+    // materials); the AO pass's quads need a hand
     this.composer.dispose();
     disposeAoExtras(this.ao);
   }

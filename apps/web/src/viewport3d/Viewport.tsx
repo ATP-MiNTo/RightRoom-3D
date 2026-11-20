@@ -1,7 +1,7 @@
 import { Canvas, useThree } from '@react-three/fiber';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { ACESFilmicToneMapping } from 'three';
-import { QUALITY_LEVELS } from '../lights/quality';
+import { QUALITY_LEVELS, ssrLevelOf } from '../lights/quality';
 import { selectTheme, VIEWPORT_BG } from '../store/theme';
 import { useUiStore } from '../store/uiStore';
 import { useObjectIds } from '../store/selectors';
@@ -32,13 +32,17 @@ function Background() {
   return <color attach="background" args={[color]} />;
 }
 
-/** Screen-space ambient occlusion when the quality level has it; otherwise the plain render. */
+/**
+ * Screen-space ambient occlusion when the quality level has it, with screen-space reflections at
+ * the levels that have those; otherwise the plain render.
+ */
 function Effects() {
   const ao = useUiStore((s) => QUALITY_LEVELS[s.quality].ao);
+  const reflections = useUiStore((s) => ssrLevelOf(s.quality));
   if (ao === 'none') return null;
   return (
     <Suspense fallback={null}>
-      <AmbientOcclusion level={ao} />
+      <AmbientOcclusion level={ao} reflections={reflections} />
     </Suspense>
   );
 }
