@@ -1596,6 +1596,42 @@ fieldset {
 .phone-drawer-foot .app-version {
   margin-left: 0;
 }
+.history-log {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
+}
+.history-log-list {
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0 0 8px;
+}
+.dialog li.history-log-row {
+  margin: 2px 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.history-log-row .history-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.history-log-row[data-redo='true'] {
+  opacity: 0.55;
+}
+.history-log-row[aria-current='step'] {
+  outline: 2px solid var(--accent);
+}
+.history-blocked {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+.history-log-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
 @media (max-width: 767px) {
   .phone .viewport-toggle {
     display: none;

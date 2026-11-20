@@ -35,7 +35,7 @@ describe('History menu', () => {
     const ids = within(group)
       .getAllByRole('button')
       .map((b) => b.getAttribute('data-testid'));
-    expect(ids.slice(1)).toEqual(['undo', 'history-menu', 'redo']);
+    expect(ids.slice(1)).toEqual(['undo', 'history-menu', 'redo', 'history-log']);
   });
 
   it('renders no rows while closed', () => {

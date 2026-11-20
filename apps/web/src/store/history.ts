@@ -36,6 +36,108 @@ export function findEntry(h: Log, seq: number): HistoryEntry | undefined {
 export const canUndoAt = (h: Log & { cursor: number }): boolean =>
   h.cursor > 0 && findEntry(h, h.cursor) !== undefined;
 
+/** Label prefixes of the entries that Revert and Restore record. */
+export const REVERT_PREFIX = 'Revert: ';
+export const RESTORE_PREFIX = 'Restore to: ';
+
+type Seg = string | number;
+
+/**
+ * The part of a patch path that two changes are compared on. Array indices shift when items are
+ * added or removed, so a path is cut at its first array index and compares as the whole array.
+ */
+function conflictPath(path: readonly Seg[]): readonly Seg[] {
+  const i = path.findIndex((s) => typeof s === 'number');
+  return i === -1 ? path : path.slice(0, i);
+}
+
+interface TrieNode {
+  kids: Map<Seg, TrieNode>;
+  /** Lowest seq of a path that ends here; Infinity when none. */
+  end: number;
+  /** Lowest seq of a path that ends here or below. */
+  sub: number;
+}
+
+const trieNode = (): TrieNode => ({ kids: new Map(), end: Infinity, sub: Infinity });
+
+/** Patch paths with the seq of the entry that wrote them, for prefix checks in either direction. */
+class PathTrie {
+  private root = trieNode();
+
+  add(path: readonly Seg[], seq: number): void {
+    let node = this.root;
+    node.sub = Math.min(node.sub, seq);
+    for (const seg of conflictPath(path)) {
+      let next = node.kids.get(seg);
+      if (!next) node.kids.set(seg, (next = trieNode()));
+      node = next;
+      node.sub = Math.min(node.sub, seq);
+    }
+    node.end = Math.min(node.end, seq);
+  }
+
+  /** Lowest seq of a stored path that is a prefix of `path` or has it as a prefix; Infinity if none. */
+  hit(path: readonly Seg[]): number {
+    let node = this.root;
+    let best = node.end;
+    for (const seg of conflictPath(path)) {
+      const next = node.kids.get(seg);
+      if (!next) return best;
+      node = next;
+      best = Math.min(best, node.end);
+    }
+    return Math.min(best, node.sub);
+  }
+}
+
+/**
+ * The first entry after `seq`, up to the cursor, that touches data the entry `seq` changed: one of
+ * its patch paths is a prefix of, or has as prefix, one of the inverse paths of `seq`. Reverting
+ * `seq` is safe only when there is none. Entries above the cursor (the redo branch) do not count.
+ * Undefined also when `seq` itself is not kept.
+ */
+export function revertBlocker(
+  entries: readonly HistoryEntry[],
+  seq: number,
+  cursor: number,
+): HistoryEntry | undefined {
+  const log = { entries };
+  const target = findEntry(log, seq);
+  if (!target || seq > cursor) return undefined;
+  const reverted = new PathTrie();
+  for (const p of target.inverse) reverted.add(p.path, seq);
+  for (let s = seq + 1; s <= cursor; s++) {
+    const later = findEntry(log, s);
+    if (later?.patches.some((p) => reverted.hit(p.path) !== Infinity)) return later;
+  }
+  return undefined;
+}
+
+/**
+ * `revertBlocker` for every kept entry from the cursor down to `downTo`, in one pass from the
+ * newest: each entry is checked against a trie of the later entries' paths, then added to it.
+ * Returns the seq of the first blocking entry for each blocked seq.
+ */
+export function revertBlockers(
+  entries: readonly HistoryEntry[],
+  cursor: number,
+  downTo: number,
+): Map<number, number> {
+  const log = { entries };
+  const blocked = new Map<number, number>();
+  const later = new PathTrie();
+  for (let s = cursor; s >= Math.max(1, downTo); s--) {
+    const entry = findEntry(log, s);
+    if (!entry) break;
+    let first = Infinity;
+    for (const p of entry.inverse) first = Math.min(first, later.hit(p.path));
+    if (first !== Infinity) blocked.set(s, first);
+    for (const p of entry.patches) later.add(p.path, s);
+  }
+  return blocked;
+}
+
 const KIND_BY_TABLE: Record<string, HistoryTargetKind> = {
   objects: 'object',
   parts: 'part',

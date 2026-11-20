@@ -136,6 +136,7 @@ interface RpHooks {
   objectClientPoint: (id: string) => { x: number; y: number } | null;
   lampClientPoint: (id: string) => { x: number; y: number } | null;
   getHistory: () => { cursor: number; lastSeq: number };
+  getHistoryLabels: () => { seq: number; label: string }[];
   lastMeshUpdateMs: number;
   sceneVersion: number;
   geometryReport: () => {

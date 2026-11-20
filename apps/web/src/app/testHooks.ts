@@ -38,6 +38,9 @@ export function installTestHooks(): void {
       const { cursor, lastSeq } = useProjectStore.getState().history;
       return { cursor, lastSeq };
     },
+    /** The seq and action label of every kept entry, oldest first. */
+    getHistoryLabels: () =>
+      useProjectStore.getState().history.entries.map(({ seq, label }) => ({ seq, label })),
     getUi: () => useUiStore.getState(),
     /** Room-side length in mm of every wall that faces a room, from the derived state. */
     getInnerLengths: () => {

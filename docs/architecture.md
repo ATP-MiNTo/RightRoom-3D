@@ -69,13 +69,15 @@ See [units-and-length-input.md](features/units-and-length-input.md).
 
 ## Commit and history rules
 
-- All project mutations go through `commit`. Undo, redo and `jumpTo` (all through `jump`) and `loadProject` are the only
-  other writers. Never assign into `project` directly.
+- All project mutations go through `commit`. `revertEntry` and `restoreTo` (which record an entry
+  through the same `recordPatches` tail as `commit`), undo, redo and `jumpTo` (all through `jump`) and
+  `loadProject` are the only other writers. Never assign into `project` directly.
 - A recipe that changes nothing is not recorded. Each recorded commit is one linear history entry
   holding forward and inverse patches. A commit after an undo drops the redo branch. The log is
   capped at 5,000 entries.
 - Undo, redo and `jumpTo` apply stored patches. They do not add entries. A jump is one `set` and reports
-  `change.kind` as `undo` or `redo`.
+  `change.kind` as `undo` or `redo`. Revert and Restore apply stored patches too, but record them as a
+  new entry, report `commit` and drop the redo branch.
 - To remove an optional field, `delete` it. Never set it to `undefined`.
 - `structural: true` is for edits that can change rooms or ceilings (drawing, moving or deleting
   walls, thickness, new ceiling sections). Opening, object and trim edits are not structural.
@@ -125,7 +127,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Feature                   | Doc                                                                   | Status  | One line                                                                                 |
 | ------------------------- | --------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
 | Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog. No export or import.                      |
-| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads, with a jump menu of timed rows. No panel. |
+| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads, a jump menu, and a log with Revert and Restore. |
 | Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                                    |
 | Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, grow side, trim, delete.                   |
 | Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids, selectable and renamable. No variant UI. |
@@ -151,6 +153,5 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 
 Not built yet, with no doc until work starts: window light
-sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, variants UI and compare, history
-panel, project zip export and import, PNG and PDF export, storage warnings, offline install, and
+sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, variants UI and compare, project zip export and import, PNG and PDF export, storage warnings, offline install, and
 the phase 2 converter.

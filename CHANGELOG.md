@@ -19,6 +19,11 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   lowered; choosing a level clears the drop. On first load with no level stored, a quick device
   check picks a start level (1 for software rendering, 2 for phones and devices with four cores or
   fewer, otherwise 3). [#32](https://github.com/ATP-MiNTo/RightRoom-3D/pull/32)
+- A History log (the Log button after Redo, desktop only) lists every change, newest first and
+  grouped by day. Each row can Revert just that change, when no later change touched the same
+  data (otherwise the button is disabled and names the later change), or Restore the whole
+  project to the point right after it. Both are recorded as new changes, so they can be undone.
+  [#33](https://github.com/ATP-MiNTo/RightRoom-3D/pull/33)
 
 ## [0.5.1] - 2026-11-19
 

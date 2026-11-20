@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as geometry from '@rp/geometry';
-import { createEmptyProject, type Id } from '@rp/schema';
+import { createEmptyProject, type HistoryEntry, type Id } from '@rp/schema';
 import {
   addCeilingRect,
   addOpening,
@@ -25,7 +25,7 @@ import {
   setMood,
   setSite,
 } from '../lights/actions';
-import { describeEntry } from './history';
+import { describeEntry, revertBlocker, revertBlockers } from './history';
 import { formatHistoryRow } from './historyFormat';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
@@ -362,5 +362,74 @@ describe('describeEntry fallback', () => {
     );
     expect(e).toMatchObject({ targetKind: 'project', targetId: null, field: null });
     expect('targetName' in e).toBe(false);
+  });
+});
+
+describe('revertBlocker', () => {
+  type Path = (string | number)[];
+  /** An entry that replaces the given paths; its inverse touches the same paths. */
+  const entry = (seq: number, ...paths: Path[]): HistoryEntry => ({
+    projectId: 'p',
+    seq,
+    at: new Date(0).toISOString(),
+    label: `e${seq}`,
+    targetKind: 'project',
+    targetId: null,
+    field: null,
+    before: null,
+    after: null,
+    patches: paths.map((path) => ({ op: 'replace', path, value: seq })),
+    inverse: paths.map((path) => ({ op: 'replace', path, value: seq - 1 })),
+  });
+  const log = [
+    entry(1, ['objects', 'a', 'name']),
+    entry(2, ['objects', 'b', 'name']),
+    entry(3, ['objects', 'a']),
+    entry(4, ['walls', 'w', 'thickness']),
+    entry(5, ['walls', 'w', 'thickness'], ['rooms', 'r', 'wallIds', 2]),
+    entry(6, ['rooms', 'r', 'wallIds', 0]),
+  ];
+
+  it('is blocked by a later entry whose path is a prefix of the reverted one', () => {
+    expect(revertBlocker(log, 1, 6)?.seq).toBe(3);
+  });
+
+  it('is blocked by a later entry whose path has the reverted one as a prefix', () => {
+    const entries = [entry(1, ['objects', 'a']), entry(2, ['objects', 'a', 'name'])];
+    expect(revertBlocker(entries, 1, 2)?.seq).toBe(2);
+  });
+
+  it('is free when later entries touch other data or the same path elsewhere', () => {
+    expect(revertBlocker(log, 2, 6)).toBeUndefined();
+    expect(revertBlocker(log, 3, 6)).toBeUndefined();
+    expect(revertBlocker(log, 6, 6)).toBeUndefined();
+  });
+
+  it('names the first later blocker and compares arrays as a whole', () => {
+    expect(revertBlocker(log, 4, 6)?.seq).toBe(5);
+    // indices 2 and 0 of the same array conflict, since indices shift
+    expect(revertBlocker(log, 5, 6)?.seq).toBe(6);
+  });
+
+  it('ignores entries above the cursor and entries that are not kept', () => {
+    expect(revertBlocker(log, 4, 4)).toBeUndefined();
+    expect(revertBlocker(log, 1, 2)).toBeUndefined();
+    expect(revertBlocker(log.slice(2), 1, 6)).toBeUndefined();
+    expect(revertBlocker(log, 5, 4)).toBeUndefined();
+  });
+
+  it('revertBlockers gives the same answer for every entry in one pass', () => {
+    for (const cursor of [6, 4, 2]) {
+      const all = revertBlockers(log, cursor, 1);
+      for (let seq = 1; seq <= cursor; seq++) {
+        expect(all.get(seq)).toBe(revertBlocker(log, seq, cursor)?.seq);
+      }
+    }
+  });
+
+  it('revertBlockers stops at downTo and at the oldest kept entry', () => {
+    expect([...revertBlockers(log, 6, 4).keys()]).toEqual([5, 4]);
+    expect([...revertBlockers(log.slice(3), 6, 1).keys()]).toEqual([5, 4]);
+    expect(revertBlockers([], 0, 1).size).toBe(0);
   });
 });
