@@ -71,7 +71,11 @@ afterEach(() => cleanup());
 describe('CameraControls', () => {
   it('sets the up vector before the controls of a new mode are made', () => {
     render(<CameraControls />);
-    expect(orbit.renders.at(-1)!.props).toMatchObject({ makeDefault: true, enableDamping: false });
+    expect(orbit.renders.at(-1)!.props).toMatchObject({
+      makeDefault: true,
+      enableDamping: false,
+      target: [2, 0, 2],
+    });
     expect(orbit.renders.at(-1)!.props.enableRotate).toBeUndefined();
     act(() => useUiStore.getState().setCameraMode('top'));
     const top = orbit.renders.at(-1)!;

@@ -10,6 +10,11 @@ import { WalkControls } from './walkControls';
 /** Top-down: the primary button and one finger pan, the wheel and a pinch zoom; nothing rotates. */
 const TOP_MOUSE = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN };
 const TOP_TOUCH = { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_PAN };
+/**
+ * Where the orbit looks until `frameCamera` has a plan to frame (an empty project keeps it): with
+ * the canvas camera at (6, 7, 9) this shows the start of the plan, where the first room is drawn.
+ */
+const ORBIT_TARGET: [number, number, number] = [2, 0, 2];
 
 /** Frames the camera for the mode its controls belong to. */
 function frameFor(camera: Camera, controls: unknown): void {
@@ -98,5 +103,5 @@ export function CameraControls() {
         touches={TOP_TOUCH}
       />
     );
-  return <OrbitControls key="orbit" makeDefault enableDamping={false} />;
+  return <OrbitControls key="orbit" makeDefault enableDamping={false} target={ORBIT_TARGET} />;
 }

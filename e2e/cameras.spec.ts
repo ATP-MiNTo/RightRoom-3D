@@ -1,7 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { drawStandardRoom, openApp, pickObject, project, tool, waitSaved } from './helpers';
 
-const camera = async (page: Page) => (await page.evaluate(() => window.__RP_TEST__.camera()))!;
+const readCamera = (page: Page) => page.evaluate(() => window.__RP_TEST__.camera());
+
+/**
+ * The 3D camera, once the scene is up: the canvas element can be on screen a little before the
+ * 3D scene has mounted and handed its state to the test hook, which reads null until then.
+ */
+async function camera(page: Page) {
+  await expect.poll(async () => (await readCamera(page)) !== null).toBe(true);
+  return (await readCamera(page))!;
+}
 
 // The standard room: centre lines from (1000, 1000) to (5100, 4600), 100 mm walls, so the room
 // side runs from 1050 to 5050 across and 1050 to 4550 down; its middle is (3050, 2800).
