@@ -13,6 +13,15 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- A project can be exported as one `.roomplan` file (Export in the Projects dialog, desktop only)
+  and imported again, on this or another computer, with Import beside New project. The file holds
+  the project, the library items and materials it uses (with their calibration settings) and every
+  model, thumbnail, photo and texture they need. History is not included: an imported project
+  starts with an empty history. Files from a newer app version, damaged files and files that are
+  not `.roomplan` are refused with a message, and nothing is written. Library items and materials
+  that already exist with the same content are reused; ones that differ are added as copies, and
+  a project whose id is already used is added as a new project.
+  [#37](https://github.com/ATP-MiNTo/RightRoom-3D/pull/37)
 - The item library is easier to manage: items can be renamed, given tags and deleted (after a
   confirmation; copies already placed keep their shape and become independent objects, in the
   open project at once and in other projects when they are next opened). The Library panel has a

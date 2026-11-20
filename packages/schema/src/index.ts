@@ -7,3 +7,4 @@ export * from './migrate';
 export * from './zod';
 export * from './integrity';
 export * from './faces';
+export * from './roomplan';

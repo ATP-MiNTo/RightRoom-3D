@@ -73,6 +73,7 @@ Web UI:
 - Mirror is not part of item parts; the signature ignores it. Placed copies take `mirrorX` from the item. A group item bakes its members' mirror into the parts instead.
 - Item `dims` come from the part union at save time. The item id is kept on update and on rename.
 - Library data is global. Reads are zod-validated. Every write is one transaction.
+- A `.roomplan` export carries the items the project's copies name (with their thumbnails, mesh assets and materials). On import an item whose id is free is added, one with the same id and identical content is reused, and one with the same id but different content is added under a fresh id, with the imported copies relinked to it (`planImport`, see [projects-and-persistence.md](projects-and-persistence.md)). Import never changes or deletes a stored item.
 - A thumbnail is deleted only when no other library item and no material names its hash; mesh assets are never deleted by the library, because placed copies draw them. Projects are not scanned: their only asset references are mesh parts, which name GLBs, never a PNG.
 - Group items: one level of grouping only (groups never nest, see [objects.md](objects.md)). The bake is exact or refused. It is refused, with a message naming the member, when a member leans (tilt or pivot not 0), when its swivel is not a whole number of quarter turns, or when a member that is turned or mirrored has a part that is not a box or cylinder (a wedge, L-shape or imported or maker mesh cannot be turned or reflected exactly in a part template) or a part with a rotation of its own. Members that are neither turned nor mirrored are copied as they are, any part kind included.
 - The panel's rows take the item only and are memoised; the list scrolls inside the panel (at most 360 px), and rows out of view skip layout and paint (`content-visibility: auto`), so 100+ items stay cheap.
@@ -83,6 +84,7 @@ Web UI:
 - [flattenGroup.test.ts](../../packages/geometry/src/flattenGroup.test.ts) - flattened parts' world bounds, per part and in total, match the members' world bounds, worked out independently, for every quarter turn with and without mirror; recentring; resize rules and split groups; refusals (lean, 45 degrees, wedge, L-shape, mesh, rotated part, empty group).
 - [library.test.ts](../../apps/web/src/persistence/library.test.ts) - delete removes the row and an unused thumbnail in one transaction; a thumbnail shared with another item or named by a material is kept; an unknown id; an update drops the replaced thumbnail; tags round trip; a project whose item was deleted while closed opens with its copy detached and saves without history rows.
 - [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) - library rows.
+- [roomplan.test.ts](../../apps/web/src/persistence/roomplan.test.ts) - the project's items and their thumbnails travel in a `.roomplan` and come back equal; a changed item is imported as a copy and the copies are relinked. [roomplan.spec.ts](../../e2e/roomplan.spec.ts) - an item with a thumbnail shows its image after import into a fresh browser.
 - [libraryStore.test.ts](../../apps/web/src/objects/library/libraryStore.test.ts) - set, upsert in place (other items keep identity), remove.
 - [search.test.ts](../../apps/web/src/objects/library/search.test.ts) - `parseTags`, natural name order, matching name, category and tags ignoring case, every word, category filter.
 - [thumbnail.test.ts](../../apps/web/src/objects/library/thumbnail.test.ts) - drawing order, fit and shading; no OffscreenCanvas gives no thumbnail (and drops a stale one); a PNG is stored as an asset; one batched read and one URL per asset; a missing asset.
@@ -100,6 +102,7 @@ Web UI:
 - Thumbnails are top-down footprints, not renders of the 3D model; a maker or imported item shows its bounding rectangle. Where `OffscreenCanvas` is missing no thumbnail is made and the placeholder shows.
 - The display cache keeps each thumbnail's object URL for the session; a deleted thumbnail's URL is not revoked.
 - Category is free text; the filter lists the categories in use. `dims` is stored but unused by the panel.
+- Only items placed in the project are exported; there is no export of the whole library on its own.
 - A GLB library item placed in another project loads its bytes from IndexedDB on first render (see [glb-import.md](glb-import.md)); if the asset row is missing the part stays empty and an error is logged until the asset exists.
 - Placement is always at a point inside the first room (its centre when that is inside), not at a click.
 - Because the open-time sync is not recorded, an older undo entry can bring back stale part data for a linked copy until the next open re-syncs it.

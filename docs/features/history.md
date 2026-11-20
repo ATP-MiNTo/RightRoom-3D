@@ -69,6 +69,7 @@ Persistence:
 - Rows are computed from the entry and a name map only; derived state is not recomputed per row.
 - The cap drops the oldest entries from memory and from IndexedDB. After a trim the oldest reachable state is the one before the oldest kept entry, so `jumpTo` refuses anything lower and the Start row is hidden unless entry 1 is kept.
 - A drag is one commit on release, so one undo step.
+- History is never exported: a `.roomplan` file holds no history rows or cursor, and an imported project starts with an empty log (see [projects-and-persistence.md](projects-and-persistence.md)).
 
 ## Tests
 
@@ -96,4 +97,5 @@ Persistence:
 - Entries that describe no single field (a project rename, a sloped ceiling, a trim added from nothing, a multi-step edit the diff does not cover) show their action label.
 - The cap trims rows instead of rolling them into snapshots; the `snapshots` table is unused.
 - Undo, redo and History menu jumps are not logged; Revert and Restore are.
+- Decision: the `.roomplan` export leaves history out, so moving a project to another computer drops its undo log. The Projects dialog says so next to Export and Import.
 - Design edits ("Add Design B", "Switch to Design A", ...) are ordinary entries, so they undo, revert and restore like any other. Compare mode makes no entry.

@@ -58,3 +58,15 @@ export async function lastProjectId(db: RoomPlannerDb): Promise<string | null> {
 export async function setLastProject(db: RoomPlannerDb, id: string): Promise<void> {
   await db.meta.put({ key: 'lastProject', value: id });
 }
+
+export const LAST_EXPORT_KEY = 'lastExportAt';
+
+/** When a `.roomplan` was last exported from this browser (ISO time), or null if never. */
+export async function lastExportAt(db: RoomPlannerDb): Promise<string | null> {
+  const row = await db.meta.get(LAST_EXPORT_KEY);
+  return typeof row?.value === 'string' ? row.value : null;
+}
+
+export async function setLastExportAt(db: RoomPlannerDb, at: string): Promise<void> {
+  await db.meta.put({ key: LAST_EXPORT_KEY, value: at });
+}
