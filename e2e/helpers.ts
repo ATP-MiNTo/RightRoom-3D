@@ -87,6 +87,8 @@ interface RpHooks {
   };
   lighting: () => {
     envLight: boolean;
+    ao: 'none' | 'low' | 'high';
+    aoAntialias: 'fxaa' | 'smaa' | null;
     ambient: number | null;
     sun: { visible: boolean; intensity: number; castShadow: boolean } | null;
     moon: { visible: boolean; intensity: number; castShadow: boolean } | null;
@@ -112,6 +114,9 @@ interface RpHooks {
     points: [number, number][],
     withImage?: boolean,
   ) => { lum: number[]; image: string | null } | null;
+  viewProbe: (
+    points: [number, number, number][],
+  ) => { lum: number[]; rgb: [number, number, number][] } | null;
   getUi: () => {
     select: (kind: string, ids: string[]) => void;
     armedObject: string | null;

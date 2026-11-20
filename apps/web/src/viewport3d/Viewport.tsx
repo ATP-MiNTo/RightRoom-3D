@@ -1,6 +1,6 @@
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { ACESFilmicToneMapping } from 'three';
 import { QUALITY_LEVELS } from '../lights/quality';
 import { selectTheme, VIEWPORT_BG } from '../store/theme';
@@ -14,6 +14,9 @@ import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
 import { startGeometry } from './geometryClient';
 import { frameCamera } from './cameraRig';
+
+// Only the levels with ambient occlusion load the postprocessing code.
+const AmbientOcclusion = lazy(() => import('./AmbientOcclusion'));
 
 /** Re-frames the orbit camera whenever a different project is loaded. */
 function CameraFit() {
@@ -46,6 +49,17 @@ function Background() {
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => invalidate(), [color, invalidate]);
   return <color attach="background" args={[color]} />;
+}
+
+/** Screen-space ambient occlusion when the quality level has it; otherwise the plain render. */
+function Effects() {
+  const ao = useUiStore((s) => QUALITY_LEVELS[s.quality].ao);
+  if (ao === 'none') return null;
+  return (
+    <Suspense fallback={null}>
+      <AmbientOcclusion level={ao} />
+    </Suspense>
+  );
 }
 
 function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }) {
@@ -93,6 +107,7 @@ export default function Viewport({
     >
       <Background />
       <Scene redrawKey={redrawKey} editable={editable} />
+      <Effects />
       <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />
     </Canvas>
   );

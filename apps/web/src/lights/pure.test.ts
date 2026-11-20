@@ -16,7 +16,7 @@ import {
   niceLumens,
   sliderFromLumens,
 } from './lampLight';
-import { LAMP_SHADOW_MAX, QUALITY_LEVELS } from './quality';
+import { AO_SETTINGS, LAMP_SHADOW_MAX, QUALITY_LEVELS } from './quality';
 import {
   EVENING_SUN,
   HEMI_BASE,
@@ -109,6 +109,35 @@ describe('quality levels', () => {
     expect(QUALITY_LEVELS[2].shadowType).toBe('pcf');
     expect(QUALITY_LEVELS[5].radius).toBeGreaterThan(QUALITY_LEVELS[2].radius);
     expect(LAMP_SHADOW_MAX).toBe(1024);
+  });
+
+  it('draws ambient occlusion from level 3: light at 3, full at 4 and 5', () => {
+    expect([1, 2, 3, 4, 5].map((q) => QUALITY_LEVELS[q as 1].ao)).toEqual([
+      'none',
+      'none',
+      'low',
+      'high',
+      'high',
+    ]);
+    const { low, high } = AO_SETTINGS;
+    // level 3 is the cheap variant: half resolution, fewer samples, FXAA (the spec's level 3)
+    expect(low).toMatchObject({ halfRes: true, samples: 8, denoiseSamples: 4, antialias: 'fxaa' });
+    expect(high).toMatchObject({
+      halfRes: false,
+      samples: 16,
+      denoiseSamples: 8,
+      antialias: 'smaa',
+    });
+    for (const s of [low, high]) {
+      // a room-scale reach in metres, and a subtle strength
+      expect(s.radius).toBeGreaterThanOrEqual(0.5);
+      expect(s.radius).toBeLessThanOrEqual(1);
+      expect(s.intensity).toBeGreaterThan(1);
+      expect(s.intensity).toBeLessThanOrEqual(2.5);
+      expect(s.distanceFalloff).toBeLessThanOrEqual(1);
+    }
+    expect(high.samples).toBeGreaterThan(low.samples);
+    expect(high.radius).toBeGreaterThanOrEqual(low.radius);
   });
 });
 

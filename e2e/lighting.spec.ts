@@ -14,6 +14,7 @@ import {
   pickOpening,
   pickObject,
   drawChain,
+  openLighting,
 } from './helpers';
 
 const lighting = (page: Page) => page.evaluate(() => window.__RP_TEST__.lighting());
@@ -803,4 +804,49 @@ test('a box shadow starts at the box base, with no lit gap between them', async 
   expect(lit!).toBeGreaterThan(40);
   for (const v of near)
     expect(v, `floor next to the box base: ${near.join(', ')}`).toBeLessThan(lit! * 0.25);
+});
+
+test('quality 3 and up draw ambient occlusion: a room corner darkens, the open floor and the background do not', async ({
+  page,
+}) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  const setQuality = async (q: '2' | '3' | '4') => {
+    await openLighting(page);
+    await page.getByTestId('quality').selectOption(q);
+    await page.mouse.move(1, 1);
+  };
+  // the normal view, drawn once more: floor 100 mm in from the north-west inner corner, the
+  // middle of the floor, and a point well above the room that shows the background
+  const probe = async () =>
+    (await page.evaluate((pts) => window.__RP_TEST__.viewProbe(pts), [
+      [INNER.west + 100, 0, INNER.north + 100],
+      [3000, 0, 2750],
+      [200, 3000, 200],
+    ] as [number, number, number][]))!;
+
+  await setQuality('2');
+  await expect.poll(async () => (await lighting(page)).ao).toBe('none');
+  const flat = await probe();
+
+  await setQuality('3');
+  await expect.poll(async () => (await lighting(page)).ao).toBe('low');
+  expect((await lighting(page)).aoAntialias).toBe('fxaa');
+  const low = await probe();
+  const [corner2, middle2] = flat.lum;
+  const [corner3, middle3] = low.lum;
+  expect(corner3!, `corner ${corner2} -> ${corner3}`).toBeLessThan(corner2! * 0.92);
+  expect(Math.abs(middle3! - middle2!), `middle ${middle2} -> ${middle3}`).toBeLessThan(4);
+  // the theme background still shows, untouched by tone mapping or occlusion
+  low.rgb[2]!.forEach((c, i) => expect(Math.abs(c - flat.rgb[2]![i]!)).toBeLessThanOrEqual(2));
+
+  await setQuality('4');
+  await expect.poll(async () => (await lighting(page)).ao).toBe('high');
+  expect((await lighting(page)).aoAntialias).toBe('smaa');
+  expect((await probe()).lum[0]!).toBeLessThan(corner2! * 0.92);
+
+  // back to the plain render: the composer is gone and the corner reads as before
+  await setQuality('2');
+  await expect.poll(async () => (await lighting(page)).ao).toBe('none');
+  expect(Math.abs((await probe()).lum[0]! - corner2!)).toBeLessThan(3);
 });

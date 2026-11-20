@@ -23,3 +23,12 @@ export const sceneProbe: { get: (() => RootState) | null } = {
 
 /** The rendered group of each lamp (fixture and light), so the 3D view can pick and measure them. */
 export const lampGroups = new Map<Id, Object3D>();
+
+/**
+ * The ambient occlusion the 3D view is drawing: `none` until a composer has rendered a frame with
+ * it, then its variant and the anti-aliasing pass after it. Read by the test hook.
+ */
+export const aoState: { level: 'none' | 'low' | 'high'; antialias: 'fxaa' | 'smaa' | null } = {
+  level: 'none',
+  antialias: null,
+};
