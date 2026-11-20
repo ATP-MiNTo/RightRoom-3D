@@ -30,7 +30,7 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   in the plan and the 3D view. Compare mode draws another design of the room over the active one,
   see-through, with an opacity slider (50% by default), in 2D and 3D; it is not saved. On a phone
   the sidebar switches and compares designs per room.
-  [#34](https://github.com/ATP-MiNTo/RightRoom-3D/pull/34)
+  [#35](https://github.com/ATP-MiNTo/RightRoom-3D/pull/35)
 
 ## [0.5.1] - 2026-11-19
 
