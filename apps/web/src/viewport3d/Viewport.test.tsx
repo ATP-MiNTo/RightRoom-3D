@@ -19,7 +19,7 @@ vi.mock('./ObjectMesh', () => ({ ObjectMesh: () => null }));
 vi.mock('./MoveObject3d', () => ({ MoveObject3d: () => null }));
 vi.mock('./MoveLamp3d', () => ({ MoveLamp3d: () => null }));
 vi.mock('./geometryClient', () => ({ startGeometry: () => () => undefined }));
-vi.mock('./cameraRig', () => ({ frameCamera: vi.fn() }));
+vi.mock('./Cameras', () => ({ CameraControls: () => null, CameraFit: () => null }));
 vi.mock('../store/selectors', () => ({ useObjectIds: () => [] }));
 // stands in for the lazy effect composer chunk
 vi.mock('./AmbientOcclusion', () => ({
@@ -32,7 +32,7 @@ import Viewport from './Viewport';
 afterEach(() => {
   cleanup();
   invalidate.mockClear();
-  useUiStore.setState({ quality: 3 });
+  useUiStore.setState({ quality: 3, cameraMode: 'orbit' });
 });
 
 describe('Viewport', () => {
@@ -74,5 +74,29 @@ describe('Viewport', () => {
 
     act(() => useUiStore.setState({ quality: 2 }));
     expect(screen.queryByTestId('ao-composer')).toBeNull();
+  });
+
+  it('keeps the effect composer through camera mode changes', async () => {
+    useUiStore.setState({ quality: 4 });
+    render(<Viewport redrawKey="a" />);
+    const composer = await screen.findByTestId('ao-composer');
+    act(() => useUiStore.setState({ cameraMode: 'top' }));
+    expect(screen.getByTestId('ao-composer')).toBe(composer);
+    act(() => useUiStore.setState({ cameraMode: 'walk' }));
+    expect(screen.getByTestId('ao-composer')).toBe(composer);
+  });
+
+  it('can take focus, so the walk keys reach it', () => {
+    render(<Viewport redrawKey="a" />);
+    expect(canvas.props).toMatchObject({ tabIndex: 0, 'aria-label': '3D view' });
+  });
+
+  it('makes its camera with the up vector of the camera mode it opens in', () => {
+    render(<Viewport redrawKey="a" />);
+    expect(canvas.props!.camera).toMatchObject({ up: [0, 1, 0], fov: 50 });
+    cleanup();
+    useUiStore.setState({ cameraMode: 'top' });
+    render(<Viewport redrawKey="a" />);
+    expect(canvas.props!.camera).toMatchObject({ up: [0, 0, -1] });
   });
 });

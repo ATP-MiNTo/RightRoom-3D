@@ -93,7 +93,9 @@ export function MoveObject3d() {
     const cancel = () => finish()?.controller?.cancel();
 
     const onDoubleClick = (e: MouseEvent) => {
-      if (useUiStore.getState().tool !== 'select') return;
+      const { tool, cameraMode } = useUiStore.getState();
+      // walking, a double-click is part of looking around and arms nothing
+      if (tool !== 'select' || cameraMode === 'walk') return;
       const ray = castAt(e);
       const hit = pickObject(ray, objectGroups);
       if (!hit) return;

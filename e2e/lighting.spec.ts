@@ -850,3 +850,60 @@ test('quality 3 and up draw ambient occlusion: a room corner darkens, the open f
   await expect.poll(async () => (await lighting(page)).ao).toBe('none');
   expect(Math.abs((await probe()).lum[0]! - corner2!)).toBeLessThan(3);
 });
+
+test('ambient occlusion follows the top and walk cameras', async ({ page }) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await tool(page, 'select');
+  const setQuality = async (q: '2' | '3') => {
+    await openLighting(page);
+    await page.getByTestId('quality').selectOption(q);
+    await page.mouse.move(1, 1);
+    await expect.poll(async () => (await lighting(page)).ao).toBe(q === '2' ? 'none' : 'low');
+  };
+  const probe = async (pts: [number, number, number][]) =>
+    (await page.evaluate((p) => window.__RP_TEST__.viewProbe(p), pts))!.lum;
+  const mode = async () => (await page.evaluate(() => window.__RP_TEST__.camera()))?.mode;
+  // top: the floor 100 mm in from the north-west inner corner and the middle of the floor
+  const TOP: [number, number, number][] = [
+    [INNER.west + 100, 0, INNER.north + 100],
+    [3000, 0, 2750],
+  ];
+  // walk, standing against the west wall and facing east: the east wall just above the floor,
+  // and at eye height straight ahead
+  const WALK: [number, number, number][] = [
+    [INNER.east, 80, 2800],
+    [INNER.east, 1600, 2800],
+  ];
+
+  await setQuality('2');
+  await page.getByTestId('camera-top').click();
+  await expect.poll(mode).toBe('top');
+  const top2 = await probe(TOP);
+
+  await page.getByTestId('camera-walk').click();
+  await expect.poll(mode).toBe('walk');
+  const box = (await page.getByTestId('viewport3d').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.down('s');
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__RP_TEST__.camera()))!.position.x, {
+      timeout: 20_000,
+    })
+    .toBeLessThan(INNER.west + 251);
+  await page.keyboard.up('s');
+  const walk2 = await probe(WALK);
+
+  await setQuality('3');
+  expect(await mode()).toBe('walk');
+  const walk3 = await probe(WALK);
+  expect(walk3[0]!, `walk joint ${walk2[0]} -> ${walk3[0]}`).toBeLessThan(walk2[0]! * 0.92);
+  expect(Math.abs(walk3[1]! - walk2[1]!), `walk wall ${walk2[1]} -> ${walk3[1]}`).toBeLessThan(4);
+
+  await page.getByTestId('camera-top').click();
+  await expect.poll(mode).toBe('top');
+  expect((await lighting(page)).ao).toBe('low');
+  const top3 = await probe(TOP);
+  expect(top3[0]!, `top corner ${top2[0]} -> ${top3[0]}`).toBeLessThan(top2[0]! * 0.92);
+  expect(Math.abs(top3[1]! - top2[1]!), `top middle ${top2[1]} -> ${top3[1]}`).toBeLessThan(4);
+});
