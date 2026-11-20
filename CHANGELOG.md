@@ -13,6 +13,15 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- The plan can be exported as a PNG or PDF (Export, then Export plan, in the toolbar; desktop
+  only) on A4 or A3, at 1:20, 1:50, 1:100, 1:200 or fitted to the page, at 150 or 300 dpi. It
+  shows rooms with names and areas, walls, doors and windows with their symbols, a length on
+  every wall (room face or centre line, as the Lengths setting shows), the gaps and width of each
+  opening, the objects ticked "Include in plan export" from each room's active design, and
+  optionally ceiling heights and lamps, with a scale bar and a title block. A drawing too big for
+  the paper at the chosen scale is fitted, and the message says so. Export view saves the 3D view
+  as a PNG at 1920 x 1080, 3840 x 2160 or a custom size, without selection outlines.
+  [#38](https://github.com/ATP-MiNTo/RightRoom-3D/pull/38)
 - A project can be exported as one `.roomplan` file (Export in the Projects dialog, desktop only)
   and imported again, on this or another computer, with Import beside New project. The file holds
   the project, the library items and materials it uses (with their calibration settings) and every

@@ -28,6 +28,7 @@ import { selectQuality, useUiStore } from '../store/uiStore';
 import { useLightView } from '../store/variants';
 import { useCasterStore } from './casterStore';
 import { HIGHLIGHT_COLOURS } from './highlight';
+import { CAPTURE_HIDE } from './ViewCapture';
 import { FIXTURES, fixtureGeometry } from './lampFixtures';
 import {
   CONE_VERTICES,
@@ -95,7 +96,12 @@ function BeamCone({
     invalidate();
   }, [geometry, beam, tilt, invalidate]);
   return (
-    <lineSegments geometry={geometry} frustumCulled={false} raycast={() => undefined}>
+    <lineSegments
+      geometry={geometry}
+      frustumCulled={false}
+      raycast={() => undefined}
+      userData={{ [CAPTURE_HIDE]: true }}
+    >
       <lineBasicMaterial color={HIGHLIGHT_COLOURS[1]} transparent opacity={0.8} />
     </lineSegments>
   );

@@ -18,6 +18,7 @@ import { useUiStore } from '../store/uiStore';
 import { useObjectView } from '../store/variants';
 import { GHOST_RENDER_ORDER, ghostObjects, makeGhost, noRaycast, releaseGhost } from './ghost';
 import { GlbPart } from './GlbPart';
+import { CAPTURE_HIDE, SELECTION_TINT } from './ViewCapture';
 import { HIGHLIGHT_COLOURS, HIGHLIGHT_EMISSIVE, highlightOf, type Highlight } from './highlight';
 import { mirrorScale, objectEuler } from './objectTransform';
 import { partGeometry } from './partGeometry';
@@ -88,6 +89,7 @@ const PartMesh = memo(function PartMesh({
               roughness={material ? material.roughness : DEFAULT_PART_ROUGHNESS}
               emissive={highlight ? HIGHLIGHT_COLOURS[highlight] : '#000000'}
               emissiveIntensity={HIGHLIGHT_EMISSIVE[highlight]}
+              userData={{ [SELECTION_TINT]: highlight !== 0 }}
             />
           </mesh>
         )
@@ -127,7 +129,12 @@ function Outline({ id, highlight }: { id: Id; highlight: 1 | 2 }) {
   if (!geometry) return null;
   const [cx, cy, cz] = key.split(',').map((n) => toMetres(Number(n)));
   return (
-    <lineSegments geometry={geometry} position={[cx!, cy!, cz!]} raycast={() => undefined}>
+    <lineSegments
+      geometry={geometry}
+      position={[cx!, cy!, cz!]}
+      raycast={() => undefined}
+      userData={{ [CAPTURE_HIDE]: true }}
+    >
       <lineBasicMaterial color={HIGHLIGHT_COLOURS[highlight]} />
     </lineSegments>
   );

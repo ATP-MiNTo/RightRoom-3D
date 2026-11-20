@@ -43,6 +43,15 @@ export class FrameGuard {
     this.cooldownFrom = true;
   }
 
+  /**
+   * Forgets the window and the last frame time but keeps a cooldown, so the interval around a
+   * pause (a screenshot render) never counts as a slow frame.
+   */
+  restart(): void {
+    this.clear();
+    this.last = -1;
+  }
+
   /** Forgets everything, including the last frame time. */
   reset(): void {
     this.clear();

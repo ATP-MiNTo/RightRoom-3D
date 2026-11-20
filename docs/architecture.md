@@ -134,7 +134,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Openings                  | [openings.md](features/openings.md)                                   | Partial | Doors and windows with per-kind settings, symbols, 3D shapes, gaps and floor swing areas.|
 | Ceilings and bulkheads    | [ceilings-and-bulkheads.md](features/ceilings-and-bulkheads.md)       | Partial | Flat rectangular sections with bulkheads between heights, edited per room from its panel. |
 | Wall snapping             | [wall-snapping.md](features/wall-snapping.md)                         | Built   | Wall drawing snaps to corners, midpoints, guides and wall points, with a distance label. |
-| Plan view                 | [plan-view.md](features/plan-view.md)                                 | Built   | SVG plan, view transform, tools, selection, measure, wall-drawing snap.                  |
+| Plan view                 | [plan-view.md](features/plan-view.md)                                 | Built   | SVG plan, view transform, tools, selection, measure, wall-drawing snap, PNG and PDF plan export. |
 | Objects                   | [objects.md](features/objects.md)                                     | Built   | Parametric parts, presets, resize rules, mirror, groups, lock, hide, clearance.          |
 | Object snapping           | [object-snapping.md](features/object-snapping.md)                     | Built   | Drag-time helpers: surface, edge, guides, grid, collision, clearance.                    |
 | Items panel               | [items-panel.md](features/items-panel.md)                             | Built   | Properties and Items tabs; every object as a row, with range selection.                 |
@@ -142,7 +142,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Materials                 | [materials.md](features/materials.md)                                 | Built   | Global material library: colour fills and calibrated photo materials (upload, calibration popup, real-scale textures), applied to wall faces, floors, ceiling sections, objects and parts. WebP textures, no KTX2 yet. |
 | GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                          |
 | 3D maker                  | [maker.md](features/maker.md)                                         | Built   | Boxes, cylinders and spheres with subtract, baked to a GLB library item.                |
-| 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with library colours and real-scale textures. |
+| 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit view of walls, floors, ceilings and objects with library colours and real-scale textures; PNG screenshot. |
 | Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | Lamps, Environment light switch, sun, moon and window sky light from the site, moods, quality levels 1 to 5. No window source entities or AO. |
 | Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, the geometry worker pipeline and the calibration worker.         |
 | Layout                    | [layout.md](features/layout.md)                                       | Built   | Default, Full screen, Split and Overlay modes; floating Properties. Stored per device. |
@@ -153,5 +153,5 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 
 Not built yet, with no doc until work starts: window light
-sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, PNG and PDF export, storage warnings, offline install, and
+sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, storage warnings, offline install, and
 the phase 2 converter.

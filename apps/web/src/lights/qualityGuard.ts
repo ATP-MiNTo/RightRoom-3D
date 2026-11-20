@@ -10,6 +10,8 @@ const guard = new FrameGuard();
  */
 let manual = import.meta.env.VITE_E2E === '1';
 let fakeNow = 0;
+/** Open pauses (screenshot captures); frames are ignored while any is open. */
+let paused = 0;
 
 function feed(now: number, busy: boolean): void {
   const s = useUiStore.getState();
@@ -22,7 +24,23 @@ function feed(now: number, busy: boolean): void {
  * when the previous frame ended (see `createFrameBusy`).
  */
 export function onRenderedFrame(now: number, busy: boolean): void {
-  if (!manual) feed(now, busy);
+  if (!manual && paused === 0) feed(now, busy);
+}
+
+/**
+ * Stops real frames reaching the guard, for a screenshot render that resizes the canvas and takes
+ * far longer than a normal frame. The returned function ends the pause (once) and restarts the
+ * guard's window, so the long interval is never measured.
+ */
+export function pauseQualityGuard(): () => void {
+  paused++;
+  let open = true;
+  return () => {
+    if (!open) return;
+    open = false;
+    paused--;
+    guard.restart();
+  };
 }
 
 /**

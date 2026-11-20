@@ -7,6 +7,7 @@ import {
   type Mesh,
   type MeshStandardMaterial,
 } from 'three';
+import type { PlanExportOptions } from '../export/planExport';
 import { flushSave, isBootstrapDone } from './bootstrap';
 import { readDeviceSignals } from './deviceCheck';
 import { pickStartQuality } from '../lights/deviceCheck';
@@ -262,6 +263,30 @@ export function installTestHooks(): void {
     deviceCheck: () => {
       const signals = readDeviceSignals();
       return { signals, level: pickStartQuality(signals) };
+    },
+    /**
+     * The plan export's SVG for the current project, with the dialog's defaults (PNG, A4, 1:50,
+     * 150 dpi, the current Lengths setting) unless overridden; null when there is nothing to draw.
+     */
+    planExportSvg: async (options: Partial<PlanExportOptions> = {}): Promise<string | null> => {
+      const { preparePlanExport } = await import('../export/planExport');
+      const { project, derived } = useProjectStore.getState();
+      const prepared = preparePlanExport(
+        project,
+        derived,
+        {
+          format: 'png',
+          paper: 'A4',
+          scale: 50,
+          dpi: 150,
+          ceilings: false,
+          lamps: false,
+          lengthMode: useUiStore.getState().lengthMode,
+          ...options,
+        },
+        new Date(),
+      );
+      return prepared?.svg ?? null;
     },
     /** True once the app has mounted and keyboard shortcuts are listening. */
     ready: () => isBootstrapDone() && shortcutsInstalled(),

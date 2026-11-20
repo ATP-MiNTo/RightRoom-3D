@@ -202,6 +202,7 @@ interface RpHooks {
   setPlanOrigin: (x: number, y: number) => void;
   getWallSnap: () => { kind: string; point: { x: number; y: number }; targetId?: string } | null;
   flushSave: () => Promise<void>;
+  planExportSvg: (options?: Record<string, unknown>) => Promise<string | null>;
   ready: () => boolean;
   bootstrapped: () => boolean;
 }
@@ -395,6 +396,13 @@ export async function pickOpening(page: Page, kind: string) {
   await openMenu(page, `${family}-menu`, `${family}-panel`);
   await page.getByTestId(`opening-kind-${kind}`).click();
   await expect(page.getByTestId(`${family}-panel`)).toBeHidden();
+}
+
+/** Opens the toolbar's Export menu and picks Export plan or Export view. */
+export async function openExport(page: Page, kind: 'plan' | 'view') {
+  await openMenu(page, 'export-menu', 'export-menu-panel');
+  await page.getByTestId(`export-${kind}`).click();
+  await expect(page.getByTestId('export-dialog')).toBeVisible();
 }
 
 /** Picks an item of the toolbar's Object menu: a preset id (`box`, `cabinet`, ...), `library` or `glb`. */

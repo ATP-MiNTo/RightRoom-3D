@@ -1081,6 +1081,21 @@ fieldset {
 .dialog li span {
   flex: 1;
 }
+.export-dialog {
+  width: min(420px, calc(100vw - 32px));
+}
+.export-dialog .field {
+  grid-template-columns: 8em 1fr;
+}
+.export-dialog .hint {
+  font-size: 0.9em;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
 .warn {
   color: var(--warn-text);
 }

@@ -11,6 +11,7 @@ import { canUndoAt } from '../store/history';
 import { HoverMenu } from './HoverMenu';
 import { HistoryMenu } from './HistoryMenu';
 import { EnvironmentMenu, LightingMenu } from './LightingMenu';
+import { ExportMenu } from './ExportMenu';
 import { ObjectMenu } from './ObjectMenu';
 import { OpeningMenu } from './OpeningMenu';
 import { ThemeSwitch } from './ThemeSwitch';
@@ -98,6 +99,7 @@ export function Toolbar({
         >
           Log
         </button>
+        <ExportMenu />
       </div>
       {historyLog &&
         // A dialog, so it lives outside the toolbar's markup.

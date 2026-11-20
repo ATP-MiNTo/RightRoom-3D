@@ -6,9 +6,9 @@ Status: Built. PRD: [Objects](../PRD.md#objects). Related: [object-snapping.md](
 
 An object is a set of parts placed in a room, in the room's active design (see [rooms.md](rooms.md)): objects of the room's other designs are not drawn, listed, selectable or snapped to, except as the see-through ghost of compare mode. Its size is the union of its part boxes. Presets: Box, Cylinder, L-shape, Panel, Wedge (the PRD primitives), Cabinet (800 x 600 x 720 with carcass, two split doors, four legs and a top), Shelf, Column (300 x 2700) and Beam (200 x 200 x 3000). Typed W, D or H resizes each part through its per-axis rule. The parts tree lists parts with their extents, and a part inspector edits size, position and rules.
 
-Objects can be swivelled (steps of 1, 15 or 90 degrees, or typed), tilted front to back, pivoted side to side, raised off the floor with an elevation, mirrored, duplicated (+100 mm in x), grouped (Ctrl+G) and ungrouped (Ctrl+Shift+G), aligned (multi-select, min, centre or max on x or z), locked, hidden, renamed, and given a front clearance. "Include in plan export" is stored and tickable.
+Objects can be swivelled (steps of 1, 15 or 90 degrees, or typed), tilted front to back, pivoted side to side, raised off the floor with an elevation, mirrored, duplicated (+100 mm in x), grouped (Ctrl+G) and ungrouped (Ctrl+Shift+G), aligned (multi-select, min, centre or max on x or z), locked, hidden, renamed, and given a front clearance. "Include in plan export" decides whether the object is drawn in the plan export (see [plan-view.md](plan-view.md)).
 
-Differences from the PRD: no part add, delete or reorder; no box selection; clearance has no UI for back, left and right; "Include in plan export" has no consumer.
+Differences from the PRD: no part add, delete or reorder; no box selection; clearance has no UI for back, left and right.
 
 ## Data model
 
@@ -100,7 +100,7 @@ Web UI:
 ## Known gaps and decisions
 
 - Left and right clearance have no UI: the inspector sets only the front value (and writes back, left and right as 0). All four sides are stored and drawn.
-- `includeInPlanExport` is stored and tickable but unused, because no plan export exists.
+- `includeInPlanExport` is read only by the plan export (`exportedObjects` in [exportPlan.ts](../../apps/web/src/plan2d/exportPlan.ts)); the plan and 3D views ignore it. A group member is drawn by its own flag.
 - Part rotation is stored and applied in 3D, but `partBox` ignores it, so sizes, resize, drill-in and clearance ignore it.
 - Kind "platform" is never created. Column and beam sizes and the beam height (2500) are fixed numbers, not the ceiling height.
 - `Part.materialId` is the part's library material (see [materials.md](materials.md)); the 3D view draws its colour and roughness, or its textures for a photo material. `partGeometry` gives every parametric shape metre-based UVs (1 UV unit = 1 m, as on walls and floors): box faces span their real width and height, a cylinder side spans its circumference by its height and its caps their diameter, and the extruded L-shape and wedge already used metres. A calibrated texture therefore tiles at its real size on objects too. Applying to an object sets it on every part in one commit ("Set object material"), skips locked objects, and leaves imported mesh parts alone: they keep their embedded materials. The plan view ignores materials. A library copy keeps `materialId` through `PartTemplate`, so it refers to the global library by id.

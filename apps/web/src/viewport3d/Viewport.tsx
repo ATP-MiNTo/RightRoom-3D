@@ -13,6 +13,7 @@ import { MoveLamp3d } from './MoveLamp3d';
 import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
 import { QualityGuard } from './QualityGuard';
+import { ViewCapture } from './ViewCapture';
 import { startGeometry } from './geometryClient';
 import { applyGhostOpacity } from './ghost';
 import { frameCamera } from './cameraRig';
@@ -112,6 +113,7 @@ export default function Viewport({
     >
       <Background />
       <QualityGuard />
+      <ViewCapture />
       <Scene redrawKey={redrawKey} editable={editable} />
       <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />
     </Canvas>
