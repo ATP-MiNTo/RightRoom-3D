@@ -4,7 +4,7 @@ Status: Built. PRD: [Objects](../PRD.md#objects). Related: [app-shell.md](app-sh
 
 ## Purpose
 
-The Properties module has two tabs: Properties (the editor for the selection, as before) and Items. Items lists every object in the project as a row, whatever the plan or the 3D view shows, so an object can be found and selected without hunting for it in either view. Groups are expandable rows that list their members. The selection is the shared UI selection: choosing rows selects the same objects on the plan and in 3D, and the Properties tab then shows them (one object, or the multi-object panel). Once items are selected, they are moved in the 3D view (see [viewport-3d.md](viewport-3d.md)) or on the plan.
+The Properties module has two tabs: Properties (the editor for the selection, as before) and Items. Items lists every object of the rooms' active designs (and every object outside a room) as a row, hidden ones included; objects of a room's other designs are left out, as in the plan and 3D view (see [rooms.md](rooms.md)), so an object can be found and selected without hunting for it in either view. Groups are expandable rows that list their members. The selection is the shared UI selection: choosing rows selects the same objects on the plan and in 3D, and the Properties tab then shows them (one object, or the multi-object panel). Once items are selected, they are moved in the 3D view (see [viewport-3d.md](viewport-3d.md)) or on the plan.
 
 The Library panel, when open, stays above the tabs. The PRD has no object list; this is an addition.
 

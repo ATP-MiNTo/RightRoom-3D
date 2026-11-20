@@ -22,6 +22,7 @@ import { extentOf, isLeaning } from '../objects/transform';
 import { placeObjects } from '../objects/actions';
 import { useDragStore } from '../store/dragStore';
 import type { Derived } from '../store/derived';
+import { inActiveVariant } from '../store/variants';
 
 interface Info {
   id: Id;
@@ -165,7 +166,8 @@ export function beginDrag(
   const index = new AabbGridIndex();
   const placed = new Map<Id, PlacedItem & { top: number }>();
   for (const o of Object.values(p.objects)) {
-    if (o.childObjectIds || moving.has(o.id)) continue;
+    // objects of a room's other designs are not drawn, so they are no snap or collision target
+    if (o.childObjectIds || moving.has(o.id) || !inActiveVariant(p.rooms, o)) continue;
     const info = infoOf(p, o.id);
     if (!info) continue;
     const item = itemOf(info, o.position, true);

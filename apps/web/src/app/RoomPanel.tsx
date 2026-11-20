@@ -16,6 +16,7 @@ import {
 import { LengthField, TextField } from './fields';
 import { MaterialPicker } from './MaterialPicker';
 import { CheckWithHint, HintGroup, hintIdFor } from './InfoHint';
+import { CompareControls, DesignSwitcher } from './VariantControls';
 
 function CeilingSections({ roomId, inner }: { roomId: Id; inner: { x: number; y: number }[] }) {
   const ceilings = useProjectStore((s) => s.project.ceilings);
@@ -105,6 +106,7 @@ export const RoomPanel = memo(function RoomPanel({ id }: { id: Id }) {
         testId="room-name"
         onCommit={(name) => renameRoom(id, name)}
       />
+      <DesignSwitcher roomId={id} />
       <RoomMaterials roomId={id} />
       {derived && (
         <>
@@ -131,6 +133,7 @@ export const RoomPanel = memo(function RoomPanel({ id }: { id: Id }) {
           {open && <CeilingSections roomId={id} inner={derived.inner} />}
         </>
       )}
+      <CompareControls roomId={id} />
       {size && (
         <HintGroup title="Room size" hint="room-size">
           <p className="hint">From the walls</p>

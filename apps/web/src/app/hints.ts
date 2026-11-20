@@ -55,6 +55,13 @@ export const HINTS = {
   'room-ceiling-height': `The flat height that covers most of this room's ceiling, from ${CEILING_RANGE}; changing it leaves steps of other heights alone.`,
   'room-ceiling-sections':
     'Lists the ceiling sections that overlap this room, so you can edit each height or draw a new step inside the room.',
+  'room-design':
+    'Each room can hold several designs with their own furniture, lamps, floor and wall colours; the walls, windows and ceilings are shared.',
+  'room-design-name': 'The name of the design shown, for example "Design B".',
+  'room-compare':
+    'Draws another design of this room over the one shown, see-through, in the plan and the 3D view; it is not saved.',
+  'room-compare-opacity':
+    'How solid the compared design looks, from 0 (invisible) to 100 percent (fully solid).',
   'room-size':
     'Measured between the room-side faces of the walls, so it changes when you edit the walls; it cannot be typed here.',
 

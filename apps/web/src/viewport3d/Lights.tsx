@@ -19,6 +19,7 @@ import {
 import { useProjectStore } from '../store/projectStore';
 import { useEnvLight, useLightIds } from '../store/selectors';
 import { selectQuality, useUiStore } from '../store/uiStore';
+import { inActiveVariant } from '../store/variants';
 import { useCasterStore } from './casterStore';
 import { LampMesh } from './LampMesh';
 import {
@@ -132,6 +133,7 @@ function ShadowQuality() {
  */
 function CasterSelector({ sunMoon }: { sunMoon: number }) {
   const lights = useProjectStore((s) => s.project.lights);
+  const rooms = useProjectStore((s) => s.project.rooms);
   const quality = useUiStore(selectQuality);
   const controls = useThree((s) => s.controls) as {
     target: { x: number; y: number; z: number };
@@ -156,6 +158,8 @@ function CasterSelector({ sunMoon }: { sunMoon: number }) {
       const strength = lampIntensity(l);
       // an LED strip is an area light, which cannot cast shadows
       if (strength <= 0 || l.kind === 'strip') continue;
+      // a lamp of a room's other design is not in the scene
+      if (!inActiveVariant(rooms, l)) continue;
       candidates.push({
         id: l.id,
         strength,
@@ -169,7 +173,7 @@ function CasterSelector({ sunMoon }: { sunMoon: number }) {
     previous.current = next;
     useCasterStore.setState({ ids: next });
     invalidate();
-  }, [lights, quality, sunMoon, controls, moved, invalidate]);
+  }, [lights, rooms, quality, sunMoon, controls, moved, invalidate]);
   return null;
 }
 
@@ -194,6 +198,7 @@ export function Lights() {
   const rig = useSkyRig();
   const bounds = useBounds();
   const ids = useLightIds();
+  const comparing = useUiStore((s) => Object.keys(s.compare).length > 0);
 
   return (
     <>
@@ -209,6 +214,7 @@ export function Lights() {
       {ids.map((id) => (
         <LampMesh key={id} id={id} />
       ))}
+      {comparing && ids.map((id) => <LampMesh key={`ghost-${id}`} id={id} ghost />)}
       <CasterSelector sunMoon={(rig.sun.active ? 1 : 0) + (rig.moon.active ? 1 : 0)} />
       <ShadowQuality />
       <ProbeBridge />

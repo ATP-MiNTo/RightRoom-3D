@@ -751,6 +751,16 @@ footer {
   stroke: var(--ink);
   stroke-width: calc(var(--px) * 2px);
 }
+/* compare mode: another design of the room, drawn over the active one at the slider's opacity */
+.object.ghost {
+  fill: color-mix(in srgb, var(--accent) 30%, var(--panel));
+  stroke: var(--accent);
+  stroke-dasharray: calc(var(--px) * 4px);
+}
+.object-ghost,
+.lamp-ghost {
+  pointer-events: none;
+}
 .clearance {
   fill: color-mix(in srgb, var(--accent) 12%, transparent);
   stroke: var(--accent);
@@ -1075,6 +1085,19 @@ fieldset {
   color: var(--warn-text);
 }
 
+.variant-controls,
+.compare-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+.variant-controls .button-row,
+.compare-controls .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .room-section {
   margin: 6px 0;
   padding: 4px 0;
@@ -1545,6 +1568,17 @@ fieldset {
 }
 .phone-drawer-label {
   min-width: 6em;
+}
+.phone-designs,
+.phone-room-designs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.phone-designs select,
+.phone-designs input[type='range'] {
+  min-width: 0;
+  max-width: 100%;
 }
 .phone-view {
   position: relative;

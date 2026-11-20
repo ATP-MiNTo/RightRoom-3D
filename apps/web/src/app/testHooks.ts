@@ -15,6 +15,7 @@ import { shortcutsInstalled } from './shortcuts';
 import { lampClientPoint } from '../viewport3d/MoveLamp3d';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
+import { ghostMaterials, ghostObjects } from '../viewport3d/ghost';
 import { lampLights, sceneProbe, skyLights } from '../viewport3d/lightRegistry';
 import { glassGroupsInfo, materialGroupsInfo } from '../viewport3d/LevelGeometry';
 import { meshCache } from '../viewport3d/meshCache';
@@ -174,6 +175,45 @@ export function installTestHooks(): void {
           });
       });
       return out;
+    },
+    /**
+     * Designs and compare mode as drawn: the compare choices and opacity (session state), the
+     * objects and lamps the plan draws as themselves and as ghosts (with the ghost's SVG opacity),
+     * the objects and lamps in the 3D scene, and every 3D ghost object with its materials'
+     * opacity, transparency, depth write and whether any mesh casts a shadow.
+     */
+    variantView: () => {
+      const ui = useUiStore.getState();
+      const plan = document.querySelector('[data-testid="plan"]');
+      const ids = (sel: string) =>
+        [...(plan?.querySelectorAll(sel) ?? [])].map((el) => el.getAttribute('data-id') ?? '');
+      const planGhosts = [...(plan?.querySelectorAll('[data-ghost]') ?? [])].map((el) => ({
+        kind: el.getAttribute('data-ghost'),
+        id: (el.getAttribute('data-testid') ?? '').replace(/^ghost-(object|light)-/, ''),
+        opacity: Number(el.getAttribute('opacity')),
+      }));
+      const sceneGhosts = [...ghostObjects].map(([id, g]) => {
+        const mats: { opacity: number; transparent: boolean; depthWrite: boolean }[] = [];
+        let casts = false;
+        g.traverse((o) => {
+          const m = (o as Mesh).material as MeshStandardMaterial | undefined;
+          if ((o as Mesh).isMesh && o.castShadow) casts = true;
+          if (m && 'opacity' in m)
+            mats.push({ opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite });
+        });
+        return { id, materials: mats, castShadow: casts };
+      });
+      return {
+        compare: { ...ui.compare },
+        opacity: ui.compareOpacity,
+        planObjects: ids('[data-kind="object"]'),
+        planLights: ids('[data-kind="light"]'),
+        planGhosts,
+        sceneObjects: [...objectGroups.keys()],
+        sceneLamps: [...lampLights.keys()],
+        sceneGhosts,
+        ghostMaterialOpacities: [...new Set([...ghostMaterials].map((m) => m.opacity))],
+      };
     },
     /** World bounding box of a rendered object, in mm. */
     objectBox: (id: string) => {

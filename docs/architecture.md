@@ -130,7 +130,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads, a jump menu, and a log with Revert and Restore. |
 | Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                                    |
 | Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, grow side, trim, delete.                   |
-| Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids, selectable and renamable. No variant UI. |
+| Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids, selectable and renamable, with design variants and compare mode. |
 | Openings                  | [openings.md](features/openings.md)                                   | Partial | Doors and windows with per-kind settings, symbols, 3D shapes, gaps and floor swing areas.|
 | Ceilings and bulkheads    | [ceilings-and-bulkheads.md](features/ceilings-and-bulkheads.md)       | Partial | Flat rectangular sections with bulkheads between heights, edited per room from its panel. |
 | Wall snapping             | [wall-snapping.md](features/wall-snapping.md)                         | Built   | Wall drawing snaps to corners, midpoints, guides and wall points, with a distance label. |
@@ -153,5 +153,5 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 
 Not built yet, with no doc until work starts: window light
-sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, variants UI and compare, project zip export and import, PNG and PDF export, storage warnings, offline install, and
+sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, project zip export and import, PNG and PDF export, storage warnings, offline install, and
 the phase 2 converter.

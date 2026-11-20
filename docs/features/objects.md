@@ -4,7 +4,7 @@ Status: Built. PRD: [Objects](../PRD.md#objects). Related: [object-snapping.md](
 
 ## Purpose
 
-An object is a set of parts placed in a room. Its size is the union of its part boxes. Presets: Box, Cylinder, L-shape, Panel, Wedge (the PRD primitives), Cabinet (800 x 600 x 720 with carcass, two split doors, four legs and a top), Shelf, Column (300 x 2700) and Beam (200 x 200 x 3000). Typed W, D or H resizes each part through its per-axis rule. The parts tree lists parts with their extents, and a part inspector edits size, position and rules.
+An object is a set of parts placed in a room, in the room's active design (see [rooms.md](rooms.md)): objects of the room's other designs are not drawn, listed, selectable or snapped to, except as the see-through ghost of compare mode. Its size is the union of its part boxes. Presets: Box, Cylinder, L-shape, Panel, Wedge (the PRD primitives), Cabinet (800 x 600 x 720 with carcass, two split doors, four legs and a top), Shelf, Column (300 x 2700) and Beam (200 x 200 x 3000). Typed W, D or H resizes each part through its per-axis rule. The parts tree lists parts with their extents, and a part inspector edits size, position and rules.
 
 Objects can be swivelled (steps of 1, 15 or 90 degrees, or typed), tilted front to back, pivoted side to side, raised off the floor with an elevation, mirrored, duplicated (+100 mm in x), grouped (Ctrl+G) and ungrouped (Ctrl+Shift+G), aligned (multi-select, min, centre or max on x or z), locked, hidden, renamed, and given a front clearance. "Include in plan export" is stored and tickable.
 
@@ -22,7 +22,7 @@ Differences from the PRD: no part add, delete or reorder; no box selection; clea
 
 Schema:
 
-- [types.ts](../../packages/schema/src/types.ts), [zod.ts](../../packages/schema/src/zod.ts), [integrity.ts](../../packages/schema/src/integrity.ts) - object to room (an absent `roomId` is valid, an unknown one is an error), part to object, child ids.
+- [types.ts](../../packages/schema/src/types.ts), [zod.ts](../../packages/schema/src/zod.ts), [integrity.ts](../../packages/schema/src/integrity.ts) - object to room (an absent `roomId` is valid, an unknown one is an error), object to variant (an unknown variant, a variant without a room and a variant of another room are errors), part to object, child ids.
 
 Geometry:
 
@@ -59,10 +59,11 @@ Web UI:
 6. Duplicate: fresh part and object ids; copies keep `libraryItemId` and `linkMode`; `locked` is reset; groups duplicate their members.
 7. Mirror: `mirrorObject` toggles `mirrorX` on the object only. 3D (`ObjectMesh`), plan clearance (`planClearance`) and part drill-in (`partAtPoint`) read it.
 8. Lock: `updateObject` refuses position and rotation changes on locked objects; moves, rotates, resizes, part edits and deletes skip or refuse locked objects.
-9. Hide: hidden objects are not drawn in 2D or 3D, and not indexed for snapping.
+9. Hide: hidden objects are not drawn in 2D or 3D, and not indexed for snapping. Objects of a room's inactive design are treated the same way (`inActiveVariant` in [variants.ts](../../apps/web/src/store/variants.ts)), and are also left out of the Items panel and the lamp supports.
 10. Delete: `deleteObjects` expands a group to its members and deletes only the unlocked ones; the group object itself is never deleted directly. Groups left with fewer than 2 members dissolve and the survivor loses its `groupId`. If nothing unlocked is left (including a group whose members are all locked) it returns false with the locked message and changes nothing.
 11. Move in 3D: double-click an object in the 3D view to arm it, then drag it (see [viewport-3d.md](viewport-3d.md)); the plan drag controller does the work, so snapping, collisions and the single commit are the same as a drag on the plan.
 12. Lean and elevation: the inspector's Swivel, Tilt, Pivot and Elevation fields. `setLean(id, 'x'|'z', deg)` refuses a value outside [-90, 90] with a message; `setElevation(id, mm)` needs a whole number of mm, at most 10000 mm, and at least 0 unless the object leans (a group moves its members by the same amount and refuses to put one below the floor). "Rest on floor" (`restOnFloor`) sets the elevation so the lowest rotated point is at 0, in one commit. The inspector shows "Part of this object is below the floor" while `lowestPoint` is under -0.5 mm.
+13. Designs: `duplicateVariant` copies a design's objects with fresh object and part ids (groups keep their members through an id map) and `deleteVariant` deletes them with their parts; see [rooms.md](rooms.md).
 
 ## Rules and invariants
 
@@ -70,7 +71,7 @@ Web UI:
 - Minimum object size is 10 mm; part extents are at least 1 mm.
 - Lamps are not objects. A floor or table lamp stands on top of the highest object whose footprint holds its point (`supportHeightAt`, which reads the objects' boxes); it does not follow the object when the object moves later. Selection kind `light` shares the Delete, arrow and R keys in `shortcuts.ts` (R turns a lamp of any kind); see [environment-lighting.md](environment-lighting.md). Objects now cast and receive shadows (`ObjectMesh`, `GlbPart`).
 - Resize: stretch parts scale about the box; fixed parts keep their size and anchor, clamped if wider than the new extent; split-group members share the stretched span equally and keep their gaps; a split group with a fixed member falls back to a plain resize with a warning.
-- An object whose point is outside every room has no `roomId` or `variantId` key (both deleted, never undefined). `roomAt` returns null there; there is no first-room fallback. `reassignRooms` sets the room when a moved object or group centre lands in a room and deletes it when it lands outside every room.
+- An object in a room always carries that room's design in `variantId`: new and moved objects take the room's active design. An object whose point is outside every room has no `roomId` or `variantId` key (both deleted, never undefined). `roomAt` returns null there; there is no first-room fallback. `reassignRooms` sets the room when a moved object or group centre lands in a room and deletes it when it lands outside every room.
 - Groups: one level only, plain members only, same room (or all without a room), at most one group per member. Groups have no parts and draw no footprint of their own.
 - Mirror is object-level and never edits part data. A mirrored object leans the reflected way: 3D negates its pivot (`objectEuler`), so it is the reflection of the unmirrored one.
 - A leaning object uses a conservative box for the plan: the eight corners of the union box rotated by tilt and pivot about the origin, with the yaw applied afterwards. That box drives the collision outline (`footprintOBB`), the drag half extents, the stacking height range and the double-click hit test. An upright object behaves exactly as before.
@@ -81,7 +82,8 @@ Web UI:
 - [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, deleting groups with locked members, objects outside every room, default placement in an L-shaped room, rooms of moved objects, library items.
 - [tiltedExtent.test.ts](../../packages/geometry/src/tiltedExtent.test.ts) - the leaning box. [object-lean.spec.ts](../../e2e/object-lean.spec.ts) - the rendered box follows tilt, pivot and elevation; rest on floor.
 - [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - presets, part boxes, transform helpers, `canGroup` with and without rooms.
-- [schema.test.ts](../../packages/schema/src/schema.test.ts) - objects with and without `roomId` parse; integrity accepts a missing room and rejects an unknown one.
+- [schema.test.ts](../../packages/schema/src/schema.test.ts) - objects with and without `roomId` parse; integrity accepts a missing room and rejects an unknown one, and rejects an unknown variant, a variant without a room and a variant of another room.
+- [variants.test.ts](../../apps/web/src/store/variants.test.ts), [variants.spec.ts](../../e2e/variants.spec.ts) - objects per design, duplicate and delete of a design, no snapping to another design; see [rooms.md](rooms.md).
 - [components.test.tsx](../../apps/web/src/objects/components.test.tsx) - `PartsTree` and toolbar placement helpers.
 - Part UVs: [partGeometry.test.ts](../../apps/web/src/viewport3d/partGeometry.test.ts) ("part UVs are metres").
 - Materials: [surfaceMaterials.test.ts](../../apps/web/src/store/surfaceMaterials.test.ts) (object, part, group, locked, mesh), [MaterialPicker.test.tsx](../../apps/web/src/app/MaterialPicker.test.tsx) (object, part and multi-selection panels), [materials-apply.spec.ts](../../e2e/materials-apply.spec.ts).

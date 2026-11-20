@@ -17,6 +17,7 @@ import {
 } from '@rp/schema';
 import { roundMm } from '@rp/units';
 import { roomAt } from '../objects/actions';
+import { inActiveVariant } from '../store/variants';
 import { infoOf, wallFaceLines } from '../plan2d/objectDrag';
 import type { Derived } from '../store/derived';
 import { roomBaseHeight } from '../store/roomCeilings';
@@ -82,7 +83,7 @@ export function buildPlaceEnv(project: Project, derived: Derived): PlaceEnv {
   const supports = new Map<Id, Support>();
   const supportIndex = new AabbGridIndex();
   for (const o of Object.values(project.objects)) {
-    if (o.hidden || o.childObjectIds) continue;
+    if (o.hidden || o.childObjectIds || !inActiveVariant(project.rooms, o)) continue;
     const info = infoOf(project, o.id);
     if (!info) continue;
     const obb = footprintOBB(

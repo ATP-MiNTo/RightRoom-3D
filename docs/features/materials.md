@@ -28,7 +28,7 @@ Differences from the PRD and TECH_SPEC:
 - Materials are library-global, not part of `Project`, so `schemaVersion` is unchanged. A project only stores material ids, in fields that already existed:
   - wall face: `RoomVariant.faceMaterials["<wallId>:<left|right>"]` of the active variant of the room the face looks into (`faceKey`, `parseFaceKey`, `FaceSide` in [faces.ts](../../packages/schema/src/faces.ts));
   - floor: `RoomVariant.floorMaterialId` of the room's active variant;
-  - ceiling section: `CeilingSection.materialId`;
+  - ceiling section: `CeilingSection.materialId` (shared by every design of the room, like the ceiling itself; floor and wall-face materials are per design, see [rooms.md](rooms.md));
   - object or part: `Part.materialId` (applying to an object sets it on every part).
 - A missing key means "none / default"; the field is deleted, never set to `undefined`.
 - Dexie table `materials` (key `id`), added in database version 2 in [db.ts](../../apps/web/src/persistence/db.ts).

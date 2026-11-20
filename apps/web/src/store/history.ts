@@ -508,6 +508,48 @@ function ceilingTarget(patches: Patch[], inverse: Patch[], c: DescribeContext): 
   return null;
 }
 
+/**
+ * A design (variant) edit, recorded on its room as field `design` with design names: an add, a
+ * duplicate or a switch goes from the old active design to the new one, a delete from the deleted
+ * design to the one left active, and a rename from the old name to the new one. Rooms that appear
+ * or vanish with the edit (a wall change) are left to the other targets.
+ */
+function variantTarget(patches: Patch[], c: DescribeContext): Target | null {
+  const nameIn = (p: Project, id: Id | undefined): string | null =>
+    (id !== undefined && p.variants[id]?.name) || null;
+  const touched = new Map<Id, { removed?: Id; renamed?: Id }>();
+  for (const id of idsAt(patches, 'variants')) {
+    const a = c.before.variants[id];
+    const b = c.after.variants[id];
+    const v = b ?? a;
+    if (!v) continue;
+    const op = wholeChange(patches, 'variants', id);
+    if (op === 'remove') touched.set(v.roomId, { ...touched.get(v.roomId), removed: id });
+    else if (op === 'add') touched.set(v.roomId, { ...touched.get(v.roomId) });
+    else if (a && b && a.name !== b.name)
+      touched.set(v.roomId, { ...touched.get(v.roomId), renamed: id });
+  }
+  for (const id of idsAt(patches, 'rooms')) {
+    const a = c.before.rooms[id];
+    const b = c.after.rooms[id];
+    if (a && b && a.activeVariantId !== b.activeVariantId && !touched.has(id)) touched.set(id, {});
+  }
+  for (const [roomId, t] of touched) {
+    const a = c.before.rooms[roomId];
+    const b = c.after.rooms[roomId];
+    if (!a || !b) continue;
+    const base = { targetKind: 'room' as const, targetId: roomId, targetName: b.name };
+    if (t.renamed) {
+      const before = nameIn(c.before, t.renamed);
+      const after = nameIn(c.after, t.renamed);
+      return { ...base, field: 'design', before, after };
+    }
+    const before = t.removed ? nameIn(c.before, t.removed) : nameIn(c.before, a.activeVariantId);
+    return { ...base, field: 'design', before, after: nameIn(c.after, b.activeVariantId) };
+  }
+  return null;
+}
+
 function roomTarget(patches: Patch[], c: DescribeContext): Target | null {
   for (const id of idsAt(patches, 'rooms')) {
     const a = c.before.rooms[id];
@@ -542,6 +584,7 @@ export function describeEntry(
     wallTarget(patches, inverse, ctx) ??
     movedWallTarget(patches, ctx) ??
     openingTarget(patches, inverse, ctx) ??
+    variantTarget(patches, ctx) ??
     objectTarget(patches, inverse, ctx) ??
     lightTarget(patches, inverse, ctx) ??
     ceilingTarget(patches, inverse, ctx) ??

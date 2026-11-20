@@ -1,6 +1,12 @@
 import { useThree } from '@react-three/fiber';
 import { memo, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { BoxGeometry, EdgesGeometry, MathUtils, type Object3D } from 'three';
+import {
+  BoxGeometry,
+  EdgesGeometry,
+  MathUtils,
+  type MeshStandardMaterial,
+  type Object3D,
+} from 'three';
 import type { Id } from '@rp/schema';
 import { toMetres } from '@rp/units';
 import { unionBox } from '../objects/partBox';
@@ -9,6 +15,8 @@ import { materialColorHex, useMaterial } from '../store/materialStore';
 import { useProjectStore } from '../store/projectStore';
 import { useObject, usePart } from '../store/selectors';
 import { useUiStore } from '../store/uiStore';
+import { useObjectView } from '../store/variants';
+import { GHOST_RENDER_ORDER, ghostObjects, makeGhost, noRaycast, releaseGhost } from './ghost';
 import { GlbPart } from './GlbPart';
 import { HIGHLIGHT_COLOURS, HIGHLIGHT_EMISSIVE, highlightOf, type Highlight } from './highlight';
 import { mirrorScale, objectEuler } from './objectTransform';
@@ -22,7 +30,15 @@ export const objectGroups = new Map<Id, Object3D>();
 export const DEFAULT_PART_COLOUR = '#b9a58a';
 export const DEFAULT_PART_ROUGHNESS = 0.7;
 
-const PartMesh = memo(function PartMesh({ id, highlight }: { id: Id; highlight: Highlight }) {
+const PartMesh = memo(function PartMesh({
+  id,
+  highlight,
+  ghost = false,
+}: {
+  id: Id;
+  highlight: Highlight;
+  ghost?: boolean;
+}) {
   const part = usePart(id);
   const material = useMaterial(part?.materialId);
   const invalidate = useThree((s) => s.invalidate);
@@ -40,19 +56,30 @@ const PartMesh = memo(function PartMesh({ id, highlight }: { id: Id; highlight: 
   useEffect(() => () => geometry?.dispose(), [geometry]);
   if (!part) return null;
   const { position: p, rotation: r } = part;
+  const ghostRef = (m: MeshStandardMaterial | null) => {
+    if (!m) return;
+    makeGhost(m);
+    return () => releaseGhost(m);
+  };
   return (
     <group
       position={[toMetres(p.x), toMetres(p.y), toMetres(p.z)]}
       rotation={[MathUtils.degToRad(r.x), MathUtils.degToRad(r.y), MathUtils.degToRad(r.z)]}
     >
       {part.shape.kind === 'mesh' ? (
-        <GlbPart assetId={part.shape.assetId} size={part.shape.size} />
+        <GlbPart assetId={part.shape.assetId} size={part.shape.size} ghost={ghost} />
       ) : (
         geometry && (
-          <mesh geometry={geometry} castShadow receiveShadow>
+          <mesh
+            geometry={geometry}
+            castShadow={!ghost}
+            receiveShadow={!ghost}
+            {...(ghost ? { raycast: noRaycast, renderOrder: GHOST_RENDER_ORDER } : {})}
+          >
             <meshStandardMaterial
               // a texture appearing changes the shader, so remount instead of patching
               key={textures ? 'textured' : 'flat'}
+              ref={ghost ? ghostRef : undefined}
               map={textures?.map ?? null}
               normalMap={textures?.normalMap ?? null}
               color={
@@ -106,8 +133,24 @@ function Outline({ id, highlight }: { id: Id; highlight: 1 | 2 }) {
   );
 }
 
+/**
+ * One object by id, in its room's active design (or in no room): `ObjectBody`. With `ghost` it
+ * draws the object only while it is a compare ghost: see-through, no shadows, never picked.
+ */
+export const ObjectMesh = memo(function ObjectMesh({
+  id,
+  ghost = false,
+}: {
+  id: Id;
+  ghost?: boolean;
+}) {
+  const view = useObjectView(id);
+  if (view !== (ghost ? 'ghost' : 'shown')) return null;
+  return ghost ? <ObjectGhost id={id} /> : <ObjectBody id={id} />;
+});
+
 /** Subscribes to one object by id; dragging reads the transient preview position instead. */
-export const ObjectMesh = memo(function ObjectMesh({ id }: { id: Id }) {
+const ObjectBody = memo(function ObjectBody({ id }: { id: Id }) {
   const obj = useObject(id);
   const preview = useDragStore((s) => s.objectPositions[id]);
   const invalidate = useThree((s) => s.invalidate);
@@ -130,6 +173,34 @@ export const ObjectMesh = memo(function ObjectMesh({ id }: { id: Id }) {
           <PartMesh key={pid} id={pid} highlight={highlight} />
         ))}
         {highlight !== 0 && <Outline id={id} highlight={highlight} />}
+      </group>
+    </group>
+  );
+});
+
+/** A compare ghost: the stored pose, no highlight, not in `objectGroups`, so nothing picks it. */
+const ObjectGhost = memo(function ObjectGhost({ id }: { id: Id }) {
+  const obj = useObject(id);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    invalidate();
+    return () => invalidate();
+  });
+  useEffect(() => () => void ghostObjects.delete(id), [id]);
+  if (!obj || obj.hidden) return null;
+  const pos = obj.position;
+  return (
+    <group
+      ref={(g) => {
+        if (g) ghostObjects.set(id, g);
+      }}
+      position={[toMetres(pos.x), toMetres(pos.y), toMetres(pos.z)]}
+      rotation={objectEuler(obj.rotation, obj.mirrorX === true)}
+    >
+      <group scale={mirrorScale(obj.mirrorX === true)}>
+        {obj.partIds.map((pid) => (
+          <PartMesh key={pid} id={pid} highlight={0} ghost />
+        ))}
       </group>
     </group>
   );

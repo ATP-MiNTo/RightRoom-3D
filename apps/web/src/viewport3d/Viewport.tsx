@@ -14,6 +14,7 @@ import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
 import { QualityGuard } from './QualityGuard';
 import { startGeometry } from './geometryClient';
+import { applyGhostOpacity } from './ghost';
 import { frameCamera } from './cameraRig';
 
 /** Re-frames the orbit camera whenever a different project is loaded. */
@@ -49,8 +50,23 @@ function Background() {
   return <color attach="background" args={[color]} />;
 }
 
+/**
+ * Compare mode: keeps the ghost materials at the slider's opacity. A slider change only writes
+ * the materials' `opacity` and asks for a frame.
+ */
+function GhostOpacity() {
+  const opacity = useUiStore((s) => s.compareOpacity / 100);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    if (applyGhostOpacity(opacity)) invalidate();
+  }, [opacity, invalidate]);
+  return null;
+}
+
 function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }) {
   const ids = useObjectIds();
+  // ghost components exist only while some room compares another design
+  const comparing = useUiStore((s) => Object.keys(s.compare).length > 0);
   return (
     <>
       <CameraFit />
@@ -62,6 +78,8 @@ function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }
       {ids.map((id) => (
         <ObjectMesh key={id} id={id} />
       ))}
+      {comparing && ids.map((id) => <ObjectMesh key={`ghost-${id}`} id={id} ghost />)}
+      {comparing && <GhostOpacity />}
     </>
   );
 }

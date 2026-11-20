@@ -24,6 +24,13 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   data (otherwise the button is disabled and names the later change), or Restore the whole
   project to the point right after it. Both are recorded as new changes, so they can be undone.
   [#33](https://github.com/ATP-MiNTo/RightRoom-3D/pull/33)
+- Each room can hold several designs (Design A, B, ...). Walls, windows and ceilings are shared;
+  furniture, lamps and the floor and wall materials belong to a design. The Room panel switches,
+  adds, duplicates, renames and deletes designs (all undoable), and only the active design shows
+  in the plan and the 3D view. Compare mode draws another design of the room over the active one,
+  see-through, with an opacity slider (50% by default), in 2D and 3D; it is not saved. On a phone
+  the sidebar switches and compares designs per room.
+  [#34](https://github.com/ATP-MiNTo/RightRoom-3D/pull/34)
 
 ## [0.5.1] - 2026-11-19
 

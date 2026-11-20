@@ -2,7 +2,16 @@ import { expect, type Page } from '@playwright/test';
 
 interface RpHooks {
   getProject: () => {
-    rooms: Record<string, { id: string; name: string; wallIds: string[]; activeVariantId: string }>;
+    rooms: Record<
+      string,
+      {
+        id: string;
+        name: string;
+        wallIds: string[];
+        variantIds: string[];
+        activeVariantId: string;
+      }
+    >;
     walls: Record<
       string,
       {
@@ -33,6 +42,8 @@ interface RpHooks {
         mirrorX?: boolean;
         childObjectIds?: string[];
         groupId?: string;
+        roomId?: string;
+        variantId?: string;
       }
     >;
     parts: Record<
@@ -60,6 +71,7 @@ interface RpHooks {
       {
         id: string;
         roomId: string;
+        name: string;
         floorMaterialId?: string;
         faceMaterials: Record<string, string>;
       }
@@ -163,6 +175,21 @@ interface RpHooks {
     shadowOpacity: number;
     receiveShadow: boolean;
   }[];
+  variantView: () => {
+    compare: Record<string, string>;
+    opacity: number;
+    planObjects: string[];
+    planLights: string[];
+    planGhosts: { kind: string; id: string; opacity: number }[];
+    sceneObjects: string[];
+    sceneLamps: string[];
+    sceneGhosts: {
+      id: string;
+      materials: { opacity: number; transparent: boolean; depthWrite: boolean }[];
+      castShadow: boolean;
+    }[];
+    ghostMaterialOpacities: number[];
+  };
   objectColors: (id: string) => { color: string; roughness: number; map: boolean }[] | null;
   objectBox: (id: string) => {
     min: { x: number; y: number; z: number };

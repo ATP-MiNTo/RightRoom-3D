@@ -137,6 +137,13 @@ export interface UiState {
    */
   calibration: { originalAssetId: string; materialId?: Id; name?: string } | null;
   message: string;
+  /**
+   * Compare mode: per room, the design drawn as a see-through ghost over the active one. UI only,
+   * never saved and never in the history; empty means compare is off.
+   */
+  compare: Record<Id, Id>;
+  /** The ghost's opacity in percent, 0 to 100 (default 50). UI only. */
+  compareOpacity: number;
   /** App colour preference (per device) and the system scheme. The theme is `selectTheme`. */
   themePref: ThemePref;
   systemDark: boolean;
@@ -175,6 +182,12 @@ export interface UiState {
   openCalibration: (target: { originalAssetId: string; materialId?: Id; name?: string }) => void;
   closeCalibration: () => void;
   setMessage: (m: string) => void;
+  /** Compares `variantId` in the room, or stops comparing there with null. */
+  setCompare: (roomId: Id, variantId: Id | null) => void;
+  /** Replaces every compare choice at once. */
+  setCompareMap: (compare: Record<Id, Id>) => void;
+  /** Sets the ghost opacity, rounded and clamped to 0..100. */
+  setCompareOpacity: (percent: number) => void;
   setThemePref: (p: ThemePref) => void;
   setSystemDark: (dark: boolean) => void;
 }
@@ -182,6 +195,9 @@ export interface UiState {
 /** The level the renderer uses: the user's choice, lowered to the frame guard's cap if any. */
 export const selectQuality = (s: Pick<UiState, 'quality' | 'qualityCap'>): Quality =>
   s.qualityCap !== null && s.qualityCap < s.quality ? s.qualityCap : s.quality;
+
+/** The compare ghost's opacity until the user moves the slider. */
+export const DEFAULT_COMPARE_OPACITY = 50;
 
 const none: Selection = { kind: 'none', ids: [], partId: null };
 
@@ -228,6 +244,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   materialsOpen: false,
   calibration: null,
   message: '',
+  compare: {},
+  compareOpacity: DEFAULT_COMPARE_OPACITY,
   themePref: loadThemePref(),
   systemDark: systemPrefersDark(),
   setTool: (tool) => set({ tool, ceilingScope: null, armedObject: null, armedLight: null }),
@@ -328,6 +346,18 @@ export const useUiStore = create<UiState>()((set, get) => ({
   openCalibration: (calibration) => set({ calibration }),
   closeCalibration: () => set({ calibration: null }),
   setMessage: (message) => set({ message }),
+  setCompare: (roomId, variantId) =>
+    set((s) => {
+      const compare = { ...s.compare };
+      if (variantId === null) delete compare[roomId];
+      else compare[roomId] = variantId;
+      return { compare };
+    }),
+  setCompareMap: (compare) => set({ compare: { ...compare } }),
+  setCompareOpacity: (percent) => {
+    if (!Number.isFinite(percent)) return;
+    set({ compareOpacity: Math.min(100, Math.max(0, Math.round(percent))) });
+  },
   setThemePref: (themePref) => {
     saveThemePref(themePref);
     set({ themePref });

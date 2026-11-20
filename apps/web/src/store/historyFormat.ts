@@ -39,6 +39,7 @@ const FIELDS: Record<string, [label: string, kind: Kind]> = {
   'rotation.x': ['Tilt', 'angle'],
   'rotation.z': ['Pivot', 'angle'],
   name: ['Name', 'string'],
+  design: ['Design', 'string'],
   width: ['Width', 'length'],
   depth: ['Depth', 'length'],
   height: ['Height', 'length'],
