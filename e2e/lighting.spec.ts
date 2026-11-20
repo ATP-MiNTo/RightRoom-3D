@@ -911,6 +911,11 @@ test('ambient occlusion follows the top and walk cameras', async ({ page }) => {
 test('quality 4 and 5 draw screen-space reflections on a glossy floor, and none on a rough one', async ({
   page,
 }) => {
+  // 13 to 22 s locally with CI=1 and two workers (the whole lighting spec running alongside),
+  // most of it the walk and the shader compiles of three effect composers on the software
+  // renderer. CI runners have run about twice as slow as local, so the 30 s default is too
+  // tight; 60 s leaves close to 3x over the slowest local run.
+  test.setTimeout(60_000);
   await openApp(page);
   // a library material at the glossy end of the roughness slider (roughness 0.1)
   await page.getByTestId('open-materials').click();
@@ -981,19 +986,25 @@ test('quality 4 and 5 draw screen-space reflections on a glossy floor, and none 
   const points = [mirror([INNER.east, 900, 2800]), mirror([INNER.east, 900, 2000])];
   const probe = async () =>
     (await page.evaluate((p) => window.__RP_TEST__.viewProbe(p), points))!.lum;
-  const setQuality = async (q: '3' | '4' | '5') => {
-    await openLighting(page);
-    await page.getByTestId('quality').selectOption(q);
-    await page.mouse.move(1, 1);
-    await expect
+  const expectComposed = (q: '3' | '4' | '5') =>
+    expect
       .poll(async () => {
         const l = await lighting(page);
         return [l.ao, l.reflections, l.reflectionsHalfRes];
       })
-      .toEqual(q === '3' ? ['low', 'none', null] : ['high', 'ssr', q === '4' ? true : false]);
+      .toEqual(q === '3' ? ['low', 'none', null] : ['high', 'ssr', q === '4']);
+  const setQuality = async (q: '3' | '4' | '5') => {
+    await openLighting(page);
+    await page.getByTestId('quality').selectOption(q);
+    await page.mouse.move(1, 1);
+    await expectComposed(q);
   };
 
-  await setQuality('3');
+  // Each level change builds a new composer and compiles its shaders, which is slow on the
+  // software renderer, so the levels are visited once each (3, the start level, then 4, 5 and
+  // back to 3) and every probe draws a single frame. The floor is made rough at level 5, so the
+  // rough check needs no extra level change.
+  await expectComposed('3');
   const glossy3 = await probe();
   await setQuality('4');
   const glossy4 = await probe();
@@ -1004,16 +1015,15 @@ test('quality 4 and 5 draw screen-space reflections on a glossy floor, and none 
     expect(glossy5[i]!, `level 5 point ${i}: ${v} -> ${glossy5[i]}`).toBeGreaterThan(v + 3);
   });
 
-  // the same floor made rough (0.9): nothing reflects, so levels 3 and 4 read the same
+  // the same floor made rough (0.9): nothing reflects, so level 5 reads as level 3
   await page.getByTestId('open-materials').click();
   await setGloss('0.1');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect.poll(floorRoughness).toBeCloseTo(0.9, 5);
+  const rough5 = await probe();
   await setQuality('3');
   const rough3 = await probe();
-  await setQuality('4');
-  const rough4 = await probe();
   rough3.forEach((v, i) =>
-    expect(Math.abs(rough4[i]! - v), `rough point ${i}: ${v} -> ${rough4[i]}`).toBeLessThan(1.5),
+    expect(Math.abs(rough5[i]! - v), `rough point ${i}: ${v} -> ${rough5[i]}`).toBeLessThan(1.5),
   );
 });

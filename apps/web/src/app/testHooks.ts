@@ -180,7 +180,7 @@ export function installTestHooks(): void {
         return { lum: sum / 25, rgb: [buf[48]!, buf[49]!, buf[50]!] };
       };
       const out = points.map(read);
-      st.invalidate();
+      // the frame just drawn is the normal view, so it stays on the canvas without another one
       return { lum: out.map((o) => o.lum), rgb: out.map((o) => o.rgb) };
     },
     /**
