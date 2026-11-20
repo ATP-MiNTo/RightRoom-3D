@@ -123,6 +123,8 @@ export const HINTS = {
   'library-name':
     "The name the library item is saved under; leave it blank to use the object's name.",
   'library-category': 'The group the library item is filed under, such as furniture.',
+  'library-tags':
+    'Words to find the item by in the library search, separated by commas, such as kitchen, oak.',
   'library-linked':
     'When on, this object follows changes made to its library item; turn it off to keep it as an independent copy.',
 

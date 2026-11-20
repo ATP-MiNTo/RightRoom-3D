@@ -1,4 +1,4 @@
-import { resolveResize, type PartIn } from '@rp/geometry';
+import { flattenGroup, resolveResize, type PartIn } from '@rp/geometry';
 import {
   newId,
   type Id,
@@ -562,6 +562,45 @@ export function makeLibraryItem(
   };
 }
 
+/**
+ * A group saved as one library item: every member's parts baked into one part list in
+ * group-local space (see `flattenGroup`), so a placed copy is a plain object that matches the
+ * group. Returns the refusal message when a member cannot be baked exactly.
+ */
+export function makeGroupLibraryItem(
+  p: Project,
+  groupId: Id,
+  meta: { name: string; category: string; tags: string[] },
+): LibraryItem | string {
+  const g = p.objects[groupId];
+  if (!g?.childObjectIds) return 'Select a group to save it as one item';
+  const members = g.childObjectIds.flatMap((id) => {
+    const m = p.objects[id];
+    return m
+      ? [
+          {
+            name: m.name,
+            position: m.position,
+            rotation: m.rotation,
+            ...(m.mirrorX ? { mirrorX: true } : {}),
+            parts: libraryPartsOf(p, id),
+          },
+        ]
+      : [];
+  });
+  const flat = flattenGroup(members, g.position);
+  if (!flat.ok) return flat.error;
+  return {
+    id: newId(),
+    name: meta.name,
+    category: meta.category,
+    tags: meta.tags,
+    createdAt: new Date().toISOString(),
+    dims: objectSize(flat.parts),
+    parts: flat.parts,
+  };
+}
+
 /** Parts only: mirroring is a per-copy setting that library updates never touch. */
 const signature = (parts: readonly PartTemplate[]): string =>
   JSON.stringify(parts.map((part) => TEMPLATE_KEYS.map((k) => part[k] ?? null)));
@@ -621,26 +660,53 @@ export function propagateLibraryItem(item: LibraryItem): number {
   return stale.length;
 }
 
+/** Turns a copy into a plain object: it forgets its library item and is detached. */
+function detachCopy(o: Draft<SceneObject>): void {
+  delete o.libraryItemId;
+  o.linkMode = 'detached';
+}
+
 /**
- * After opening a project: brings every stale linked copy up to date with the shared library in
- * one commit that is not recorded in the history. Returns the number of objects updated.
+ * After a library item is deleted: every copy of it in the open project (linked or detached)
+ * forgets the item and becomes a detached plain object, in one recorded commit. Returns the
+ * number of copies changed.
+ */
+export function detachLibraryCopies(itemId: Id, name: string): number {
+  const p = state().project;
+  const copies = Object.values(p.objects).filter((o) => o.libraryItemId === itemId);
+  if (copies.length === 0) return 0;
+  state().commit(`Detach copies of ${name}`, (d) => {
+    for (const o of copies) detachCopy(d.objects[o.id]!);
+  });
+  return copies.length;
+}
+
+/**
+ * After opening a project: brings every stale linked copy up to date with the shared library and
+ * detaches every copy whose item is no longer in the library (it was deleted while this project
+ * was closed), in one commit that is not recorded in the history. Returns the number of objects
+ * updated.
  */
 export function syncLinkedItems(library: readonly LibraryItem[]): number {
   const p = state().project;
   const byId = new Map(library.map((l) => [l.id, l]));
   const stale: { id: Id; item: LibraryItem }[] = [];
+  const orphans: Id[] = [];
   for (const o of Object.values(p.objects)) {
-    const item = o.libraryItemId ? byId.get(o.libraryItemId) : undefined;
-    if (item && o.linkMode === 'linked' && signature(partsOf(p, o.id)) !== signature(item.parts))
+    if (!o.libraryItemId) continue;
+    const item = byId.get(o.libraryItemId);
+    if (!item) orphans.push(o.id);
+    else if (o.linkMode === 'linked' && signature(partsOf(p, o.id)) !== signature(item.parts))
       stale.push({ id: o.id, item });
   }
-  if (stale.length === 0) return 0;
+  if (stale.length === 0 && orphans.length === 0) return 0;
   state().commit(
     'Sync library items',
     (d) => {
       for (const { id, item } of stale) rewriteFromItem(d, id, item);
+      for (const id of orphans) detachCopy(d.objects[id]!);
     },
     { record: false },
   );
-  return stale.length;
+  return stale.length + orphans.length;
 }

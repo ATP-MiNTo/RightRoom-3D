@@ -1,32 +1,63 @@
-import { useState } from 'react';
+import { memo, useDeferredValue, useMemo, useState } from 'react';
 import { useAppView } from '../../app/appViewStore';
-import type { Id } from '@rp/schema';
+import type { Id, LibraryItem } from '@rp/schema';
 import { CheckWithHint, FieldLabel, hintIdFor } from '../../app/InfoHint';
-import { getDb } from '../../persistence/db';
-import { putLibraryItem } from '../../persistence/library';
-import { guarded } from '../../persistence/storage';
 import { useProjectStore } from '../../store/projectStore';
 import { useUiStore } from '../../store/uiStore';
-import { makeLibraryItem, placeLibraryItem, propagateLibraryItem } from '../actions';
+import {
+  makeGroupLibraryItem,
+  makeLibraryItem,
+  placeLibraryItem,
+  propagateLibraryItem,
+} from '../actions';
 import { useLibrary } from './libraryStore';
+import { editLibraryItem, removeLibraryItem, storeLibraryItem } from './libraryOps';
+import { filterLibrary, formatTags, libraryCategories, parseTags } from './search';
+import { useLibraryThumbnail } from './thumbnail';
 import { defaultPlacement } from '../defaultPlacement';
 
 export const DROP_MAKER_MESSAGE =
   'This item was made in the 3D maker. Updating it from this object means it can no longer be edited in the maker.';
 
-/** Save-as-item and update-item controls shown in the object inspector. */
+export const deleteItemMessage = (name: string): string =>
+  `Delete "${name}" from the library? Copies already placed keep their shape and become independent objects.`;
+
+/** Save-as-item and update-item controls shown in the object inspector, for objects and groups. */
 export function LibraryActions({ objectId }: { objectId: Id }) {
   const obj = useProjectStore((s) => s.project.objects[objectId]);
-  const items = useLibrary((s) => s.items);
+  const linked = useLibrary((s) =>
+    obj?.libraryItemId ? s.items.find((i) => i.id === obj.libraryItemId) : undefined,
+  );
   const [name, setName] = useState('');
   const [category, setCategory] = useState('furniture');
+  const [tags, setTags] = useState('');
   if (!obj) return null;
-  const linked = obj.libraryItemId ? items.find((i) => i.id === obj.libraryItemId) : undefined;
+  const isGroup = !!obj.childObjectIds;
 
-  const save = async (item: ReturnType<typeof makeLibraryItem>) => {
-    if (!item) return;
-    await guarded('Could not save the library item', () => putLibraryItem(getDb(), item));
-    useLibrary.getState().upsert(item);
+  const saveNew = async () => {
+    const p = useProjectStore.getState().project;
+    const meta = { name: name.trim() || obj.name, category, tags: parseTags(tags) };
+    if (isGroup) {
+      // a group becomes one plain item; the group itself is not linked to it
+      const made = makeGroupLibraryItem(p, objectId, meta);
+      if (typeof made === 'string') {
+        useUiStore.getState().setMessage(made);
+        return;
+      }
+      const stored = await storeLibraryItem(made, { thumbnail: true });
+      if (stored) useUiStore.getState().setMessage(`Saved ${stored.name} to the library.`);
+      return;
+    }
+    const made = makeLibraryItem(p, objectId, meta);
+    if (!made) return;
+    const stored = await storeLibraryItem(made, { thumbnail: true });
+    if (!stored) return;
+    useProjectStore.getState().commit('Link to library item', (d) => {
+      const o = d.objects[objectId];
+      if (!o) return;
+      o.libraryItemId = stored.id;
+      o.linkMode = 'linked';
+    });
   };
 
   return (
@@ -52,33 +83,28 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
         <input
           id="item-category"
           aria-describedby={hintIdFor('item-category')}
+          data-testid="library-category"
           value={category}
           onChange={(e) => setCategory(e.target.value)}
         />
       </div>
-      <button
-        type="button"
-        data-testid="library-save"
-        onClick={() => {
-          const p = useProjectStore.getState().project;
-          const item = makeLibraryItem(p, objectId, {
-            name: name.trim() || obj.name,
-            category,
-            tags: [],
-          });
-          void save(item).then(() => {
-            if (!item) return;
-            useProjectStore.getState().commit('Link to library item', (d) => {
-              const o = d.objects[objectId]!;
-              o.libraryItemId = item.id;
-              o.linkMode = 'linked';
-            });
-          });
-        }}
-      >
-        Save as library item
+      <div className="field">
+        <FieldLabel htmlFor="item-tags" hint="library-tags">
+          Tags
+        </FieldLabel>
+        <input
+          id="item-tags"
+          aria-describedby={hintIdFor('item-tags')}
+          data-testid="library-tags"
+          value={tags}
+          placeholder="kitchen, oak"
+          onChange={(e) => setTags(e.target.value)}
+        />
+      </div>
+      <button type="button" data-testid="library-save" onClick={() => void saveNew()}>
+        {isGroup ? 'Save group as one library item' : 'Save as library item'}
       </button>
-      {linked && obj.linkMode === 'linked' && (
+      {!isGroup && linked && obj.linkMode === 'linked' && (
         <button
           type="button"
           data-testid="library-update"
@@ -92,13 +118,18 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
               linked.id,
             );
             if (!item) return;
-            void save(item).then(() => propagateLibraryItem(item));
+            void storeLibraryItem(
+              { ...item, createdAt: linked.createdAt },
+              { thumbnail: true },
+            ).then((stored) => {
+              if (stored) propagateLibraryItem(stored);
+            });
           }}
         >
           Update library item from this object
         </button>
       )}
-      {obj.libraryItemId && (
+      {!isGroup && obj.libraryItemId && (
         <CheckWithHint
           hint="library-linked"
           label="linked to library item"
@@ -127,31 +158,110 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
   );
 }
 
-/** The shared library: place items as linked or detached copies. */
-export function LibraryPanel() {
-  const items = useLibrary((s) => s.items);
+/** The item's stored top-down thumbnail, or a neutral placeholder while none is available. */
+function LibraryThumb({ hash, name }: { hash: string | undefined; name: string }) {
+  const url = useLibraryThumbnail(hash);
+  return url ? (
+    <img
+      className="library-thumb"
+      src={url}
+      alt=""
+      width={40}
+      height={40}
+      data-testid={`library-thumb-${name}`}
+      data-state="image"
+    />
+  ) : (
+    <span
+      className="library-thumb placeholder"
+      aria-hidden="true"
+      data-testid={`library-thumb-${name}`}
+      data-state="placeholder"
+    />
+  );
+}
+
+/** Inline editor for an item's name, category and tags. */
+function DetailsEditor({ item, onDone }: { item: LibraryItem; onDone: () => void }) {
+  const [name, setName] = useState(item.name);
+  const [category, setCategory] = useState(item.category);
+  const [tags, setTags] = useState(formatTags(item.tags));
+  const fid = `library-meta-${item.id}`;
   return (
-    <section aria-label="Library" className="library" data-testid="library-panel">
-      <div className="library-header">
-        <h3>Library</h3>
-        <button
-          type="button"
-          data-testid="maker-open"
-          title="Build a shape from boxes, cylinders and spheres"
-          onClick={() => useAppView.getState().openMaker()}
-        >
-          Open 3D maker
+    <form
+      className="library-meta"
+      data-testid="library-meta-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void editLibraryItem(item.id, { name, category, tags: parseTags(tags) }).then((r) => {
+          if (r) onDone();
+        });
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onDone();
+        }
+      }}
+    >
+      <label htmlFor={`${fid}-name`}>Name</label>
+      <input
+        id={`${fid}-name`}
+        data-testid="library-meta-name"
+        value={name}
+        autoFocus
+        onChange={(e) => setName(e.target.value)}
+      />
+      <label htmlFor={`${fid}-category`}>Category</label>
+      <input
+        id={`${fid}-category`}
+        data-testid="library-meta-category"
+        value={category}
+        onChange={(e) => setCategory(e.target.value)}
+      />
+      <label htmlFor={`${fid}-tags`}>Tags</label>
+      <input
+        id={`${fid}-tags`}
+        data-testid="library-meta-tags"
+        value={tags}
+        placeholder="kitchen, oak"
+        onChange={(e) => setTags(e.target.value)}
+      />
+      <div className="library-row-buttons">
+        <button type="submit" data-testid="library-meta-save" disabled={!name.trim()}>
+          Save
+        </button>
+        <button type="button" data-testid="library-meta-cancel" onClick={onDone}>
+          Cancel
         </button>
       </div>
-      {items.length === 0 && (
-        <p className="hint">Save an object as a library item to reuse it in any project.</p>
-      )}
-      <ul>
-        {items.map((item) => (
-          <li key={item.id} data-testid={`library-item-${item.name}`}>
-            <span>
-              {item.name} <small>({item.category})</small>
-            </span>
+    </form>
+  );
+}
+
+/** One library row. It takes the item only, so it re-renders when that item changes. */
+const LibraryRow = memo(function LibraryRow({ item }: { item: LibraryItem }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <li className="library-row" data-testid={`library-item-${item.name}`}>
+      <LibraryThumb hash={item.thumbnailAssetId} name={item.name} />
+      <div className="library-row-body">
+        <div className="library-row-title" title={item.name}>
+          {item.name} <small>({item.category})</small>
+        </div>
+        {item.tags.length > 0 && (
+          <ul className="library-tags" aria-label="Tags" data-testid={`library-tags-${item.name}`}>
+            {item.tags.map((t) => (
+              <li key={t} className="library-tag">
+                {t}
+              </li>
+            ))}
+          </ul>
+        )}
+        {editing ? (
+          <DetailsEditor item={item} onDone={() => setEditing(false)} />
+        ) : (
+          <div className="library-row-buttons">
             {(['linked', 'detached'] as const).map((mode) => (
               <button
                 type="button"
@@ -175,7 +285,96 @@ export function LibraryPanel() {
                 Edit in 3D maker
               </button>
             )}
-          </li>
+            <button
+              type="button"
+              data-testid={`library-meta-${item.name}`}
+              aria-label={`Rename or tag ${item.name}`}
+              onClick={() => setEditing(true)}
+            >
+              Edit details
+            </button>
+            <button
+              type="button"
+              data-testid={`library-delete-${item.name}`}
+              aria-label={`Delete ${item.name} from the library`}
+              onClick={() => {
+                if (!window.confirm(deleteItemMessage(item.name))) return;
+                void removeLibraryItem(item.id);
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+});
+
+/** The shared library: search, filter, place, rename, tag and delete items. */
+export function LibraryPanel() {
+  const items = useLibrary((s) => s.items);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const deferredQuery = useDeferredValue(query);
+  const categories = useMemo(() => libraryCategories(items), [items]);
+  // a category that no longer exists (its last item was deleted or renamed) shows everything
+  const activeCategory = categories.some((c) => c.toLowerCase() === category.toLowerCase())
+    ? category
+    : '';
+  const shown = useMemo(
+    () => filterLibrary(items, deferredQuery, activeCategory),
+    [items, deferredQuery, activeCategory],
+  );
+  const filtering = deferredQuery.trim() !== '' || activeCategory !== '';
+  return (
+    <section aria-label="Library" className="library" data-testid="library-panel">
+      <div className="library-header">
+        <h3>Library</h3>
+        <button
+          type="button"
+          data-testid="maker-open"
+          title="Build a shape from boxes, cylinders and spheres"
+          onClick={() => useAppView.getState().openMaker()}
+        >
+          Open 3D maker
+        </button>
+      </div>
+      {items.length === 0 ? (
+        <p className="hint">Save an object as a library item to reuse it in any project.</p>
+      ) : (
+        <div className="library-filters">
+          <input
+            type="search"
+            aria-label="Search the library"
+            placeholder="Search name, category or tag"
+            data-testid="library-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select
+            aria-label="Category"
+            data-testid="library-category-filter"
+            value={activeCategory}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="">All categories</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {filtering && (
+        <p className="hint" data-testid="library-count" aria-live="polite">
+          {shown.length === 0 ? 'No items match.' : `${shown.length} of ${items.length} items`}
+        </p>
+      )}
+      <ul className="library-list" data-testid="library-list">
+        {shown.map((item) => (
+          <LibraryRow key={item.id} item={item} />
         ))}
       </ul>
     </section>

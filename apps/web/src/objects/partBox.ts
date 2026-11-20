@@ -1,19 +1,8 @@
 import type { Part, PartShape, Size, Vec3 } from '@rp/schema';
 import { roundMm } from '@rp/units';
-import type { Box3 } from '@rp/geometry';
+import { shapeExtent, type Box3 } from '@rp/geometry';
 
-/** Extents of a shape along x, y and z, in mm. */
-export function shapeExtent(shape: PartShape): Vec3 {
-  switch (shape.kind) {
-    case 'cylinder':
-      return { x: shape.radius * 2, y: shape.height, z: shape.radius * 2 };
-    case 'box':
-    case 'lshape':
-    case 'wedge':
-    case 'mesh':
-      return shape.size;
-  }
-}
+export { shapeExtent };
 
 /** Part bounding box in object-local mm (rotation is ignored; parts are axis-aligned). */
 export function partBox(part: Pick<Part, 'shape' | 'position'>): Box3 {

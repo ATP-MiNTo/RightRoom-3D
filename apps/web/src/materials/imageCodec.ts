@@ -16,7 +16,10 @@ export function makeCanvas(width: number, height: number): Canvas2D {
 }
 
 export function contextOf(canvas: Canvas2D): Context2D {
-  const ctx = canvas.getContext('2d');
+  // one call per canvas type: a call on the union can resolve to the wider RenderingContext,
+  // depending on the order in which TypeScript checks files
+  const ctx: Context2D | null =
+    'convertToBlob' in canvas ? canvas.getContext('2d') : canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D is not available');
   return ctx;
 }

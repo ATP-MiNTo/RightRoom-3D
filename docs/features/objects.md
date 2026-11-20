@@ -33,14 +33,15 @@ Web objects:
 
 - [presets.ts](../../apps/web/src/objects/presets.ts) - blueprints, `PRESET_LABELS`, `newObjectFrom`, `instantiatePreset`.
 - [actions.ts](../../apps/web/src/objects/actions.ts) - `addPreset`, `resizeObject`, `writeBoxes`, `updateObject`, `updatePart`, `deleteObjects`, `moveObjects`, `placeObjects`, `rotateObjects`, `setLean`, `setElevation`, `restOnFloor`, `lowestPoint`, `alignObjects`, `mirrorObject`, `duplicateObjects`, `groupObjects`, `ungroupObjects`, `roomAt`, `hasRooms`, `reassignRooms`.
+- [flattenGroup.ts](../../packages/geometry/src/flattenGroup.ts) - `flattenGroup` (a group's members as one part list, for a library item) and `shapeExtent`, which `partBox` uses.
 - [tiltedExtent.ts](../../packages/geometry/src/tiltedExtent.ts) - `tiltedExtent(size, tilt, pivot)`: the conservative plan box (centred, `w` x `d`) and height range (`lo`, `hi` above the origin) of a leaning object, from its eight rotated corners. Zero tilt and pivot return the size unchanged.
 - [partFootprint.ts](../../packages/geometry/src/partFootprint.ts) - `partFootprint` and `shapeFootprint`: a circle for a cylinder, the L polygon for an L-shape, the bounding rectangle for everything else; also the source of the 3D L outline.
-- [partBox.ts](../../apps/web/src/objects/partBox.ts) - `partBox`, `unionBox`, `objectSize`, `fitShape` (an L-shape keeps its arm thicknesses when its bounding size changes; the cut is clamped to [1, size - 1]), `lArms`, `withLArm`.
+- [partBox.ts](../../apps/web/src/objects/partBox.ts) - `partBox`, `unionBox`, `objectSize` (`shapeExtent` comes from geometry), `fitShape` (an L-shape keeps its arm thicknesses when its bounding size changes; the cut is clamped to [1, size - 1]), `lArms`, `withLArm`.
 - [selection.ts](../../apps/web/src/objects/selection.ts) - `expandToLeaves`, `clickTarget`, `canGroup`.
 - [transform.ts](../../apps/web/src/objects/transform.ts) - yaw and rotation helpers, `alignAxis`, `extentOf` (size and rotation to `tiltedExtent`), `isLeaning`.
 - [clearance.ts](../../apps/web/src/objects/clearance.ts) - `planClearance`: clearance box with mirroring.
 - [defaultPlacement.ts](../../apps/web/src/objects/defaultPlacement.ts) - a point inside the first room: the bounding-box centre rounded to 10 mm when that is inside the inner polygon, else the middle of the widest scanline stretch through it (`interiorPoint` in [interiorPoint.ts](../../packages/geometry/src/interiorPoint.ts)).
-- [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx), [PartsTree.tsx](../../apps/web/src/objects/PartsTree.tsx), [MultiSelectPanel.tsx](../../apps/web/src/objects/MultiSelectPanel.tsx) - inspectors and the read-only parts tree. The object panel and the multi-selection panel have a `MaterialPicker` (whole object or all selected objects; a group applies to its members), and the part view has one for the single part. They call `setObjectMaterial` and `setPartMaterial` in [surfaceMaterials.ts](../../apps/web/src/store/surfaceMaterials.ts).
+- [ObjectInspector.tsx](../../apps/web/src/objects/ObjectInspector.tsx), [PartsTree.tsx](../../apps/web/src/objects/PartsTree.tsx), [MultiSelectPanel.tsx](../../apps/web/src/objects/MultiSelectPanel.tsx) - inspectors and the read-only parts tree. The object inspector shows the library fields (`LibraryActions`) for objects and groups. The object panel and the multi-selection panel have a `MaterialPicker` (whole object or all selected objects; a group applies to its members), and the part view has one for the single part. They call `setObjectMaterial` and `setPartMaterial` in [surfaceMaterials.ts](../../apps/web/src/store/surfaceMaterials.ts).
 
 Web UI:
 
@@ -55,7 +56,7 @@ Web UI:
 2. Resize: `ObjectInspector` W/D/H -> `resizeObject` -> `resolveResize(part boxes, old size, new size)` -> warnings go to the message banner -> `commit("Resize object")` -> `writeBoxes` (`fitShape` per part, recentre part positions).
 3. Part edit: `PartInspector` -> `updatePart` (locked check) for size (via `fitShape`), name, position and the rule editor. An L-shape part also has "Vertical arm width" (the arm running along the plan's vertical axis: `size.x - cut.x`) and "Horizontal arm depth" (`size.z - cut.y`). They go through `setLArm`, which writes `shape.cut` via `updatePart` and refuses a value under 1 mm or not less than the size on that axis with a message, like the other part fields.
 4. Move and rotate: `moveObjects` and `rotateObjects` expand groups to leaves (`expandToLeaves`) and skip locked ones. `rotateObjects` changes the swivel only; multi-object rotation pivots about the leaves' centroid. `placeObjects` moves a group's members by the group's dx, dy and dz.
-5. Group: `groupObjects` -> `canGroup` (at least 2 members, no groups, none already grouped, same room; objects with no room count as one "room", so they group with each other but not with roomed objects) -> a group object (no parts, `childObjectIds`); members get `groupId`.
+5. Group: `groupObjects` -> `canGroup` (at least 2 members, no groups, none already grouped, same room; objects with no room count as one "room", so they group with each other but not with roomed objects) -> a group object (no parts, `childObjectIds`); members get `groupId`. A group's inspector has the library fields, and "Save group as one library item" bakes the members into one item that places as a plain object (`makeGroupLibraryItem` and `flattenGroup`; upright members turned in quarter turns only, see [library.md](library.md)).
 6. Duplicate: fresh part and object ids; copies keep `libraryItemId` and `linkMode`; `locked` is reset; groups duplicate their members.
 7. Mirror: `mirrorObject` toggles `mirrorX` on the object only. 3D (`ObjectMesh`), plan clearance (`planClearance`) and part drill-in (`partAtPoint`) read it.
 8. Lock: `updateObject` refuses position and rotation changes on locked objects; moves, rotates, resizes, part edits and deletes skip or refuse locked objects.
@@ -79,7 +80,8 @@ Web UI:
 
 ## Tests
 
-- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, deleting groups with locked members, objects outside every room, default placement in an L-shaped room, rooms of moved objects, library items.
+- [actions.test.ts](../../apps/web/src/objects/actions.test.ts) - adding, resizing, edits, duplicate, groups, deleting groups with locked members, objects outside every room, default placement in an L-shaped room, rooms of moved objects, library items, a group saved as one library item.
+- [flattenGroup.test.ts](../../packages/geometry/src/flattenGroup.test.ts) - the baked group's world bounds match its members'.
 - [tiltedExtent.test.ts](../../packages/geometry/src/tiltedExtent.test.ts) - the leaning box. [object-lean.spec.ts](../../e2e/object-lean.spec.ts) - the rendered box follows tilt, pivot and elevation; rest on floor.
 - [pure.test.ts](../../apps/web/src/objects/pure.test.ts) - presets, part boxes, transform helpers, `canGroup` with and without rooms.
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - objects with and without `roomId` parse; integrity accepts a missing room and rejects an unknown one, and rejects an unknown variant, a variant without a room and a variant of another room.

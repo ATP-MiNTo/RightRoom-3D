@@ -386,9 +386,9 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
           <h4>Parts</h4>
           <PartsTree objectId={id} partIds={obj.partIds} />
           {partId && <PartInspector id={partId} />}
-          <LibraryActions objectId={id} />
         </>
       )}
+      <LibraryActions objectId={id} />
     </section>
   );
 });

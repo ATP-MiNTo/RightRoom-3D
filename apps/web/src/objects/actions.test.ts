@@ -4,12 +4,15 @@ import { deleteWalls, drawWall, previewDeleteWalls } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { defaultPlacement } from './defaultPlacement';
+import { partBox } from './partBox';
 import {
   addPreset,
   alignObjects,
   deleteObjects,
+  detachLibraryCopies,
   duplicateObjects,
   groupObjects,
+  makeGroupLibraryItem,
   makeLibraryItem,
   mirrorObject,
   moveObjects,
@@ -476,7 +479,42 @@ describe('library items', () => {
     expect(legWidth(linked)).toBe(90);
     expect(legWidth(detached)).toBe(50);
     expect(syncLinkedItems([edited])).toBe(0);
-    expect(syncLinkedItems([])).toBe(0);
+  });
+
+  it('detaches copies of an item that is no longer in the library on open, unrecorded', () => {
+    const { item, linked, detached } = withLibrary();
+    const other = add('box', 500, 500);
+    const { lastSeq, cursor } = store().history;
+    expect(syncLinkedItems([])).toBe(2);
+    for (const id of [linked, detached]) {
+      expect('libraryItemId' in project().objects[id]!).toBe(false);
+      expect(project().objects[id]!.linkMode).toBe('detached');
+    }
+    expect(project().objects[other]!.linkMode).toBeUndefined();
+    expect(store().history.lastSeq).toBe(lastSeq);
+    expect(store().history.cursor).toBe(cursor);
+    // nothing is left to heal, even once the item is back
+    expect(syncLinkedItems([item])).toBe(0);
+  });
+
+  it('detaches every copy of a deleted item in one undoable commit', () => {
+    const { item, linked, detached } = withLibrary();
+    const src = Object.values(project().objects).find((o) => !o.libraryItemId)!.id;
+    store().commit('Link', (d) => {
+      d.objects[src]!.libraryItemId = item.id;
+      d.objects[src]!.linkMode = 'linked';
+    });
+    const before = store().history.lastSeq;
+    expect(detachLibraryCopies(item.id, item.name)).toBe(3);
+    expect(store().history.lastSeq).toBe(before + 1);
+    for (const id of [src, linked, detached]) {
+      expect('libraryItemId' in project().objects[id]!).toBe(false);
+      expect(project().objects[id]!.linkMode).toBe('detached');
+    }
+    expect(detachLibraryCopies(item.id, item.name)).toBe(0);
+    store().undo();
+    expect(project().objects[linked]!.libraryItemId).toBe(item.id);
+    expect(project().objects[linked]!.linkMode).toBe('linked');
   });
 
   describe('syncing on open', () => {
@@ -576,6 +614,78 @@ describe('library items', () => {
     const unmirrored = placeLibraryItem(plain, 3000, 2000, 'linked')!;
     expect('mirrorX' in project().objects[unmirrored]!).toBe(false);
     expect(syncLinkedItems([item, plain])).toBe(0);
+  });
+
+  describe('a group saved as one item', () => {
+    const worldBox = (ids: Id[]) => {
+      const boxes = ids.flatMap((id) => {
+        const o = project().objects[id]!;
+        const t = (o.rotation.y * Math.PI) / 180;
+        return partsOf(project(), id).flatMap((part) => {
+          const b = partBox(part);
+          return [b.x.min, b.x.max].flatMap((x0) =>
+            [b.z.min, b.z.max].map((z0) => {
+              const x = o.mirrorX ? -x0 : x0;
+              return {
+                x: o.position.x + x * Math.cos(t) + z0 * Math.sin(t),
+                z: o.position.z - x * Math.sin(t) + z0 * Math.cos(t),
+                y0: o.position.y + b.y.min,
+                y1: o.position.y + b.y.max,
+              };
+            }),
+          );
+        });
+      });
+      const r = (v: number) => Math.round(v * 1000) / 1000;
+      return {
+        x: [r(Math.min(...boxes.map((b) => b.x))), r(Math.max(...boxes.map((b) => b.x)))],
+        z: [r(Math.min(...boxes.map((b) => b.z))), r(Math.max(...boxes.map((b) => b.z)))],
+        y: [r(Math.min(...boxes.map((b) => b.y0))), r(Math.max(...boxes.map((b) => b.y1)))],
+      };
+    };
+
+    it('places one plain object covering exactly what the group covered', () => {
+      const a = add('cabinet', 1200, 1500);
+      const b = add('shelf', 2400, 1700);
+      rotateObjects([b], 90);
+      mirrorObject(a);
+      const gid = groupObjects([a, b])!;
+      const g = project().objects[gid]!;
+      const made = makeGroupLibraryItem(project(), gid, {
+        name: 'Wall unit',
+        category: 'f',
+        tags: ['x'],
+      });
+      if (typeof made === 'string') throw new Error(made);
+      expect(made.tags).toEqual(['x']);
+      expect('mirrorX' in made).toBe(false);
+      const total = made.parts.length;
+      expect(total).toBe(partsOf(project(), a).length + partsOf(project(), b).length);
+      const before = worldBox([a, b]);
+      // place it where the group's footprint centre was
+      const cx = (before.x[0]! + before.x[1]!) / 2;
+      const cz = (before.z[0]! + before.z[1]!) / 2;
+      const copy = placeLibraryItem(made, cx, cz, 'linked')!;
+      const o = project().objects[copy]!;
+      expect(o.childObjectIds).toBeUndefined();
+      expect(o.name).toBe('Wall unit');
+      expect(worldBox([copy])).toEqual(before);
+      expect(sizeOfObject(project(), copy)).toEqual(made.dims);
+      expect(g.childObjectIds).toEqual([a, b]);
+    });
+
+    it('refuses a group with a leaning member and says why', () => {
+      const a = add('cabinet', 1200, 1500);
+      const b = add('box', 2400, 1700);
+      setLean(b, 'x', 10);
+      const gid = groupObjects([a, b])!;
+      const made = makeGroupLibraryItem(project(), gid, { name: 'G', category: 'f', tags: [] });
+      expect(typeof made).toBe('string');
+      expect(made).toContain('leans');
+      expect(makeGroupLibraryItem(project(), a, { name: 'G', category: 'f', tags: [] })).toBe(
+        'Select a group to save it as one item',
+      );
+    });
   });
 
   it('refuses to place when the project has no room', () => {

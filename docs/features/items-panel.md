@@ -6,7 +6,7 @@ Status: Built. PRD: [Objects](../PRD.md#objects). Related: [app-shell.md](app-sh
 
 The Properties module has two tabs: Properties (the editor for the selection, as before) and Items. Items lists every object of the rooms' active designs (and every object outside a room) as a row, hidden ones included; objects of a room's other designs are left out, as in the plan and 3D view (see [rooms.md](rooms.md)), so an object can be found and selected without hunting for it in either view. Groups are expandable rows that list their members. The selection is the shared UI selection: choosing rows selects the same objects on the plan and in 3D, and the Properties tab then shows them (one object, or the multi-object panel). Once items are selected, they are moved in the 3D view (see [viewport-3d.md](viewport-3d.md)) or on the plan.
 
-The Library panel, when open, stays above the tabs. The PRD has no object list; this is an addition.
+The Library panel, when open, stays above the tabs. Its item list scrolls on its own (at most 360 px), so a long library never pushes the tabs out of view; its search and filter are its own (see [library.md](library.md)). The PRD has no object list; this is an addition.
 
 ## Data model
 
@@ -47,7 +47,7 @@ The Library panel, when open, stays above the tabs. The PRD has no object list; 
 
 ## Known gaps and decisions
 
-- No search, filter or sort control; the order is by name only.
+- No search, filter or sort control; the order is by name only. (The Library panel has its own search over library items, not over the project's objects.)
 - No rename, hide, lock or delete from a row; those stay in the object panel.
 - Rows do not show a thumbnail or the object's size.
 - The Ctrl-click of a row inside an expanded group can mix a group and its own members in one selection; the plan never does that.
