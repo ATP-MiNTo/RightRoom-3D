@@ -29,7 +29,7 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   material towards Gloss on its roughness slider and the floor, wall or furniture it is applied
   to faintly mirrors the lit room and lamps, more at low viewing angles. Only what is on screen
   can be reflected. Matte surfaces, which is every surface by default, look as before, and levels
-  1 to 3 are unchanged.
+  1 to 3 are unchanged. [#41](https://github.com/ATP-MiNTo/RightRoom-3D/pull/41)
 
 ## [0.5.1] - 2026-11-19
 
