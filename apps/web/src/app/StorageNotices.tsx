@@ -155,7 +155,7 @@ export function StorageSection() {
 }
 
 /**
- * The desktop shell's notices: the storage warning at 80% of the quota (dismissed for the
+ * The desktop shell's storage notices (inside its `.shell-notices` stack): the storage warning at 80% of the quota (dismissed for the
  * session) and the 7-day backup reminder (snoozed for a day per device). Neither blocks editing.
  */
 export function StorageNotices({ onExport }: { onExport: () => void }) {
@@ -169,7 +169,7 @@ export function StorageNotices({ onExport }: { onExport: () => void }) {
   const days = dates && backupAgeDays(dates.readAt, dates.lastExportAt, dates.firstSaveAt);
   if (!warn && !due) return null;
   return (
-    <div className="shell-notices">
+    <>
       {warn && (
         <div className="guard-notice shell-notice" role="status" data-testid="storage-notice">
           <span>
@@ -210,6 +210,6 @@ export function StorageNotices({ onExport }: { onExport: () => void }) {
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 }

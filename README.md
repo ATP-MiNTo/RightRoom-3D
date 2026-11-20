@@ -41,8 +41,11 @@ pnpm test                # unit and component tests
 pnpm test:coverage       # same, with the coverage gate (90% lines on geometry, units, schema)
 pnpm build               # production build, without the e2e test hooks
 pnpm bundle-check        # fails if the entry chunk is above 800 kB gzipped or the build contains the test hooks
+pnpm pwa-check           # manifest, icons and a service worker that precaches every build file
 pnpm build:e2e           # rebuilds with the e2e test hooks enabled (Vite mode e2e)
-pnpm e2e                 # Playwright, runs against `vite preview` of the build:e2e output
+pnpm pwa-check:e2e       # manifest and icons, and no service worker in the e2e build
+pnpm e2e                 # Playwright, runs against `vite preview` of the build:e2e output (the offline
+                         # spec builds and serves its own production copy on port 4174)
 pnpm check               # everything above in CI order
 ```
 

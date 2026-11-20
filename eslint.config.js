@@ -8,6 +8,7 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      '**/dist-pwa/**',
       '**/coverage/**',
       '**/node_modules/**',
       'test-results/**',

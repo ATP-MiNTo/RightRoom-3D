@@ -17,7 +17,7 @@ A pnpm monorepo. Everything runs in the browser; there is no backend.
 - `apps/web` - the app: `store/` (Zustand + Immer), `persistence/` (Dexie), `plan2d/` (SVG plan),
   `viewport3d/` (react-three-fiber), `objects/`, `materials/` (photo upload and the calibration popup),
   `workers/` (geometry and calibration), `app/` (shell, toolbar, panels).
-- `e2e` - Playwright specs. `scripts/` - bundle gate, docs check and the dev start scripts (`dev-start.sh`, `dev-start.command`, `dev-start.cmd`).
+- `e2e` - Playwright specs. `scripts/` - bundle gate, PWA build check, docs check, icon rasteriser and the dev start scripts (`dev-start.sh`, `dev-start.command`, `dev-start.cmd`).
 - `services/converter` - placeholder for the phase 2 converter. No code.
 
 ### Data flow
@@ -112,8 +112,10 @@ See [projects-and-persistence.md](features/projects-and-persistence.md).
 - Unit tests for `geometry`, `units`, `schema` and `calibration`, with a 90% line coverage gate.
 - Component tests with Testing Library for key UI. Web code is not in the coverage gate.
 - Playwright e2e for acceptance checks. Test hooks exist only in builds made with `pnpm build:e2e` (Vite mode `e2e`).
-- `pnpm check` runs docs-check, typecheck, lint, format check, coverage tests, build, bundle check
-  and e2e.
+- `pnpm check` runs docs-check, typecheck, lint, format check, coverage tests, build, bundle check,
+  PWA check, the e2e build with its PWA check, and e2e.
+- Only the production build has a service worker (see
+  [offline-install.md](features/offline-install.md)); the dev server and the e2e build have none.
 
 See [testing.md](features/testing.md).
 
@@ -151,7 +153,8 @@ are Built, Partial and Not built. How to write and update a doc is in
 | App shell                 | [app-shell.md](features/app-shell.md)                                 | Built   | Toolbar, panels, shortcuts, save status, fixed layout.                                   |
 | Versioning                | [versioning.md](features/versioning.md)                               | Built   | VERSION file, changelog, version line in the app, version check. |
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
+| Offline install           | [offline-install.md](features/offline-install.md)                     | Built   | Web manifest, icons and a Workbox service worker: installable, works offline after the first load, update notice with Reload. |
 
 Not built yet, with no doc until work starts: window light
-sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, offline install, and
+sources, ambient occlusion, the adaptive quality guard, KTX2 texture compression, walk and top-down cameras, and
 the phase 2 converter.

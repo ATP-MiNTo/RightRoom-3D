@@ -382,6 +382,16 @@ main[data-layout-mode='split'] {
   pointer-events: auto;
   box-shadow: 0 2px 8px var(--shadow);
 }
+/* The quiet one-time "ready for offline use" line in the same stack */
+.shell-notices .offline-ready {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  background: var(--panel);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
 .storage-section h4 {
   margin: 10px 0 4px;
 }

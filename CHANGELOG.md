@@ -13,6 +13,13 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- The app can be installed from the browser and works offline after the first load: a service
+  worker keeps a copy of the whole app, including the 3D view, the maker and the decoders, and
+  projects stay in the browser as before. The app has its own icon and name ("Room Planner 3D").
+  When a new version is ready, a notice on the desktop (and a line in the phone sidebar) offers
+  Reload, which saves your changes first; the app never reloads by itself. After the first install
+  a short message says the app is ready for offline use.
+  [#40](https://github.com/ATP-MiNTo/RightRoom-3D/pull/40)
 - The Projects dialog has a Storage section: how much space the app uses of what the browser
   allows (for example "Using 12.3 MB of 4.2 GB (0.3%)") with a thin meter, whether the browser
   granted persistent storage, and the date of the last backup. At 80% of the allowance a notice

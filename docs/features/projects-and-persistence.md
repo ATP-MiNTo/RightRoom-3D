@@ -1,6 +1,6 @@
 # Projects and persistence
 
-Status: Partial. PRD: [Data, storage and architecture](../PRD.md#data-storage-and-architecture), [History, variants and export](../PRD.md#history-variants-and-export). Related: [history.md](history.md), [library.md](library.md), [materials.md](materials.md), [glb-import.md](glb-import.md), [app-shell.md](app-shell.md).
+Status: Partial. PRD: [Data, storage and architecture](../PRD.md#data-storage-and-architecture), [History, variants and export](../PRD.md#history-variants-and-export). Related: [history.md](history.md), [library.md](library.md), [materials.md](materials.md), [glb-import.md](glb-import.md), [app-shell.md](app-shell.md), [offline-install.md](offline-install.md).
 
 ## Purpose
 
@@ -10,7 +10,9 @@ Storage health (desktop): the Projects dialog has a Storage section with the sit
 
 A project moves to another browser or computer as one `.roomplan` file: Export on a project's row downloads `<project name>.roomplan`, a zip with the project, the library items and materials it uses (with their calibration settings) and every model, thumbnail, photo and texture they name. Import (beside New project) picks such a file, checks it completely, writes it in one transaction and opens the project. History is not in the file: an imported project starts with an empty history, and the dialog says so. Export and import are desktop only, like the Projects dialog (the phone shell is view only, see [app-shell.md](app-shell.md)).
 
-Differences from the PRD: there is no offline install (no manifest or service worker). The TECH_SPEC puts the usage "in settings"; there is no general settings screen on the desktop, so it is in the Projects dialog (and the phone's settings sidebar).
+The app is installable and works offline after the first load (a web manifest and a Workbox service worker, production build only); projects need nothing extra for that, since they are in IndexedDB already. See [offline-install.md](offline-install.md).
+
+Differences from the PRD: the TECH_SPEC puts the usage "in settings"; there is no general settings screen on the desktop, so it is in the Projects dialog (and the phone's settings sidebar).
 
 ## Data model
 
@@ -105,6 +107,7 @@ Web UI:
 - [roomplan.test.ts](../../packages/schema/src/roomplan.test.ts) - the references walk, file and asset names, path traversal, the entry guard's caps, the manifest (newer format and newer schema refused), the library (duplicate ids), `verifyAssets` (missing, wrong path, hash mismatch), `canonicalJson`, remapping and `planImport` (identical rows skipped, changed rows copied under fresh ids, items compared after material remap, fresh project id).
 - [roomplan.test.ts](../../apps/web/src/persistence/roomplan.test.ts) (fake-indexeddb) - export reads in one `'r'` transaction and includes only referenced rows and assets; the zip's entries; level 0 for compressed assets; a missing asset refuses the export; the round trip into a fresh database (project, items, materials and asset bytes equal, no history); a second import becomes a new project and reuses identical rows; changed rows are imported as copies and relinked; leftover history under the id is removed; refused files (not a zip, missing or broken JSON, invalid project, another format, newer schema, missing or damaged asset, path traversal, entry, size and file caps, a lying size header) and a failing write leave the database empty.
 - [roomplan.spec.ts](../../e2e/roomplan.spec.ts) - draw a room with a floor material, save a cabinet with a thumbnail as a linked library item, export through the download, import into a fresh browser context with `setInputFiles`: the project equals the original through the test hook, history is empty, the thumbnail and material are there; a second import into the first browser is a new project; a non-zip file is refused with a message.
+- [staleCode.test.ts](../../apps/web/src/persistence/staleCode.test.ts) - older code against a database a newer build upgraded (opens, reads and writes; a newer project schema is refused and kept; an older open tab does not block the upgrade); see [offline-install.md](offline-install.md).
 - [materials.test.ts](../../apps/web/src/persistence/materials.test.ts) - the version 1 to 2 upgrade keeps existing data. `putAssets` is covered in [persistence.test.ts](../../apps/web/src/persistence/persistence.test.ts) (one transaction, no blob reads, duplicates stored once) and through [uploadPhoto.test.ts](../../apps/web/src/materials/uploadPhoto.test.ts), [CalibrationDialog.test.tsx](../../apps/web/src/materials/CalibrationDialog.test.tsx) and [thumbnails.test.ts](../../apps/web/src/materials/thumbnails.test.ts).
 - [schema.test.ts](../../packages/schema/src/schema.test.ts) - `parseProject`, migration framework, `checkIntegrity` (including object variants).
 - [variants.spec.ts](../../e2e/variants.spec.ts) - a room's designs, their objects and the active design survive a reload; compare mode does not.
@@ -113,12 +116,12 @@ Web UI:
 
 ## Known gaps and decisions
 
-- No PWA (offline install).
+- Offline install is in [offline-install.md](offline-install.md). It changes nothing in IndexedDB. An older build served by a waiting service worker for one page load can meet a database a newer build upgraded; Dexie 4 opens it at the installed version and `parseProject` refuses a project with a newer schema without overwriting it ([staleCode.test.ts](../../apps/web/src/persistence/staleCode.test.ts)).
 - Decision: the usage display lives in the Projects dialog's Storage section, since the desktop has no general settings screen; the phone shows it as one line in its settings sidebar.
 - Decision: `lastExportAt` and `firstSaveAt` are per browser, not per project, so exporting any one project clears the reminder even when other projects have never been exported. A per-project reminder would need a field per project row; the reminder is a nudge, not a guarantee.
 - Decision: a browser that never saved (only opened the app) has no `firstSaveAt` and gets no reminder; there is nothing of its own to back up.
 - Decision: the storage notice's dismissal is for the session (UI state); the backup snooze is per device for 24 h (`localStorage`). The storage notice comes back on the next page load while usage stays at 80% or more.
-- The estimate covers the whole site's storage (IndexedDB, caches and anything else the browser counts), not only projects. Browsers round or pad `usage`, and `quota` is the browser's share for the site, not the free disk space.
+- The estimate covers the whole site's storage (IndexedDB, the service worker's precache of about 5.5 MB and anything else the browser counts), not only projects. Browsers round or pad `usage`, and `quota` is the browser's share for the site, not the free disk space.
 - The reminder is judged when the dates are read (start, after an export or snooze, and after an autosave at most every 5 minutes), so an idle open tab does not show it the moment the 7 days pass.
 - Decision: history and the undo cursor are not exported; an imported project starts with an empty history. The file is for moving or backing up the design, and history rows can be far larger than the project.
 - Decision: the manifest lists every asset with its media type (beyond the format name and versions), so a photo's exact type survives the trip and the import can check presence and size before hashing.

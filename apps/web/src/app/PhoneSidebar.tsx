@@ -7,6 +7,7 @@ import { EnvLightToggle, SkyFields } from './SkyControls';
 import { ThemeSwitch } from './ThemeSwitch';
 import { PhoneDesigns } from './VariantControls';
 import { StorageUsageLine } from './StorageNotices';
+import { PwaUpdateLine } from './PwaNotices';
 
 let located = false;
 
@@ -125,6 +126,7 @@ export function PhoneSidebar() {
             <SiteSummary />
             <PhoneDesigns />
             <StorageUsageLine />
+            <PwaUpdateLine />
             <div className="phone-drawer-foot">
               <p className="phone-status">View only on phones. Open on a larger screen to edit.</p>
               <AppVersion />
