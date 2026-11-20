@@ -50,7 +50,7 @@ Web UI:
 - [select.tsx](../../apps/web/src/plan2d/tools/select.tsx) - openings are click targets and, in Select mode, drag handles.
 - [openingDrag.ts](../../apps/web/src/plan2d/openingDrag.ts) - `beginOpeningDrag`; the preview lives in `openingOffsets` in [dragStore.ts](../../apps/web/src/store/dragStore.ts).
 - [PropertiesPanel.tsx](../../apps/web/src/app/PropertiesPanel.tsx) - `OpeningPanel`, the gap fields. The kind labels are shared with the Toolbar and the History menu in [openingKinds.ts](../../apps/web/src/store/openingKinds.ts).
-- [Shell.tsx](../../apps/web/src/app/Shell.tsx) - the Door swings toggle (`door-swings-toggle`) over the 3D pane.
+- [ViewportModule.tsx](../../apps/web/src/app/ViewportModule.tsx) - the Door swings toggle (`door-swings-toggle`) over the 3D pane, beside the camera switch.
 - [OpeningMenu.tsx](../../apps/web/src/app/OpeningMenu.tsx) - the Door menu (Swing, Sliding, Double door) and Window menu (Fixed, Casement, Sliding window): hover, focus or click opens, a choice sets `openingKind`, activates the tool and closes the menu; the button is active while the tool runs with a kind of its family (`aria-pressed`). The old Opening type select (`opening-type`) is gone; its hint is `opening-tool-type`, shown in each menu's heading. [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - D key, Delete.
 
 Workers:

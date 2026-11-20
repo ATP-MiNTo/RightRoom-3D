@@ -11,6 +11,16 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ## [Unreleased]
 
+### Added
+
+- Top and Walk cameras next to Orbit, picked with the Orbit, Top and Walk buttons over the 3D view
+  (also on phones). Top looks straight down on the whole plan, the right way up as in the 2D
+  plan, and pans and zooms; objects and lamps can still be moved there. Walk stands you at eye
+  height (1.6 m) in the middle of the largest room: drag to look around, and walk with W, A, S, D
+  or the arrow keys while the pointer is over the view (Shift goes faster), or hold the on-screen
+  arrows on a touch screen. Walls stop you and doors let you through. The camera is not saved
+  with the project.
+
 ## [0.5.1] - 2026-11-19
 
 ### Changed

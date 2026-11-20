@@ -1,11 +1,9 @@
 import { Canvas, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ACESFilmicToneMapping } from 'three';
 import { QUALITY_LEVELS } from '../lights/quality';
 import { selectTheme, VIEWPORT_BG } from '../store/theme';
 import { useUiStore } from '../store/uiStore';
-import { useProjectStore } from '../store/projectStore';
 import { useObjectIds } from '../store/selectors';
 import { LevelGeometry } from './LevelGeometry';
 import { Lights } from './Lights';
@@ -13,25 +11,8 @@ import { MoveLamp3d } from './MoveLamp3d';
 import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
 import { startGeometry } from './geometryClient';
-import { frameCamera } from './cameraRig';
-
-/** Re-frames the orbit camera whenever a different project is loaded. */
-function CameraFit() {
-  const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls);
-  const invalidate = useThree((s) => s.invalidate);
-  useEffect(
-    () =>
-      useProjectStore.subscribe((s, prev) => {
-        if (s.change.version !== prev.change.version && s.change.kind === 'load') {
-          frameCamera(camera, controls, s.project);
-          invalidate();
-        }
-      }),
-    [camera, controls, invalidate],
-  );
-  return null;
-}
+import { CAMERA_UP } from './cameraRig';
+import { CameraControls, CameraFit } from './Cameras';
 
 /** The canvas renders on demand, so ask for a frame whenever a layout change may have shown it again. */
 function LayoutRedraw({ redrawKey }: { redrawKey: string }) {
@@ -68,7 +49,8 @@ function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }
 /**
  * The 3D view. Renders on demand: only when the scene or the camera changes, or `redrawKey`
  * changes (the parent changes it when a layout change may have shown the view again). With
- * `editable` false (the phone) nothing can be moved, so a double-click arms nothing.
+ * `editable` false (the phone) nothing can be moved, so a double-click arms nothing. The canvas
+ * container takes focus so the walk camera's keys reach it.
  */
 export default function Viewport({
   redrawKey,
@@ -79,21 +61,28 @@ export default function Viewport({
 }) {
   useEffect(() => startGeometry(), []);
   const dpr = useUiStore((s) => QUALITY_LEVELS[s.quality].dpr);
+  // read once: the canvas makes its camera from these, and the controls take over from there
+  const [camera] = useState(() => ({
+    position: [6, 7, 9] as [number, number, number],
+    up: [...CAMERA_UP[useUiStore.getState().cameraMode]] as [number, number, number],
+    fov: 50,
+    near: 0.1,
+    far: 200,
+  }));
   return (
     <Canvas
       frameloop="demand"
       dpr={dpr}
       shadows="percentage"
       data-testid="viewport3d"
-      camera={{ position: [6, 7, 9], fov: 50, near: 0.1, far: 200 }}
+      tabIndex={0}
+      aria-label="3D view"
+      camera={camera}
       gl={{ antialias: true, toneMapping: ACESFilmicToneMapping }}
-      onCreated={({ camera, controls }) =>
-        frameCamera(camera, controls, useProjectStore.getState().project)
-      }
     >
       <Background />
       <Scene redrawKey={redrawKey} editable={editable} />
-      <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />
+      <CameraControls />
     </Canvas>
   );
 }
