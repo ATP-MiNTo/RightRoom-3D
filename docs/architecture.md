@@ -152,6 +152,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | App theme                 | [app-theme.md](features/app-theme.md)                                 | Built   | Light, Dark or Auto colour theme; the 3D background follows it, the lights do not. |
 | App shell                 | [app-shell.md](features/app-shell.md)                                 | Built   | Toolbar, panels, shortcuts, save status, fixed layout.                                   |
 | Versioning                | [versioning.md](features/versioning.md)                               | Built   | VERSION file, changelog, version line in the app, version check. |
+| Performance               | [performance.md](features/performance.md)                             | Partial | Reference project, performance hooks and spec, batched object parts and cached shadow maps; budgets measured on software GL only. |
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 | Offline install           | [offline-install.md](features/offline-install.md)                     | Built   | Web manifest, icons and a Workbox service worker: installable, works offline after the first load, update notice with Reload. |
 

@@ -1,10 +1,10 @@
-import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useState } from 'react';
 import { Mesh, type Material } from 'three';
 import type { Vec3 } from '@rp/schema';
 import { glbFit } from './glbFit';
 import { parseGlb, type ParsedModel } from './glbParse';
 import { GHOST_RENDER_ORDER, makeGhost, noRaycast, releaseGhost } from './ghost';
+import { useSceneInvalidate } from './ShadowCache';
 
 /**
  * An imported model scaled to the part's real size (mm), centred on the part origin. A `ghost`
@@ -20,7 +20,7 @@ export function GlbPart({
   size: Vec3;
   ghost?: boolean;
 }) {
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const [model, setModel] = useState<ParsedModel | null>(null);
 
   useEffect(() => {

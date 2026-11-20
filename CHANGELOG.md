@@ -13,6 +13,10 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- A performance check for large projects: a generated reference project (10 rooms, 300 objects,
+  5000 history entries), an end-to-end spec that records the open time, draw calls, orbit frame
+  time and wall-edit latency, and `pnpm perf:profile` for the store-side timings.
+  [#41](https://github.com/ATP-MiNTo/RightRoom-3D/pull/41)
 - The app can be installed from the browser and works offline after the first load: a service
   worker keeps a copy of the whole app, including the 3D view, the maker and the decoders, and
   projects stay in the browser as before. The app has its own icon and name ("Room Planner 3D").
@@ -70,6 +74,14 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   see-through, with an opacity slider (50% by default), in 2D and 3D; it is not saved. On a phone
   the sidebar switches and compares designs per room.
   [#35](https://github.com/ATP-MiNTo/RightRoom-3D/pull/35)
+
+### Changed
+
+- Orbiting the 3D view of a furnished project is smoother: furniture parts with the same look are
+  drawn together in one batch instead of one at a time, and shadows are redrawn only when
+  something in the scene changes, not when only the camera moves. On the reference project a
+  frame needs about 70 draw calls instead of about 7,000. The picture is unchanged.
+  [#41](https://github.com/ATP-MiNTo/RightRoom-3D/pull/41)
 
 ## [0.5.1] - 2026-11-19
 

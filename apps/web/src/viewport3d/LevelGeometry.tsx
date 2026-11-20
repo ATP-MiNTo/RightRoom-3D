@@ -1,4 +1,3 @@
-import { useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import { NO_MATERIAL, type MeshData } from '@rp/geometry';
 import { glassLightBlock } from '@rp/schema';
@@ -16,6 +15,7 @@ import {
 import { useSceneVersion } from './geometryClient';
 import { meshCache, toGeometry } from './meshCache';
 import { textureCache } from './textureCache';
+import { useSceneInvalidate } from './ShadowCache';
 
 export const SURFACES = {
   wall: { name: 'walls', material: { color: '#e8e2d6', roughness: 0.9 } },
@@ -360,7 +360,7 @@ function setGeometry(mesh: Mesh, next: BufferGeometry | null): void {
  * component only swaps buffers and asks for a frame.
  */
 export function LevelGeometry() {
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const version = useSceneVersion((s) => s.version);
   const [surfaces] = useState(createSurfaces);
   const seen = useRef<{ level: unknown; swings: unknown }>({ level: null, swings: null });

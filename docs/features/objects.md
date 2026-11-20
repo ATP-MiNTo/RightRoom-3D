@@ -1,6 +1,6 @@
 # Objects
 
-Status: Built. PRD: [Objects](../PRD.md#objects). Related: [object-snapping.md](object-snapping.md), [library.md](library.md), [glb-import.md](glb-import.md), [rooms.md](rooms.md), [viewport-3d.md](viewport-3d.md), [plan-view.md](plan-view.md), [items-panel.md](items-panel.md).
+Status: Built. PRD: [Objects](../PRD.md#objects). Related: [object-snapping.md](object-snapping.md), [library.md](library.md), [glb-import.md](glb-import.md), [rooms.md](rooms.md), [viewport-3d.md](viewport-3d.md), [plan-view.md](plan-view.md), [items-panel.md](items-panel.md), [performance.md](performance.md).
 
 ## Purpose
 
@@ -101,6 +101,7 @@ Web UI:
 
 - Left and right clearance have no UI: the inspector sets only the front value (and writes back, left and right as 0). All four sides are stored and drawn.
 - `includeInPlanExport` is read only by the plan export (`exportedObjects` in [exportPlan.ts](../../apps/web/src/plan2d/exportPlan.ts)); the plan and 3D views ignore it. A group member is drawn by its own flag.
+- In 3D, the parts of a plain (unselected, not dragged, not mirrored) object are drawn by shared batches, one per look, instead of one mesh per part; the picture is the same. See [viewport-3d.md](viewport-3d.md) and [performance.md](performance.md).
 - Part rotation is stored and applied in 3D, but `partBox` ignores it, so sizes, resize, drill-in and clearance ignore it.
 - Kind "platform" is never created. Column and beam sizes and the beam height (2500) are fixed numbers, not the ceiling height.
 - `Part.materialId` is the part's library material (see [materials.md](materials.md)); the 3D view draws its colour and roughness, or its textures for a photo material. `partGeometry` gives every parametric shape metre-based UVs (1 UV unit = 1 m, as on walls and floors): box faces span their real width and height, a cylinder side spans its circumference by its height and its caps their diameter, and the extruded L-shape and wedge already used metres. A calibrated texture therefore tiles at its real size on objects too. Applying to an object sets it on every part in one commit ("Set object material"), skips locked objects, and leaves imported mesh parts alone: they keep their embedded materials. The plan view ignores materials. A library copy keeps `materialId` through `PartTemplate`, so it refers to the global library by id.

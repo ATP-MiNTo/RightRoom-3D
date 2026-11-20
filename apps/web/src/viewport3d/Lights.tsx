@@ -31,6 +31,7 @@ import {
   SUN_SHADOW_NORMAL_BIAS,
 } from './lightApply';
 import { sceneProbe, skyLights } from './lightRegistry';
+import { useSceneInvalidate } from './ShadowCache';
 
 // The area-light shader tables are needed once, before the first RectAreaLight renders.
 RectAreaLightUniformsLib.init();
@@ -88,7 +89,7 @@ function Directional({
     return l;
   }, []);
   const quality = useUiStore(selectQuality);
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const fit = useMemo(() => shadowFit(bounds, rig.dir), [bounds, rig.dir.x, rig.dir.y, rig.dir.z]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -116,7 +117,7 @@ function Directional({
 function ShadowQuality() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const quality = useUiStore(selectQuality);
   useLayoutEffect(() => {
     applyShadowType(gl, scene, QUALITY_LEVELS[quality].shadowType);
@@ -138,7 +139,7 @@ function CasterSelector({ sunMoon }: { sunMoon: number }) {
   const controls = useThree((s) => s.controls) as {
     target: { x: number; y: number; z: number };
   } | null;
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const [moved, setMoved] = useState(0);
   const previous = useRef<ReadonlySet<Id>>(new Set());
 

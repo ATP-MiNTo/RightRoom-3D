@@ -1,6 +1,6 @@
 # Environment lighting
 
-Status: Partial. PRD: [Lighting](../PRD.md#lighting). Related: [viewport-3d.md](viewport-3d.md), [objects.md](objects.md), [plan-view.md](plan-view.md), [history.md](history.md), [app-shell.md](app-shell.md), [property-hints.md](property-hints.md), [rooms.md](rooms.md). This is separate from the app's colour theme, described in [app-theme.md](app-theme.md).
+Status: Partial. PRD: [Lighting](../PRD.md#lighting). Related: [viewport-3d.md](viewport-3d.md), [objects.md](objects.md), [plan-view.md](plan-view.md), [history.md](history.md), [app-shell.md](app-shell.md), [property-hints.md](property-hints.md), [rooms.md](rooms.md), [performance.md](performance.md). This is separate from the app's colour theme, described in [app-theme.md](app-theme.md).
 
 ## Purpose
 
@@ -121,6 +121,7 @@ Viewport ([viewport3d](../../apps/web/src/viewport3d)):
 
 ## Rules and invariants
 
+- Shadow maps are redrawn only when the scene changes (a store change or `useSceneInvalidate`), not on a frame where only the camera moved: every shadow camera is fitted to the plan or sits at its lamp, never to the view. See [performance.md](performance.md).
 - Light data changes only through `commit`. The quality level is a per-device setting and is never in the project.
 - The frame guard counts only busy intervals (the next frame was pending when the previous one ended, or by the next animation frame), so input-driven frames on a fast device never lower the level. The guard never writes `rp.quality` and is session only; the renderer always uses `selectQuality`, never `quality` directly. It allocates nothing per frame (a fixed `Float64Array` ring buffer) and writes to the store only when the cap changes. In the e2e build it ignores real frames, which software rendering makes slow, and only `feedFrames` drives it, with every frame busy.
 - Optional lamp fields (`yaw`, `beamAngle`, `tilt`, `length`, `roomId`, `variantId`) are deleted when absent, never set to `undefined`.

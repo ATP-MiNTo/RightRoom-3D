@@ -1,4 +1,3 @@
-import { useThree } from '@react-three/fiber';
 import { memo, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
   BufferAttribute,
@@ -40,6 +39,7 @@ import {
 } from './lightApply';
 import { lampGroups, lampLights } from './lightRegistry';
 import { GHOST_RENDER_ORDER, makeGhost, noRaycast, releaseGhost } from './ghost';
+import { useSceneInvalidate } from './ShadowCache';
 
 /**
  * An invisible sphere (0.4 m across) that makes a small fixture easy to pick; a strip stretches it
@@ -121,7 +121,7 @@ export const LampMesh = memo(function LampMesh({ id, ghost = false }: { id: Id; 
 /** A compare ghost's fixture at its stored pose. */
 const LampGhost = memo(function LampGhost({ id }: { id: Id }) {
   const stored = useLight(id);
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   useEffect(() => {
     invalidate();
     return () => invalidate();
@@ -170,7 +170,7 @@ const LampBody = memo(function LampBody({ id }: { id: Id }) {
   const casts = useCasterStore((s) => s.ids.has(id));
   const selected = useUiStore((s) => s.selection.kind === 'light' && s.selection.ids.includes(id));
   const quality = useUiStore(selectQuality);
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const kind = stored?.kind;
 
   const light = useMemo(() => (kind ? makeLampLight(kind) : null), [kind]);

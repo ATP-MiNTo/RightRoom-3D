@@ -8,7 +8,11 @@ import {
   type MeshStandardMaterial,
 } from 'three';
 import type { PlanExportOptions } from '../export/planExport';
-import { flushSave, isBootstrapDone } from './bootstrap';
+import type { HistoryEntry, LibraryItem, Material, Project } from '@rp/schema';
+import { flushSave, isBootstrapDone, switchProject } from './bootstrap';
+import { cursorKey } from '../persistence/autosave';
+import { loadMaterials } from '../store/materialStore';
+import type { ReferenceOptions } from '../test/referenceProject';
 import { getDb } from '../persistence/db';
 import { backupDates } from '../persistence/projects';
 import { readDeviceSignals } from './deviceCheck';
@@ -18,6 +22,7 @@ import { shortcutsInstalled } from './shortcuts';
 import { lampClientPoint } from '../viewport3d/MoveLamp3d';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
+import { partBatches, setBatching } from '../viewport3d/partBatches';
 import { ghostMaterials, ghostObjects } from '../viewport3d/ghost';
 import { lampLights, sceneProbe, skyLights } from '../viewport3d/lightRegistry';
 import { glassGroupsInfo, materialGroupsInfo } from '../viewport3d/LevelGeometry';
@@ -28,6 +33,158 @@ import { useWallTool } from '../plan2d/tools/wall';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { sunMoonDirection } from '@rp/geometry';
+
+const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+
+/**
+ * Writes a project, its history, cursor, library items and materials into IndexedDB in one
+ * transaction, then opens it through the real path (`switchProject`, so `openProject` in
+ * load.ts is what is timed). `openMs` is the time `switchProject` takes; `sceneMs` runs on until
+ * the geometry worker answered for the load and two frames passed, so the scene is drawn.
+ */
+async function openStored(data: {
+  project: Project;
+  entries?: HistoryEntry[];
+  cursor?: number;
+  library?: LibraryItem[];
+  materials?: Material[];
+}): Promise<{ ok: boolean; openMs: number; sceneMs: number; drawnMs: number; frames: number }> {
+  const db = getDb();
+  const { project, entries = [], library = [], materials = [] } = data;
+  const cursor = data.cursor ?? entries.length;
+  await db.transaction(
+    'rw',
+    [db.projects, db.history, db.meta, db.library, db.materials],
+    async () => {
+      await db.history
+        .where('[projectId+seq]')
+        .between([project.id, 0], [project.id, Infinity])
+        .delete();
+      await db.projects.put({
+        id: project.id,
+        name: project.name,
+        updatedAt: new Date().toISOString(),
+        doc: project,
+      });
+      await db.history.bulkPut(entries);
+      await db.meta.put({ key: cursorKey(project.id), value: cursor });
+      await db.library.bulkPut(library);
+      await db.materials.bulkPut(materials);
+    },
+  );
+  await loadMaterials();
+  const startVersion = useSceneVersion.getState().version;
+  const startFrame = sceneProbe.get?.().gl.info.render.frame ?? 0;
+  const t0 = performance.now();
+  const ok = await switchProject(project.id);
+  const openMs = performance.now() - t0;
+  // the load's level build: the version moves once the worker answered
+  await new Promise<void>((done) => {
+    if (useSceneVersion.getState().version !== startVersion) return done();
+    const unsub = useSceneVersion.subscribe((st) => {
+      if (st.version !== startVersion) {
+        unsub();
+        done();
+      }
+    });
+  });
+  const sceneMs = performance.now() - t0;
+  await nextFrame();
+  await nextFrame();
+  const drawnMs = performance.now() - t0;
+  const frames = (sceneProbe.get?.().gl.info.render.frame ?? 0) - startFrame;
+  return { ok, openMs, sceneMs, drawnMs, frames };
+}
+
+/**
+ * What the renderer draws for the current view: `calls` and `triangles` for a frame that redraws
+ * every shadow map (the frame after an edit), `orbitCalls` for a frame that only moves the camera
+ * (the shadow maps are reused, see shadowCache.ts), plus live geometries, textures, programs,
+ * meshes and shadow casting lights.
+ */
+function renderStats() {
+  const st = sceneProbe.get?.();
+  if (!st) return null;
+  const { gl, scene, camera } = st;
+  const wasDirty = gl.shadowMap.needsUpdate;
+  gl.shadowMap.needsUpdate = true;
+  gl.render(scene, camera);
+  const calls = gl.info.render.calls;
+  const triangles = gl.info.render.triangles;
+  // a camera-only frame as the app draws it now (with autoUpdate on, it redraws the maps too)
+  gl.render(scene, camera);
+  const orbitCalls = gl.info.render.calls;
+  const orbitTriangles = gl.info.render.triangles;
+  gl.shadowMap.needsUpdate = wasDirty;
+  const meshes = { total: 0, instanced: 0, instances: 0, visible: 0 };
+  let casters = 0;
+  scene.traverse((o) => {
+    const l = o as unknown as { isLight?: boolean; castShadow: boolean };
+    if (l.isLight && l.castShadow && o.visible) casters++;
+    if (!(o as Mesh).isMesh) return;
+    meshes.total++;
+    const im = o as unknown as { isInstancedMesh?: boolean; count: number };
+    if (im.isInstancedMesh) {
+      meshes.instanced++;
+      meshes.instances += im.count;
+    }
+    if (o.visible) meshes.visible++;
+  });
+  const out = {
+    calls,
+    orbitCalls,
+    orbitTriangles,
+    casters,
+    triangles,
+    geometries: gl.info.memory.geometries,
+    textures: gl.info.memory.textures,
+    programs: gl.info.programs?.length ?? 0,
+    meshes,
+    shadowCache: !gl.shadowMap.autoUpdate,
+  };
+  st.invalidate();
+  return out;
+}
+
+/**
+ * Orbits the camera once around the orbit target in `frames` steps and renders each step
+ * synchronously (the canvas renders on demand, so nothing else draws meanwhile); a one-pixel
+ * read after each render waits for the GPU. Returns the mean and 95th percentile frame time in ms
+ * and the draw calls of the last frame. The camera is put back afterwards.
+ */
+function orbitFrames(frames = 60) {
+  const st = sceneProbe.get?.();
+  if (!st) return null;
+  const { gl, scene, camera } = st;
+  const controls = st.controls as unknown as { target?: Vector3 } | null;
+  const target = controls?.target?.clone() ?? new Vector3();
+  const start = camera.position.clone();
+  const offset = start.clone().sub(target);
+  const radius = Math.hypot(offset.x, offset.z);
+  const angle0 = Math.atan2(offset.z, offset.x);
+  const ctx = gl.getContext();
+  const px = new Uint8Array(4);
+  const times: number[] = [];
+  for (let i = 0; i < frames; i++) {
+    const a = angle0 + ((i + 1) / frames) * Math.PI * 2;
+    camera.position.set(target.x + radius * Math.cos(a), start.y, target.z + radius * Math.sin(a));
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    const t = performance.now();
+    gl.render(scene, camera);
+    ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, px);
+    times.push(performance.now() - t);
+  }
+  const calls = gl.info.render.calls;
+  camera.position.copy(start);
+  camera.lookAt(target);
+  camera.updateMatrixWorld();
+  st.invalidate();
+  const sorted = [...times].sort((a, b) => a - b);
+  const mean = times.reduce((a, b) => a + b, 0) / Math.max(1, times.length);
+  const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
+  return { frames, mean, p95, calls };
+}
 
 /**
  * Only installed in builds made with `vite build --mode e2e` (pnpm build:e2e), which sets VITE_E2E to 1. Lets Playwright read timings, geometry
@@ -313,6 +470,33 @@ export function installTestHooks(): void {
       });
       useUiStore.getState().bumpBackupCheck();
     },
+    /**
+     * Generates the reference project (10 rooms, 300 objects, 5000 history entries unless
+     * `options` say otherwise) and opens it through IndexedDB and `switchProject`; see `openStored`.
+     */
+    loadReferenceProject: async (options: ReferenceOptions = {}) => {
+      const { referenceProject } = await import('../test/referenceProject');
+      const ref = referenceProject(options);
+      const timing = await openStored(ref);
+      return { ...timing, projectId: ref.project.id };
+    },
+    /** Stores any project (with its history and cursor) and opens it the same way. */
+    loadProject: (project: Project, entries: HistoryEntry[] = [], cursor?: number) =>
+      openStored({ project, entries, ...(cursor !== undefined ? { cursor } : {}) }),
+    renderStats,
+    orbitFrames,
+    /**
+     * Turns the performance pass's two renderer changes off or on, to measure what each saves:
+     * instanced part batches (applies to objects mounted afterwards, so open a project next) and
+     * cached shadow maps.
+     */
+    perfSwitches: (s: { batching?: boolean; shadowCache?: boolean }) => {
+      if (s.batching !== undefined) setBatching(s.batching);
+      const gl = sceneProbe.get?.().gl;
+      if (gl && s.shadowCache !== undefined) gl.shadowMap.autoUpdate = !s.shadowCache;
+    },
+    /** The part batches: how many, how many parts they draw, and the parts per batch. */
+    partBatches: () => partBatches.stats(),
     /** The backup reminder's dates as stored. */
     backupDates: () => backupDates(getDb()),
   };

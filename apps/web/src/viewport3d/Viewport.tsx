@@ -12,7 +12,9 @@ import { Lights } from './Lights';
 import { MoveLamp3d } from './MoveLamp3d';
 import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
+import { PartBatchLayer } from './PartBatchLayer';
 import { QualityGuard } from './QualityGuard';
+import { ShadowCache } from './ShadowCache';
 import { ViewCapture } from './ViewCapture';
 import { startGeometry } from './geometryClient';
 import { applyGhostOpacity } from './ghost';
@@ -76,6 +78,7 @@ function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }
       {editable && <MoveObject3d />}
       {editable && <MoveLamp3d />}
       <LevelGeometry />
+      <PartBatchLayer />
       {ids.map((id) => (
         <ObjectMesh key={id} id={id} />
       ))}
@@ -113,6 +116,7 @@ export default function Viewport({
     >
       <Background />
       <QualityGuard />
+      <ShadowCache />
       <ViewCapture />
       <Scene redrawKey={redrawKey} editable={editable} />
       <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />

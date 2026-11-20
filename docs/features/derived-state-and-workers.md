@@ -1,6 +1,6 @@
 # Derived state and workers
 
-Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [materials.md](materials.md), [walls.md](walls.md), [wall-snapping.md](wall-snapping.md), [rooms.md](rooms.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md), [viewport-3d.md](viewport-3d.md), [history.md](history.md). Internal feature, not user-facing.
+Status: Built. PRD: [Non-functional requirements](../PRD.md#non-functional-requirements). Related: [materials.md](materials.md), [walls.md](walls.md), [wall-snapping.md](wall-snapping.md), [rooms.md](rooms.md), [ceilings-and-bulkheads.md](ceilings-and-bulkheads.md), [viewport-3d.md](viewport-3d.md), [history.md](history.md), [performance.md](performance.md). Internal feature, not user-facing.
 
 ## Purpose
 
@@ -93,3 +93,4 @@ Geometry (run in the worker or on the main thread):
 - `hasGeometryWork` is unused.
 - TECH_SPEC names `three-mesh-bvh` and `three-bvh-csg`; neither is a dependency (`packages/geometry` depends only on earcut).
 - Other O(n) work per commit: `nodeAt` scans all nodes and walls, `reconcile` runs `detectRooms` on every structural commit, `computeDirty` builds node indexes. Fine at room scale.
+- Decision (M5 performance pass, measured on the reference project of 10 rooms and 300 objects with `pnpm perf:profile`): `derive` with everything dirty takes about 0.5 ms, a wall-thickness commit about 1.8 ms and an object move about 0.2 ms, and a wall edit reaches the 3D view in about 14 ms in the browser. These paths were left as they are; see [performance.md](performance.md).

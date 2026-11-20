@@ -210,6 +210,51 @@ interface RpHooks {
   planExportSvg: (options?: Record<string, unknown>) => Promise<string | null>;
   ready: () => boolean;
   bootstrapped: () => boolean;
+  loadReferenceProject: (options?: {
+    rooms?: number;
+    cols?: number;
+    objects?: number;
+    history?: number;
+    seed?: number;
+  }) => Promise<OpenTiming & { projectId: string }>;
+  loadProject: (project: unknown, entries?: unknown[], cursor?: number) => Promise<OpenTiming>;
+  renderStats: () => RenderStats | null;
+  perfSwitches: (s: { batching?: boolean; shadowCache?: boolean }) => void;
+  partBatches: () => { batches: number; parts: number; sizes: Record<string, number> };
+  orbitFrames: (
+    frames?: number,
+  ) => { frames: number; mean: number; p95: number; calls: number } | null;
+}
+
+/** `loadReferenceProject` and `loadProject`: how long the real open path took, in ms. */
+export interface OpenTiming {
+  ok: boolean;
+  /** `switchProject`: read, validate and load into the store. */
+  openMs: number;
+  /** Until the geometry worker answered for the load. */
+  sceneMs: number;
+  /** Until two frames after that. */
+  drawnMs: number;
+  /** Frames the renderer drew meanwhile. */
+  frames: number;
+}
+
+/** The 3D view as the renderer reports it (see `renderStats` in testHooks.ts). */
+export interface RenderStats {
+  /** Draws of a frame that redraws every shadow map: the frame after an edit. */
+  calls: number;
+  /** Draws of a frame that only moves the camera: an orbit frame. */
+  orbitCalls: number;
+  orbitTriangles: number;
+  /** Lights that cast a shadow. */
+  casters: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+  meshes: { total: number; instanced: number; instances: number; visible: number };
+  /** Shadow maps are redrawn only when the scene changes. */
+  shadowCache: boolean;
 }
 
 declare global {

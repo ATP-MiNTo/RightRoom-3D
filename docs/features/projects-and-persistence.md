@@ -1,6 +1,6 @@
 # Projects and persistence
 
-Status: Partial. PRD: [Data, storage and architecture](../PRD.md#data-storage-and-architecture), [History, variants and export](../PRD.md#history-variants-and-export). Related: [history.md](history.md), [library.md](library.md), [materials.md](materials.md), [glb-import.md](glb-import.md), [app-shell.md](app-shell.md), [offline-install.md](offline-install.md).
+Status: Partial. PRD: [Data, storage and architecture](../PRD.md#data-storage-and-architecture), [History, variants and export](../PRD.md#history-variants-and-export). Related: [history.md](history.md), [library.md](library.md), [materials.md](materials.md), [glb-import.md](glb-import.md), [app-shell.md](app-shell.md), [offline-install.md](offline-install.md), [performance.md](performance.md).
 
 ## Purpose
 
@@ -116,6 +116,7 @@ Web UI:
 
 ## Known gaps and decisions
 
+- Opening a project was measured in the M5 performance pass (see [performance.md](performance.md)): for the reference project (300 objects, 5000 history entries) reading and parsing it with its history takes 50 to 130 ms in the browser; the rest of the open, up to the first drawn frame (about 2 s on software GL), is shader compiling and drawing. The open path was left unchanged: history is still read and parsed before the project opens.
 - Offline install is in [offline-install.md](offline-install.md). It changes nothing in IndexedDB. An older build served by a waiting service worker for one page load can meet a database a newer build upgraded; Dexie 4 opens it at the installed version and `parseProject` refuses a project with a newer schema without overwriting it ([staleCode.test.ts](../../apps/web/src/persistence/staleCode.test.ts)).
 - Decision: the usage display lives in the Projects dialog's Storage section, since the desktop has no general settings screen; the phone shows it as one line in its settings sidebar.
 - Decision: `lastExportAt` and `firstSaveAt` are per browser, not per project, so exporting any one project clears the reminder even when other projects have never been exported. A per-project reminder would need a field per project row; the reminder is a nudge, not a guarantee.
