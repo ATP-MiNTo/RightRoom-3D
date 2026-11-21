@@ -24,6 +24,13 @@ async function hoverView(page: Page) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+// Quality 2 draws no effect composer. These specs drive the cameras and the 3D move, not the
+// effects (lighting.spec.ts checks ambient occlusion in every camera); on the suite's software
+// renderer every composed frame is slow enough to push a spec past its time budget on CI.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('rp.quality', '2'));
+});
+
 test('the 3D view switches between orbit, top-down and walk cameras', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);
