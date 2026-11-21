@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachShadowCache, markShadowsDirty, shadowsDirty } from './shadowCache';
+import { attachShadowCache, markShadowsDirty, shadowsDirty } from './shadowMapCache';
 
 describe('shadow cache', () => {
   it('redraws shadow maps only when marked, from attach until detach', () => {

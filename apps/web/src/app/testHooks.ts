@@ -122,7 +122,7 @@ function drawFrame({ gl, scene, camera }: ProbeState, composed = true) {
 /**
  * What the app draws for the current view: `calls` and `triangles` for a frame that redraws
  * every shadow map (the frame after an edit), `orbitCalls` for a frame that only moves the camera
- * (the shadow maps are reused, see shadowCache.ts), both as the app draws them (through the
+ * (the shadow maps are reused, see shadowMapCache.ts), both as the app draws them (through the
  * effect composer at quality 3 and up, `composed`); `sceneCalls` and `sceneOrbitCalls` are the
  * same frames drawn by the renderer alone, the scene's own share. Plus live geometries,
  * textures, programs, meshes and shadow casting lights.

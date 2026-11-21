@@ -101,6 +101,10 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   frame needs about 85 draw calls instead of about 7,000. The picture is unchanged.
   [#42](https://github.com/ATP-MiNTo/RightRoom-3D/pull/42)
 
+### Fixed
+
+- The app builds again on macOS and Windows: two source files whose names differed only in case are now distinct, and a check fails on any such pair.
+
 ## [0.5.1] - 2026-11-19
 
 ### Changed
