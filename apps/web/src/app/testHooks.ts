@@ -19,10 +19,11 @@ import { lampClientPoint } from '../viewport3d/MoveLamp3d';
 import { objectClientPoint } from '../viewport3d/MoveObject3d';
 import { objectGroups } from '../viewport3d/ObjectMesh';
 import { ghostMaterials, ghostObjects } from '../viewport3d/ghost';
-import { lampLights, sceneProbe, skyLights } from '../viewport3d/lightRegistry';
+import { aoState, lampLights, sceneProbe, skyLights } from '../viewport3d/lightRegistry';
 import { glassGroupsInfo, materialGroupsInfo } from '../viewport3d/LevelGeometry';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
+import { lastCapture } from '../viewport3d/captureRegistry';
 import { screenToMm, mmToScreen, usePlanView } from '../plan2d/viewStore';
 import { useWallTool } from '../plan2d/tools/wall';
 import { useProjectStore } from '../store/projectStore';
@@ -90,6 +91,12 @@ export function installTestHooks(): void {
         l && { visible: l.visible, intensity: l.intensity, castShadow: l.castShadow };
       return {
         envLight: project.environment.envLight ?? false,
+        // the ambient occlusion the last frame was drawn with, and the anti-aliasing after it
+        ao: aoState.level,
+        aoAntialias: aoState.antialias,
+        // whether that frame had screen-space reflections, and at half resolution
+        reflections: aoState.reflections,
+        reflectionsHalfRes: aoState.reflectionsHalfRes,
         ambient: skyLights.hemi?.intensity ?? null,
         sun: dir(skyLights.sun),
         moon: dir(skyLights.moon),
@@ -158,6 +165,53 @@ export function installTestHooks(): void {
       const image = withImage ? el.toDataURL('image/png') : null;
       st.invalidate();
       return { lum, image };
+    },
+    /**
+     * Draws one frame of the normal 3D view (through the ambient occlusion composer when the
+     * quality level has one) and reads back the mean brightness 0..255 of a small patch around
+     * each world point (mm: plan x, height, plan y), and the RGB of the first point's patch centre.
+     */
+    viewProbe: (points: [number, number, number][]) => {
+      const st = sceneProbe.get?.();
+      if (!st) return null;
+      st.advance(performance.now());
+      const { gl, camera } = st;
+      gl.setRenderTarget(null);
+      const el = gl.domElement;
+      const ctx = gl.getContext();
+      const buf = new Uint8Array(4 * 25);
+      const read = ([x, y, z]: [number, number, number]) => {
+        const v = new Vector3(x / 1000, y / 1000, z / 1000).project(camera);
+        const px = Math.round((v.x + 1) * 0.5 * el.width);
+        const py = Math.round((v.y + 1) * 0.5 * el.height);
+        ctx.readPixels(px - 2, py - 2, 5, 5, ctx.RGBA, ctx.UNSIGNED_BYTE, buf);
+        let sum = 0;
+        for (let i = 0; i < 25; i++)
+          sum += 0.2126 * buf[i * 4]! + 0.7152 * buf[i * 4 + 1]! + 0.0722 * buf[i * 4 + 2]!;
+        return { lum: sum / 25, rgb: [buf[48]!, buf[49]!, buf[50]!] };
+      };
+      const out = points.map(read);
+      // the frame just drawn is the normal view, so it stays on the canvas without another one
+      return { lum: out.map((o) => o.lum), rgb: out.map((o) => o.rgb) };
+    },
+    /**
+     * The 3D camera: its mode, its position in mm (world axes: x and z are plan x and y, y is
+     * height), the unit direction it looks along, its up vector, vertical field of view and aspect.
+     */
+    camera: () => {
+      const st = sceneProbe.get?.();
+      if (!st) return null;
+      const c = st.camera;
+      c.updateMatrixWorld();
+      const d = c.getWorldDirection(new Vector3());
+      return {
+        mode: useUiStore.getState().cameraMode,
+        position: { x: c.position.x * 1000, y: c.position.y * 1000, z: c.position.z * 1000 },
+        direction: { x: d.x, y: d.y, z: d.z },
+        up: { x: c.up.x, y: c.up.y, z: c.up.z },
+        fov: 'fov' in c ? c.fov : null,
+        aspect: 'aspect' in c ? c.aspect : null,
+      };
     },
     /** The 3D material groups of walls, floors and ceilings: surface, material key, colour, texture and its repeat. */
     materialGroups: materialGroupsInfo,
@@ -266,6 +320,11 @@ export function installTestHooks(): void {
       const signals = readDeviceSignals();
       return { signals, level: pickStartQuality(signals) };
     },
+    /**
+     * The last 3D view screenshot: its size and whether it was drawn through the effect composer
+     * (quality 3 and up); null before the first one.
+     */
+    lastViewCapture: () => (lastCapture.current ? { ...lastCapture.current } : null),
     /**
      * The plan export's SVG for the current project, with the dialog's defaults (PNG, A4, 1:50,
      * 150 dpi, the current Lengths setting) unless overridden; null when there is nothing to draw.
