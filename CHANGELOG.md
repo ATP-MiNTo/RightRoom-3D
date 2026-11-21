@@ -102,6 +102,7 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   [#42](https://github.com/ATP-MiNTo/RightRoom-3D/pull/42)
 - CI runs the end-to-end tests in three parallel jobs, and the specs that check no rendering run at
   quality 1, so a pull request's checks finish in about half the time.
+  [#46](https://github.com/ATP-MiNTo/RightRoom-3D/pull/46)
 
 ### Fixed
 
