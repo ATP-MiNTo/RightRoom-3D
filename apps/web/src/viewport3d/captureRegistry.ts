@@ -9,3 +9,21 @@ export const viewCapture: {
 
 /** A screenshot that could not be taken, with a message for the user. */
 export class CaptureError extends Error {}
+
+/** What a screenshot needs from the effect composer: resizing its buffers and drawing one frame. */
+export interface CaptureComposer {
+  /** Sizes the buffers to the renderer's drawing buffer for this CSS size. */
+  setSize(width: number, height: number): void;
+  render(delta: number): void;
+}
+
+/**
+ * The effect composer that draws the 3D view (quality 3 and up), set by `AmbientOcclusion` while
+ * it is mounted, so a screenshot renders through it and matches the screen. Null at levels 1 and 2.
+ */
+export const viewComposer: { current: CaptureComposer | null } = { current: null };
+
+/** The last screenshot drawn (test hook): its size and whether it went through the composer. */
+export const lastCapture: {
+  current: { width: number; height: number; composed: boolean } | null;
+} = { current: null };

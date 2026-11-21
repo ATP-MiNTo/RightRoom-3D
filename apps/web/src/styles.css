@@ -263,13 +263,40 @@ main[data-layout-mode='split'] {
   min-width: 0;
   min-height: 0;
 }
-.viewport-toggle {
+/* the camera switch and the door swing toggle, top right over the 3D view */
+.viewport-bar {
   position: absolute;
   top: 8px;
   right: 8px;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.viewport-toggle,
+.camera-switch button {
   font-size: 12px;
   padding: 2px 8px;
+}
+.camera-switch {
+  display: flex;
+  gap: 2px;
+}
+/* hold to walk; big enough for a thumb */
+.walk-pad {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: grid;
+  gap: 6px;
+}
+.walk-pad button {
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
+  touch-action: none;
+  user-select: none;
 }
 .sky-controls {
   position: absolute;
@@ -359,6 +386,10 @@ main[data-layout-mode='split'] {
   font-size: 12px;
   background: var(--warn-bg);
   color: var(--warn-ink);
+}
+/* the phone view is too narrow for the notice beside the camera switch: it goes below it */
+.phone-view .guard-notice {
+  top: 36px;
 }
 .guard-notice button {
   font-size: 12px;

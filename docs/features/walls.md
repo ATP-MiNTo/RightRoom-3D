@@ -111,7 +111,7 @@ Workers:
 - [wall-grow.spec.ts](../../e2e/wall-grow.spec.ts) - thicken the top wall outward (picker starts at Automatic), then on both sides; a refused one-sided change next to another room.
 - [room-shell.spec.ts](../../e2e/room-shell.spec.ts) - 400 x 350 cm inner faces; dimension labels.
 - [shared-wall.spec.ts](../../e2e/shared-wall.spec.ts) - move a shared wall 20 cm, both rooms resize.
-- [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts) - edit to 3D within 100 ms.
+- [wall-latency.spec.ts](../../e2e/wall-latency.spec.ts) - edit to 3D within 100 ms, at quality 2 so no ambient occlusion frame (slow on the suite's software renderer) delays the worker's reply.
 - Face materials: [walls.test.ts](../../packages/geometry/src/walls.test.ts) ("wall faces by material"), [surfaceMaterials.test.ts](../../apps/web/src/store/surfaceMaterials.test.ts), [MaterialPicker.test.tsx](../../apps/web/src/app/MaterialPicker.test.tsx) (wall panel), [materials-apply.spec.ts](../../e2e/materials-apply.spec.ts).
 
 ## Known gaps and decisions
