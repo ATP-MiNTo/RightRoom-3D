@@ -21,9 +21,10 @@
     "pwa-check": "node scripts/check-pwa.mjs",
     "pwa-check:e2e": "node scripts/check-pwa.mjs --e2e",
     "e2e": "playwright test -c e2e/playwright.config.ts --trace off",
+    "paths-check": "node scripts/check-paths.mjs",
     "docs-check": "node scripts/check-docs.mjs",
     "perf:profile": "node scripts/perf-profile.mjs",
-    "check": "pnpm docs-check && pnpm version-check && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build && pnpm bundle-check && pnpm pwa-check && pnpm build:e2e && pnpm pwa-check:e2e && pnpm e2e",
+    "check": "pnpm paths-check && pnpm docs-check && pnpm version-check && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build && pnpm bundle-check && pnpm pwa-check && pnpm build:e2e && pnpm pwa-check:e2e && pnpm e2e",
     "version-check": "node scripts/check-version.mjs",
     "version:sync": "node scripts/sync-version.mjs"
   },

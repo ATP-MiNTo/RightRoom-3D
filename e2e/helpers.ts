@@ -188,7 +188,7 @@ interface RpHooks {
     opacity: number;
     depthWrite: boolean;
     castShadow: boolean;
-    shadowOpacity: number;
+    lightBlock: number;
     receiveShadow: boolean;
   }[];
   variantView: () => {

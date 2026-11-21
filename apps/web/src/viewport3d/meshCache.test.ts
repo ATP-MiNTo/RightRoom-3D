@@ -59,6 +59,11 @@ const chunk = (wallId: string, groups: string[], glass: string[] = []): WallChun
   trim: mesh(),
   hardware: mesh(),
   glass: Object.fromEntries(glass.map((g) => [g, mesh()])),
+  panes: glass.map((g) => ({
+    min: { x: 0, y: 900, z: 0 },
+    max: { x: 1000, y: 2100, z: 6 },
+    bucket: Number(g),
+  })),
   pieces: [],
 });
 
@@ -119,5 +124,17 @@ describe('MeshCache glass by opacity', () => {
     expect(Object.keys(cache.mergedGlass())).toEqual(['0']);
     cache.reset();
     expect(cache.mergedGlass()).toEqual({});
+  });
+
+  it('lists every pane of the level, cached until the next update', () => {
+    const cache = new MeshCache();
+    cache.apply(res({ walls: [chunk('a', [], ['0', '50']), chunk('b', [], ['75'])] }), []);
+    const panes = cache.panes();
+    expect(panes.map((p) => p.bucket).sort((x, y) => x - y)).toEqual([0, 50, 75]);
+    expect(cache.panes()).toBe(panes);
+    cache.apply(res({}), ['b']);
+    expect(cache.panes().map((p) => p.bucket)).toEqual([0, 50]);
+    cache.reset();
+    expect(cache.panes()).toEqual([]);
   });
 });
