@@ -53,8 +53,14 @@ export default defineConfig({
   },
   projects: [
     {
-      // Listed first so that `--shard` (which cuts the ordered list into equal runs) hands the
-      // cheap lite specs to the first shards and the heavy ones to the rest.
+      // Every spec but offline and the lite list, at the default quality level: the e2e build
+      // (test hooks, no service worker) on port 4173. Service workers stay blocked so runs are
+      // deterministic.
+      name: 'app',
+      testIgnore: ['offline.spec.ts', ...LITE_SPECS],
+      use: { baseURL: 'http://localhost:4173', serviceWorkers: 'block' },
+    },
+    {
       // The specs in LITE_SPECS, with quality level 1 stored before the app starts.
       name: 'app-lite',
       testMatch: LITE_SPECS,
@@ -71,14 +77,6 @@ export default defineConfig({
           ],
         },
       },
-    },
-    {
-      // Every spec but offline and the lite list, at the default quality level: the e2e build
-      // (test hooks, no service worker) on port 4173. Service workers stay blocked so runs are
-      // deterministic.
-      name: 'app',
-      testIgnore: ['offline.spec.ts', ...LITE_SPECS],
-      use: { baseURL: 'http://localhost:4173', serviceWorkers: 'block' },
     },
     {
       // The offline install spec: a normal production build (service worker, no test hooks)

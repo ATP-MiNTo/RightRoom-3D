@@ -101,7 +101,7 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   frame needs about 85 draw calls instead of about 7,000. The picture is unchanged.
   [#42](https://github.com/ATP-MiNTo/RightRoom-3D/pull/42)
 - CI runs the end-to-end tests in three parallel jobs, and the specs that check no rendering run at
-  quality 1, so a pull request's checks finish in about a third of the time.
+  quality 1, so a pull request's checks finish in about half the time.
 
 ### Fixed
 

@@ -41,7 +41,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        include:
+          - name: lite
+            args: --project=app-lite --project=offline
+          - name: render-1
+            args: --project=app --shard=1/2
+          - name: render-2
+            args: --project=app --shard=2/2
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -55,11 +61,11 @@ jobs:
       - run: pnpm build:e2e
       - run: pnpm pwa-check:e2e
       - run: pnpm exec playwright install chromium --with-deps
-      - run: pnpm e2e --shard=${{ matrix.shard }}/3
+      - run: pnpm e2e ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-results-${{ matrix.shard }}
+          name: playwright-results-${{ matrix.name }}
           path: test-results/
           if-no-files-found: ignore
 
