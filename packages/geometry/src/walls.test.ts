@@ -553,6 +553,34 @@ describe('window opacity groups', () => {
 
   it('ignores the opacity of a door', () => {
     expect(chunk([{ ...door, opacity: 80 }]).glass).toEqual({});
+    expect(chunk([{ ...door, opacity: 80 }]).panes).toEqual([]);
+  });
+
+  it('lists every pane as the box it is drawn with, and its bucket', () => {
+    const sliding: OpeningIn = {
+      ...win('s', 500, 32),
+      kind: 'slidingWindow',
+      width: 1600,
+      panels: 3,
+    };
+    const c = chunk([sliding, { ...win('k', 2500, 70), kind: 'casementWindow' }, win('f', 3400)]);
+    expect(c.panes.map((p) => p.bucket)).toEqual([30, 30, 30, 70, 0]);
+    const drawn = [
+      ...boxesOf(c.glass['30']!),
+      ...boxesOf(c.glass['70']!),
+      ...boxesOf(c.glass['0']!),
+    ];
+    const listed = c.panes.map((p) => ({
+      x0: p.min.x,
+      x1: p.max.x,
+      y0: p.min.y,
+      y1: p.max.y,
+      z0: p.min.z,
+      z1: p.max.z,
+    }));
+    expect(listed).toEqual(drawn);
+    // 6 mm across the wall
+    for (const p of c.panes) expect(Math.min(p.max.x - p.min.x, p.max.z - p.min.z)).toBe(6);
   });
 });
 

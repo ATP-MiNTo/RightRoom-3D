@@ -104,6 +104,14 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 ### Fixed
 
 - The app builds again on macOS and Windows: two source files whose names differed only in case are now distinct, and a check fails on any such pair. [#45](https://github.com/ATP-MiNTo/RightRoom-3D/pull/45)
+- The Opacity slider changes how a window pane looks again. With the Environment light on, a
+  pane in the sun shadowed itself in dark bands, so it looked about the same at every opacity;
+  now it turns steadily more solid from 0 to 100 percent at every quality level.
+  [#44](https://github.com/ATP-MiNTo/RightRoom-3D/pull/44)
+- Daylight through a semi-opaque window is now an evenly dimmed patch with soft edges instead of
+  a rough screen-door pattern on the floor, at every quality level. The amount of light still
+  falls in proportion to the opacity, and clear and solid windows look as before.
+  [#44](https://github.com/ATP-MiNTo/RightRoom-3D/pull/44)
 
 ## [0.5.1] - 2026-11-19
 

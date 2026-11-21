@@ -281,30 +281,15 @@ describe('window glass groups', () => {
     expect(material(s, '100').depthWrite).toBe(true);
   });
 
-  it('casts a dithered shadow in proportion to opacity from bucket 5 on, and always receives', () => {
+  it('casts no shadow at any opacity and always receives, so a pane never shadows itself', () => {
     const s = createSurfaces();
-    const keys = ['0', '25', '45', '50', '75', '100'];
+    const keys = ['0', '25', '50', '75', '100'];
     syncGroups(s, 'glass', Object.fromEntries(keys.map((k) => [k, quad()])));
-    expect(keys.map((k) => group(s, k).castShadow)).toEqual([false, true, true, true, true, true]);
-    expect(group(s, '0').customDepthMaterial).toBeUndefined();
-    for (const k of keys.slice(1)) {
-      const depth = group(s, k).customDepthMaterial!;
-      expect(depth.userData.glassOpacity).toBeCloseTo(Number(k) / 100, 9);
-      expect(group(s, k).customDistanceMaterial).toBeDefined();
+    for (const k of keys) {
+      expect(group(s, k).castShadow, k).toBe(false);
+      expect(group(s, k).receiveShadow, k).toBe(true);
+      expect(group(s, k).customDepthMaterial, k).toBeUndefined();
     }
-    for (const k of keys) expect(group(s, k).receiveShadow).toBe(true);
-  });
-
-  it('disposes the shadow materials with the pane group', () => {
-    const s = createSurfaces();
-    syncGroups(s, 'glass', { '50': quad() });
-    const depth = group(s, '50').customDepthMaterial!;
-    const distance = group(s, '50').customDistanceMaterial!;
-    const spyDepth = vi.spyOn(depth, 'dispose');
-    const spyDistance = vi.spyOn(distance, 'dispose');
-    syncGroups(s, 'glass', {});
-    expect(spyDepth).toHaveBeenCalled();
-    expect(spyDistance).toHaveBeenCalled();
   });
 
   it('is not restyled from the materials library', () => {

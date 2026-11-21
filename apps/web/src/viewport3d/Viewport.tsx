@@ -18,6 +18,10 @@ import { startGeometry } from './geometryClient';
 import { applyGhostOpacity } from './ghost';
 import { CAMERA_UP } from './cameraRig';
 import { CameraControls, CameraFit } from './Cameras';
+import { installGlassLight } from './glassLight';
+
+// every lit material dims the light through window panes; before the first shader compiles
+installGlassLight();
 
 // Only the levels with ambient occlusion load the postprocessing code.
 const AmbientOcclusion = lazy(() => import('./AmbientOcclusion'));

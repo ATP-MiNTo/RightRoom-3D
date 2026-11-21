@@ -1,4 +1,4 @@
-import { mergeMesh, type MeshData, type WallChunk } from '@rp/geometry';
+import { mergeMesh, type GlassPane, type MeshData, type WallChunk } from '@rp/geometry';
 import type { Id } from '@rp/schema';
 import { BufferAttribute, BufferGeometry } from 'three';
 import type { BuildResponse, CeilingReport, LevelMeshes } from '../workers/geometryProtocol';
@@ -23,6 +23,7 @@ export class MeshCache {
   private mergedCache = new Map<WallKind, MeshData>();
   private mergedWallCache: Record<string, MeshData> | null = null;
   private mergedGlassCache: Record<string, MeshData> | null = null;
+  private panesCache: GlassPane[] | null = null;
   level: LevelMeshes | null = null;
   swings: MeshData | null = null;
   version = 0;
@@ -39,6 +40,7 @@ export class MeshCache {
     this.mergedCache.clear();
     this.mergedWallCache = null;
     this.mergedGlassCache = null;
+    this.panesCache = null;
     this.version++;
   }
 
@@ -47,6 +49,7 @@ export class MeshCache {
     this.mergedCache.clear();
     this.mergedWallCache = null;
     this.mergedGlassCache = null;
+    this.panesCache = null;
     this.level = null;
     this.swings = null;
     this.report = null;
@@ -72,6 +75,12 @@ export class MeshCache {
   mergedGlass(): Record<string, MeshData> {
     this.mergedGlassCache ??= this.mergeGroups((c) => c.glass);
     return this.mergedGlassCache;
+  }
+
+  /** Every window pane of the level as its box and opacity bucket. */
+  panes(): GlassPane[] {
+    this.panesCache ??= [...this.walls.values()].flatMap((c) => c.panes);
+    return this.panesCache;
   }
 
   private mergeGroups(pick: (c: WallChunk) => Record<string, MeshData>): Record<string, MeshData> {
