@@ -99,6 +99,10 @@ interface RpHooks {
   };
   lighting: () => {
     envLight: boolean;
+    ao: 'none' | 'low' | 'high';
+    aoAntialias: 'fxaa' | 'smaa' | null;
+    reflections: 'none' | 'ssr';
+    reflectionsHalfRes: boolean | null;
     ambient: number | null;
     sun: { visible: boolean; intensity: number; castShadow: boolean } | null;
     moon: { visible: boolean; intensity: number; castShadow: boolean } | null;
@@ -124,12 +128,16 @@ interface RpHooks {
     points: [number, number][],
     withImage?: boolean,
   ) => { lum: number[]; image: string | null } | null;
+  viewProbe: (
+    points: [number, number, number][],
+  ) => { lum: number[]; rgb: [number, number, number][] } | null;
   getUi: () => {
     select: (kind: string, ids: string[]) => void;
     armedObject: string | null;
     armedLight: string | null;
     selection: { kind: string; ids: string[] };
     lengthMode: 'inner' | 'centre';
+    tool: string;
     quality: number;
     qualityCap: number | null;
     guardOff: boolean;
@@ -145,6 +153,14 @@ interface RpHooks {
     level: number;
   };
   getInnerLengths: () => Record<string, number>;
+  camera: () => {
+    mode: 'orbit' | 'top' | 'walk';
+    position: { x: number; y: number; z: number };
+    direction: { x: number; y: number; z: number };
+    up: { x: number; y: number; z: number };
+    fov: number | null;
+    aspect: number | null;
+  } | null;
   objectClientPoint: (id: string) => { x: number; y: number } | null;
   lampClientPoint: (id: string) => { x: number; y: number } | null;
   getHistory: () => { cursor: number; lastSeq: number };

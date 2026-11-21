@@ -95,7 +95,13 @@ function BeamCone({
     invalidate();
   }, [geometry, beam, tilt, invalidate]);
   return (
-    <lineSegments geometry={geometry} frustumCulled={false} raycast={() => undefined}>
+    // an overlay: ambient occlusion (quality 3 and up) must not darken it
+    <lineSegments
+      geometry={geometry}
+      frustumCulled={false}
+      raycast={() => undefined}
+      userData={{ cannotReceiveAO: true }}
+    >
       <lineBasicMaterial color={HIGHLIGHT_COLOURS[1]} transparent opacity={0.8} />
     </lineSegments>
   );

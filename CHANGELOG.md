@@ -13,12 +13,29 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- Top and Walk cameras next to Orbit, picked with the Orbit, Top and Walk buttons over the 3D view
+  (also on phones). Top looks straight down on the whole plan, the right way up as in the 2D
+  plan, and pans and zooms; objects and lamps can still be moved there. Walk stands you at eye
+  height (1.6 m) in the middle of the largest room: drag to look around, and walk with W, A, S, D
+  or the arrow keys while the pointer is over the view (Shift goes faster), or hold the on-screen
+  arrows on a touch screen. Walls stop you and doors let you through. The camera is not saved
+  with the project. [#30](https://github.com/ATP-MiNTo/RightRoom-3D/pull/30)
+- Ambient occlusion in the 3D view from quality level 3: room corners, the joints between walls
+  and floor and the floor around furniture darken softly, so a room reads with more
+  depth. Level 3 uses a light, half-resolution version with FXAA smoothing; levels 4 and 5 use a
+  sharper full-resolution version with SMAA. Levels 1 and 2 look and run as before.
+  [#31](https://github.com/ATP-MiNTo/RightRoom-3D/pull/31)
 - The 3D view now keeps itself smooth: when frames take over 50 ms on average for 2 seconds, the
   quality level in use drops by one for the session and a notice over the view says so, with a
   button to keep the higher level. The Quality select keeps showing your choice and marks it as
   lowered; choosing a level clears the drop. On first load with no level stored, a quick device
   check picks a start level (1 for software rendering, 2 for phones and devices with four cores or
   fewer, otherwise 3). [#32](https://github.com/ATP-MiNTo/RightRoom-3D/pull/32)
+- Reflections on glossy surfaces in the 3D view at quality levels 4 and 5: set a library
+  material towards Gloss on its roughness slider and the floor, wall or furniture it is applied
+  to faintly mirrors the lit room and lamps, more at low viewing angles. Only what is on screen
+  can be reflected. Matte surfaces, which is every surface by default, look as before, and levels
+  1 to 3 are unchanged. [#41](https://github.com/ATP-MiNTo/RightRoom-3D/pull/41)
 - A History log (the Log button after Redo, desktop only) lists every change, newest first and
   grouped by day. Each row can Revert just that change, when no later change touched the same
   data (otherwise the button is disabled and names the later change), or Restore the whole

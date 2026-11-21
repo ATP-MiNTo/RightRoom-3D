@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 import { drawStandardRoom, openApp, project } from './helpers';
 
 test('editing a wall length updates the 3D mesh within 100 ms', async ({ page }) => {
+  // Quality 2 draws no effect composer. The suite renders on SwiftShader, where one ambient
+  // occlusion frame takes long enough to delay the worker's reply; this spec times the geometry
+  // pipeline, not the effects.
+  await page.addInitScript(() => localStorage.setItem('rp.quality', '2'));
   await openApp(page);
   await drawStandardRoom(page);
   await page.getByTestId('tool-select').click();
