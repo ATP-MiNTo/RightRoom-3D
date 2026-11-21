@@ -126,6 +126,19 @@ interface RpHooks {
     selection: { kind: string; ids: string[] };
     lengthMode: 'inner' | 'centre';
     tool: string;
+    quality: number;
+    qualityCap: number | null;
+    guardOff: boolean;
+  };
+  feedFrames: (ms: number, count: number) => void;
+  deviceCheck: () => {
+    signals: {
+      renderer: string | null;
+      coarsePointer: boolean;
+      screenShort: number | null;
+      cores: number | null;
+    };
+    level: number;
   };
   getInnerLengths: () => Record<string, number>;
   camera: () => {

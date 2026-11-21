@@ -4,13 +4,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const invalidate = vi.hoisted(() => vi.fn());
 const canvas = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
+const useFrame = vi.hoisted(() => vi.fn());
 
 vi.mock('@react-three/fiber', () => ({
   Canvas: ({ children, ...props }: { children: ReactNode }) => {
     canvas.props = props;
     return <div data-testid="canvas">{children}</div>;
   },
-  useThree: (select: (s: unknown) => unknown) => select({ invalidate, camera: {}, controls: null }),
+  useThree: (select: (s: unknown) => unknown) =>
+    select({ invalidate, camera: {}, controls: null, get: () => ({ internal: { frames: 0 } }) }),
+  useFrame,
+  addAfterEffect: () => () => undefined,
 }));
 vi.mock('@react-three/drei', () => ({ OrbitControls: () => null }));
 vi.mock('./LevelGeometry', () => ({ LevelGeometry: () => null }));
@@ -34,7 +38,8 @@ import Viewport from './Viewport';
 afterEach(() => {
   cleanup();
   invalidate.mockClear();
-  useUiStore.setState({ quality: 3, cameraMode: 'orbit' });
+  useFrame.mockClear();
+  useUiStore.setState({ quality: 3, qualityCap: null, cameraMode: 'orbit' });
 });
 
 describe('Viewport', () => {
@@ -54,6 +59,21 @@ describe('Viewport', () => {
 
     rerender(<Viewport redrawKey="fullscreen" />);
     expect(invalidate).toHaveBeenCalledTimes(onMount + 1);
+  });
+
+  it('feeds the frame guard at priority 0, so it never takes over rendering', () => {
+    render(<Viewport redrawKey="a" />);
+    expect(useFrame).toHaveBeenCalled();
+    for (const call of useFrame.mock.calls) expect(call[1] ?? 0).toBe(0);
+  });
+
+  it('sets the pixel ratio from the level in use, lowered by the guard', () => {
+    useUiStore.setState({ quality: 3, qualityCap: null });
+    const { rerender } = render(<Viewport redrawKey="a" />);
+    expect(canvas.props).toMatchObject({ dpr: 1 });
+    act(() => useUiStore.setState({ qualityCap: 1 }));
+    rerender(<Viewport redrawKey="a" />);
+    expect(canvas.props).toMatchObject({ dpr: 0.5 });
   });
 
   it('mounts no effect composer at levels 1 and 2, the light one at 3 and the full one at 4 and 5', async () => {
@@ -100,6 +120,30 @@ describe('Viewport', () => {
     expect(screen.getByTestId('ao-composer')).toBe(composer);
     act(() => useUiStore.setState({ cameraMode: 'walk' }));
     expect(screen.getByTestId('ao-composer')).toBe(composer);
+  });
+
+  it('mounts the effect composer for the level in use, so a guard drop removes or lightens it and its reflections', async () => {
+    useUiStore.setState({ quality: 4, qualityCap: null });
+    render(<Viewport redrawKey="a" />);
+    expect(await screen.findByTestId('ao-composer')).toHaveAttribute('data-level', 'high');
+
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-reflections', '4');
+
+    act(() => useUiStore.setState({ qualityCap: 3 }));
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-level', 'low');
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-reflections', 'null');
+
+    act(() => useUiStore.setState({ qualityCap: 2 }));
+    expect(screen.queryByTestId('ao-composer')).toBeNull();
+
+    // choosing a level clears the cap, and the composer comes back
+    act(() => useUiStore.getState().setQuality(4));
+    expect(await screen.findByTestId('ao-composer')).toHaveAttribute('data-level', 'high');
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-reflections', '4');
+
+    // a guard drop from 5 keeps reflections, at the level 4 settings
+    act(() => useUiStore.setState({ quality: 5, qualityCap: 4 }));
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-reflections', '4');
   });
 
   it('can take focus, so the walk keys reach it', () => {

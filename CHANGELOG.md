@@ -25,6 +25,12 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   depth. Level 3 uses a light, half-resolution version with FXAA smoothing; levels 4 and 5 use a
   sharper full-resolution version with SMAA. Levels 1 and 2 look and run as before.
   [#31](https://github.com/ATP-MiNTo/RightRoom-3D/pull/31)
+- The 3D view now keeps itself smooth: when frames take over 50 ms on average for 2 seconds, the
+  quality level in use drops by one for the session and a notice over the view says so, with a
+  button to keep the higher level. The Quality select keeps showing your choice and marks it as
+  lowered; choosing a level clears the drop. On first load with no level stored, a quick device
+  check picks a start level (1 for software rendering, 2 for phones and devices with four cores or
+  fewer, otherwise 3). [#32](https://github.com/ATP-MiNTo/RightRoom-3D/pull/32)
 - Reflections on glossy surfaces in the 3D view at quality levels 4 and 5: set a library
   material towards Gloss on its roughness slider and the floor, wall or furniture it is applied
   to faintly mirrors the lit room and lamps, more at low viewing angles. Only what is on screen
