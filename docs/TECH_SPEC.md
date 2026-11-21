@@ -14,6 +14,7 @@ The app is TypeScript end to end in the browser, with heavy work (geometry, imag
 | Build | Vite + pnpm workspaces | Fast dev server, simple static output |
 | UI | React 19, Radix UI primitives, CSS modules | Accessible components without a heavy design system |
 | 3D | three.js via React Three Fiber, drei helpers | Largest 3D web ecosystem; declarative scene |
+| Post-processing | pmndrs postprocessing + n8ao, in a lazy chunk | Screen-space ambient occlusion and FXAA or SMAA from quality 3; levels 1 and 2 never load it |
 | 2D plan | SVG rendered by React | Crisp at any zoom, easy hit-testing, text labels |
 | State | Zustand + Immer patches | Small, fast selectors; patches give undo/redo for free |
 | Geometry | Custom wall/ceiling code + three-bvh-csg for openings | Exact control over mm geometry; CSG only where needed |
@@ -338,7 +339,7 @@ The renderer is three.js physically based rendering in linear colour space with 
 | --- | --- | --- | --- | --- | --- |
 | 1 | 0.5 | 1 | 512, hard | None | 512 px |
 | 2 | 0.75 | 2 | 1024, PCF | None | 1024 px |
-| 3 | 1.0 | 4 | 2048, PCF soft | Baked AO, FXAA | 2048 px |
+| 3 | 1.0 | 4 | 2048, PCF soft | Screen-space AO (low: half resolution), FXAA | 2048 px |
 | 4 | 1.0 | 8 | 2048, PCF soft | SSAO, screen-space reflections, SMAA | 2048 px |
 | 5 | 1.0+ | All | 4096 | Progressive path tracing (three-gpu-pathtracer), still image only | 4096 px |
 

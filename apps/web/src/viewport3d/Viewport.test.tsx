@@ -1,4 +1,4 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,6 +25,10 @@ vi.mock('./MoveLamp3d', () => ({ MoveLamp3d: () => null }));
 vi.mock('./geometryClient', () => ({ startGeometry: () => () => undefined }));
 vi.mock('./Cameras', () => ({ CameraControls: () => null, CameraFit: () => null }));
 vi.mock('../store/selectors', () => ({ useObjectIds: () => [] }));
+// stands in for the lazy effect composer chunk
+vi.mock('./AmbientOcclusion', () => ({
+  default: ({ level }: { level: string }) => <div data-testid="ao-composer" data-level={level} />,
+}));
 
 import { useUiStore } from '../store/uiStore';
 import Viewport from './Viewport';
@@ -68,6 +72,54 @@ describe('Viewport', () => {
     act(() => useUiStore.setState({ qualityCap: 1 }));
     rerender(<Viewport redrawKey="a" />);
     expect(canvas.props).toMatchObject({ dpr: 0.5 });
+  });
+
+  it('mounts no effect composer at levels 1 and 2, the light one at 3 and the full one at 4 and 5', async () => {
+    useUiStore.setState({ quality: 1 });
+    render(<Viewport redrawKey="a" />);
+    // the plain render path: antialiased canvas, nothing composed
+    expect(canvas.props).toMatchObject({ gl: { antialias: true } });
+    expect(screen.queryByTestId('ao-composer')).toBeNull();
+
+    act(() => useUiStore.setState({ quality: 2 }));
+    expect(screen.queryByTestId('ao-composer')).toBeNull();
+
+    act(() => useUiStore.setState({ quality: 3 }));
+    expect(await screen.findByTestId('ao-composer')).toHaveAttribute('data-level', 'low');
+
+    act(() => useUiStore.setState({ quality: 4 }));
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-level', 'high');
+    act(() => useUiStore.setState({ quality: 5 }));
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-level', 'high');
+
+    act(() => useUiStore.setState({ quality: 2 }));
+    expect(screen.queryByTestId('ao-composer')).toBeNull();
+  });
+
+  it('keeps the effect composer through camera mode changes', async () => {
+    useUiStore.setState({ quality: 4 });
+    render(<Viewport redrawKey="a" />);
+    const composer = await screen.findByTestId('ao-composer');
+    act(() => useUiStore.setState({ cameraMode: 'top' }));
+    expect(screen.getByTestId('ao-composer')).toBe(composer);
+    act(() => useUiStore.setState({ cameraMode: 'walk' }));
+    expect(screen.getByTestId('ao-composer')).toBe(composer);
+  });
+
+  it('mounts the effect composer for the level in use, so a guard drop removes or lightens it', async () => {
+    useUiStore.setState({ quality: 4, qualityCap: null });
+    render(<Viewport redrawKey="a" />);
+    expect(await screen.findByTestId('ao-composer')).toHaveAttribute('data-level', 'high');
+
+    act(() => useUiStore.setState({ qualityCap: 3 }));
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-level', 'low');
+
+    act(() => useUiStore.setState({ qualityCap: 2 }));
+    expect(screen.queryByTestId('ao-composer')).toBeNull();
+
+    // choosing a level clears the cap, and the composer comes back
+    act(() => useUiStore.getState().setQuality(4));
+    expect(await screen.findByTestId('ao-composer')).toHaveAttribute('data-level', 'high');
   });
 
   it('can take focus, so the walk keys reach it', () => {
