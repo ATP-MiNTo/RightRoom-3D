@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NO_MATERIAL, type MeshData } from '@rp/geometry';
 import { materialColorHex, useMaterials } from '../store/materialStore';
-import { useUiStore } from '../store/uiStore';
+import { selectQuality, useUiStore } from '../store/uiStore';
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
 import { LIGHT_PENUMBRA } from './lightApply';
 import { QUALITY_LEVELS } from '../lights/quality';
@@ -349,7 +349,7 @@ export function LevelGeometry() {
   useSwingVisibility(surfaces.fixed.swing, invalidate);
 
   // the panes' dimming reaches over the shadow filter's soft edge, or stops at the pane without it
-  const shadowType = useUiStore((s) => QUALITY_LEVELS[s.quality].shadowType);
+  const shadowType = useUiStore((s) => QUALITY_LEVELS[selectQuality(s)].shadowType);
   useEffect(() => {
     setGlassEdge(shadowType === 'pcf' ? GLASS_EDGE_BAND * LIGHT_PENUMBRA : 0);
     invalidate();
