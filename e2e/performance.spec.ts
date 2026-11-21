@@ -74,9 +74,13 @@ test('reference project: open time, wall edit to 3D, draw calls and orbit frame 
       );
     }, q);
     // the effect composer of the level is built (a lazy chunk), and the shadow caster choice
-    // settles in an effect
+    // settles in an effect. The level is reported after the composer's first frame, which
+    // compiles its passes' shaders for the 300-object scene: seconds on software GL when the
+    // suite runs in parallel, so the poll gets more than the default 5 s.
     await expect
-      .poll(async () => (await page.evaluate(() => window.__RP_TEST__.lighting())).ao)
+      .poll(async () => (await page.evaluate(() => window.__RP_TEST__.lighting())).ao, {
+        timeout: 30_000,
+      })
       .toBe(q === 3 ? 'low' : 'high');
     await page.waitForTimeout(300);
     stats[q] = await page.evaluate(() => window.__RP_TEST__.renderStats());

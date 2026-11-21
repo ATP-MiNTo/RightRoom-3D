@@ -98,7 +98,7 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 - Orbiting the 3D view of a furnished project is smoother: furniture parts with the same look are
   drawn together in one batch instead of one at a time, and shadows are redrawn only when
   something in the scene changes, not when only the camera moves. On the reference project a
-  frame needs about 70 draw calls instead of about 7,000. The picture is unchanged.
+  frame needs about 85 draw calls instead of about 7,000. The picture is unchanged.
   [#42](https://github.com/ATP-MiNTo/RightRoom-3D/pull/42)
 
 ## [0.5.1] - 2026-11-19
