@@ -4,8 +4,13 @@ const KEY = 'rp.quality';
 
 /** A fresh copy of the store, as after a reload. */
 async function freshStore() {
+  return (await freshModule()).useUiStore;
+}
+
+/** A fresh copy of the whole store module. */
+async function freshModule() {
   vi.resetModules();
-  return (await import('./uiStore')).useUiStore;
+  return import('./uiStore');
 }
 
 beforeEach(() => localStorage.clear());
@@ -55,6 +60,81 @@ describe('render quality preference', () => {
     expect(store.getState().quality).toBe(3);
     store.getState().setQuality(2);
     expect(store.getState().quality).toBe(2);
+  });
+});
+
+describe('frame guard cap', () => {
+  it('lowers the level in use one step at a time, never below 1, without storing it', async () => {
+    const mod = await freshModule();
+    const store = mod.useUiStore;
+    store.getState().setQuality(3);
+    store.getState().lowerQuality();
+    expect(store.getState()).toMatchObject({ quality: 3, qualityCap: 2, guardNotice: 2 });
+    expect(mod.selectQuality(store.getState())).toBe(2);
+    store.getState().lowerQuality();
+    store.getState().lowerQuality();
+    expect(mod.selectQuality(store.getState())).toBe(1);
+    expect(store.getState().qualityCap).toBe(1);
+    expect(localStorage.getItem(KEY)).toBe('3');
+  });
+
+  it('is cleared, with its notice, when the user chooses a level', async () => {
+    const { useUiStore, selectQuality } = await freshModule();
+    useUiStore.getState().setQuality(4);
+    useUiStore.getState().lowerQuality();
+    expect(selectQuality(useUiStore.getState())).toBe(3);
+    useUiStore.getState().setQuality(5);
+    expect(useUiStore.getState()).toMatchObject({
+      quality: 5,
+      qualityCap: null,
+      guardNotice: null,
+    });
+    expect(selectQuality(useUiStore.getState())).toBe(5);
+  });
+
+  it('keeps the higher level and stops the guard for the session', async () => {
+    const { useUiStore, selectQuality } = await freshModule();
+    useUiStore.getState().setQuality(3);
+    useUiStore.getState().lowerQuality();
+    useUiStore.getState().keepQuality();
+    expect(useUiStore.getState()).toMatchObject({
+      qualityCap: null,
+      guardNotice: null,
+      guardOff: true,
+    });
+    useUiStore.getState().lowerQuality();
+    expect(selectQuality(useUiStore.getState())).toBe(3);
+  });
+
+  it('hides the notice and keeps the cap on dismiss', async () => {
+    const { useUiStore } = await freshModule();
+    useUiStore.getState().setQuality(3);
+    useUiStore.getState().lowerQuality();
+    useUiStore.getState().dismissGuardNotice();
+    expect(useUiStore.getState()).toMatchObject({ qualityCap: 2, guardNotice: null });
+  });
+
+  it('never raises the level: a cap above the choice has no effect', async () => {
+    const { selectQuality } = await freshModule();
+    expect(selectQuality({ quality: 2, qualityCap: 4 })).toBe(2);
+    expect(selectQuality({ quality: 4, qualityCap: null })).toBe(4);
+  });
+
+  it('starts with no cap, no notice and the guard on', async () => {
+    expect((await freshStore()).getState()).toMatchObject({
+      qualityCap: null,
+      guardNotice: null,
+      guardOff: false,
+    });
+  });
+});
+
+describe('stored level', () => {
+  it('reports whether any value is stored', async () => {
+    const { hasStoredQuality } = await freshModule();
+    expect(hasStoredQuality()).toBe(false);
+    localStorage.setItem(KEY, 'junk');
+    expect(hasStoredQuality()).toBe(true);
   });
 });
 

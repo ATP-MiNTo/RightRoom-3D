@@ -146,7 +146,7 @@ export const HINTS = {
     'How high the lamp sits above the floor; it stays between the floor and the ceiling.',
 
   quality:
-    'How detailed the 3D view is, from 1 (fastest) to 5 (best); it sets resolution and how many lamps cast shadows, and is kept on this device.',
+    'How detailed the 3D view is, from 1 (fastest) to 5 (best), kept on this device; it sets resolution and shadows, and drops a level for this visit if the view is slow.',
   'site-city': 'A place to take the latitude and longitude from; choose Custom to type your own.',
   'site-lat': 'Degrees north of the equator, from -90 to 90; it sets how high the sun climbs.',
   'site-lng':

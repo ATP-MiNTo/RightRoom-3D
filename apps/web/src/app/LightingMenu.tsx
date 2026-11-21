@@ -1,4 +1,4 @@
-import { useUiStore, type Quality } from '../store/uiStore';
+import { selectQuality, useUiStore, type Quality } from '../store/uiStore';
 import { useProjectStore } from '../store/projectStore';
 import { CITIES, cityAt, siteName } from '../lights/cities';
 import { LIGHT_KIND_LIST } from '../lights/kinds';
@@ -18,9 +18,13 @@ const QUALITY_NAMES: Record<Quality, string> = {
   5: '5 (best)',
 };
 
-/** The lighting quality level (1 to 5), remembered per device. */
+/**
+ * The lighting quality level (1 to 5), remembered per device. It shows the user's choice; while
+ * the frame guard has lowered the view, the chosen option says to which level.
+ */
 export function QualitySelect({ label = 'Quality' }: { label?: string }) {
   const quality = useUiStore((s) => s.quality);
+  const inUse = useUiStore(selectQuality);
   return (
     <>
       <FieldLabel htmlFor="quality" hint="quality">
@@ -35,7 +39,9 @@ export function QualitySelect({ label = 'Quality' }: { label?: string }) {
       >
         {([1, 2, 3, 4, 5] as const).map((q) => (
           <option key={q} value={q}>
-            {QUALITY_NAMES[q]}
+            {q === quality && inUse < quality
+              ? `${QUALITY_NAMES[q]} (lowered to ${inUse})`
+              : QUALITY_NAMES[q]}
           </option>
         ))}
       </select>

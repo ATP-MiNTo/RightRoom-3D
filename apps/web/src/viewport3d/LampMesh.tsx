@@ -23,7 +23,7 @@ import { lampColour, lampGlow, lampIntensity } from '../lights/lampLight';
 import { QUALITY_LEVELS } from '../lights/quality';
 import { useDragStore, type LightLive } from '../store/dragStore';
 import { useLight } from '../store/selectors';
-import { useUiStore } from '../store/uiStore';
+import { selectQuality, useUiStore } from '../store/uiStore';
 import { useCasterStore } from './casterStore';
 import { HIGHLIGHT_COLOURS } from './highlight';
 import { FIXTURES, fixtureGeometry } from './lampFixtures';
@@ -115,7 +115,7 @@ export const LampMesh = memo(function LampMesh({ id }: { id: Id }) {
   const live = useDragStore((s) => s.lightLive[id]);
   const casts = useCasterStore((s) => s.ids.has(id));
   const selected = useUiStore((s) => s.selection.kind === 'light' && s.selection.ids.includes(id));
-  const quality = useUiStore((s) => s.quality);
+  const quality = useUiStore(selectQuality);
   const invalidate = useThree((s) => s.invalidate);
   const kind = stored?.kind;
 

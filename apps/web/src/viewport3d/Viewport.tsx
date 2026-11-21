@@ -3,13 +3,14 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { ACESFilmicToneMapping } from 'three';
 import { QUALITY_LEVELS } from '../lights/quality';
 import { selectTheme, VIEWPORT_BG } from '../store/theme';
-import { useUiStore } from '../store/uiStore';
+import { selectQuality, useUiStore } from '../store/uiStore';
 import { useObjectIds } from '../store/selectors';
 import { LevelGeometry } from './LevelGeometry';
 import { Lights } from './Lights';
 import { MoveLamp3d } from './MoveLamp3d';
 import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
+import { QualityGuard } from './QualityGuard';
 import { startGeometry } from './geometryClient';
 import { CAMERA_UP } from './cameraRig';
 import { CameraControls, CameraFit } from './Cameras';
@@ -32,9 +33,12 @@ function Background() {
   return <color attach="background" args={[color]} />;
 }
 
-/** Screen-space ambient occlusion when the quality level has it; otherwise the plain render. */
+/**
+ * Screen-space ambient occlusion when the level in use has it; otherwise the plain render. It reads
+ * the level through `selectQuality`, so a frame guard drop below 3 removes the composer.
+ */
 function Effects() {
-  const ao = useUiStore((s) => QUALITY_LEVELS[s.quality].ao);
+  const ao = useUiStore((s) => QUALITY_LEVELS[selectQuality(s)].ao);
   if (ao === 'none') return null;
   return (
     <Suspense fallback={null}>
@@ -74,7 +78,7 @@ export default function Viewport({
   editable?: boolean;
 }) {
   useEffect(() => startGeometry(), []);
-  const dpr = useUiStore((s) => QUALITY_LEVELS[s.quality].dpr);
+  const dpr = useUiStore((s) => QUALITY_LEVELS[selectQuality(s)].dpr);
   // read once: the canvas makes its camera from these, and the controls take over from there
   const [camera] = useState(() => ({
     position: [6, 7, 9] as [number, number, number],
@@ -95,6 +99,7 @@ export default function Viewport({
       gl={{ antialias: true, toneMapping: ACESFilmicToneMapping }}
     >
       <Background />
+      <QualityGuard />
       <Scene redrawKey={redrawKey} editable={editable} />
       <Effects />
       <CameraControls />

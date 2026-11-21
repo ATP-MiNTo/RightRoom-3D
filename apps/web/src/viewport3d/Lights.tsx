@@ -18,7 +18,7 @@ import {
 } from '../lights/rig';
 import { useProjectStore } from '../store/projectStore';
 import { useEnvLight, useLightIds } from '../store/selectors';
-import { useUiStore } from '../store/uiStore';
+import { selectQuality, useUiStore } from '../store/uiStore';
 import { useCasterStore } from './casterStore';
 import { LampMesh } from './LampMesh';
 import {
@@ -86,7 +86,7 @@ function Directional({
     setShadowBias(l, SUN_SHADOW_BIAS, SUN_SHADOW_NORMAL_BIAS);
     return l;
   }, []);
-  const quality = useUiStore((s) => s.quality);
+  const quality = useUiStore(selectQuality);
   const invalidate = useThree((s) => s.invalidate);
   const fit = useMemo(() => shadowFit(bounds, rig.dir), [bounds, rig.dir.x, rig.dir.y, rig.dir.z]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -116,7 +116,7 @@ function ShadowQuality() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const invalidate = useThree((s) => s.invalidate);
-  const quality = useUiStore((s) => s.quality);
+  const quality = useUiStore(selectQuality);
   useLayoutEffect(() => {
     applyShadowType(gl, scene, QUALITY_LEVELS[quality].shadowType);
     invalidate();
@@ -133,7 +133,7 @@ function ShadowQuality() {
  */
 function CasterSelector({ sunMoon }: { sunMoon: number }) {
   const lights = useProjectStore((s) => s.project.lights);
-  const quality = useUiStore((s) => s.quality);
+  const quality = useUiStore(selectQuality);
   const controls = useThree((s) => s.controls) as {
     target: { x: number; y: number; z: number };
   } | null;

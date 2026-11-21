@@ -18,7 +18,14 @@ const BANGKOK_8AM = '2026-03-20T01:00:00.000Z';
 beforeEach(() => {
   localStorage.clear();
   store().loadProject(createEmptyProject('Test'));
-  useUiStore.setState({ message: '', quality: 3, previewDateTime: null });
+  useUiStore.setState({
+    message: '',
+    quality: 3,
+    qualityCap: null,
+    guardNotice: null,
+    guardOff: false,
+    previewDateTime: null,
+  });
   useUiStore.getState().clearSelection();
   useDragStore.getState().clear();
 });
@@ -188,6 +195,18 @@ describe('Toolbar: quality', () => {
     expect(useUiStore.getState().quality).toBe(5);
     expect(localStorage.getItem('rp.quality')).toBe('5');
     expect(screen.getByTestId('hint-quality')).toBeInTheDocument();
+  });
+
+  it('keeps showing the chosen level while the guard has lowered it, and a choice clears the cap', () => {
+    openLighting();
+    const select = screen.getByTestId<HTMLSelectElement>('quality');
+    act(() => useUiStore.getState().lowerQuality());
+    expect(select.value).toBe('3');
+    expect(select.selectedOptions[0]).toHaveTextContent('3 (lowered to 2)');
+    expect(localStorage.getItem('rp.quality')).toBeNull();
+    fireEvent.change(select, { target: { value: '4' } });
+    expect(useUiStore.getState()).toMatchObject({ quality: 4, qualityCap: null });
+    expect(select.selectedOptions[0]).toHaveTextContent(/^4$/);
   });
 });
 
