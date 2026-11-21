@@ -26,9 +26,17 @@ export const lampGroups = new Map<Id, Object3D>();
 
 /**
  * The ambient occlusion the 3D view is drawing: `none` until a composer has rendered a frame with
- * it, then its variant and the anti-aliasing pass after it. Read by the test hook.
+ * it, then its variant and the anti-aliasing pass after it, and whether that frame had
+ * screen-space reflections (and at half resolution). Read by the test hook.
  */
-export const aoState: { level: 'none' | 'low' | 'high'; antialias: 'fxaa' | 'smaa' | null } = {
+export const aoState: {
+  level: 'none' | 'low' | 'high';
+  antialias: 'fxaa' | 'smaa' | null;
+  reflections: 'none' | 'ssr';
+  reflectionsHalfRes: boolean | null;
+} = {
   level: 'none',
   antialias: null,
+  reflections: 'none',
+  reflectionsHalfRes: null,
 };

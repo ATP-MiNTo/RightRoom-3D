@@ -27,7 +27,9 @@ vi.mock('./Cameras', () => ({ CameraControls: () => null, CameraFit: () => null 
 vi.mock('../store/selectors', () => ({ useObjectIds: () => [] }));
 // stands in for the lazy effect composer chunk
 vi.mock('./AmbientOcclusion', () => ({
-  default: ({ level }: { level: string }) => <div data-testid="ao-composer" data-level={level} />,
+  default: ({ level, reflections }: { level: string; reflections: number | null }) => (
+    <div data-testid="ao-composer" data-level={level} data-reflections={String(reflections)} />
+  ),
 }));
 
 import { useUiStore } from '../store/uiStore';
@@ -96,6 +98,20 @@ describe('Viewport', () => {
     expect(screen.queryByTestId('ao-composer')).toBeNull();
   });
 
+  it('asks the composer for screen-space reflections at levels 4 and 5 only', async () => {
+    useUiStore.setState({ quality: 3 });
+    render(<Viewport redrawKey="a" />);
+    const composer = () => screen.getByTestId('ao-composer');
+    await screen.findByTestId('ao-composer');
+    expect(composer()).toHaveAttribute('data-reflections', 'null');
+    act(() => useUiStore.setState({ quality: 4 }));
+    expect(composer()).toHaveAttribute('data-reflections', '4');
+    act(() => useUiStore.setState({ quality: 5 }));
+    expect(composer()).toHaveAttribute('data-reflections', '5');
+    act(() => useUiStore.setState({ quality: 3 }));
+    expect(composer()).toHaveAttribute('data-reflections', 'null');
+  });
+
   it('keeps the effect composer through camera mode changes', async () => {
     useUiStore.setState({ quality: 4 });
     render(<Viewport redrawKey="a" />);
@@ -106,13 +122,16 @@ describe('Viewport', () => {
     expect(screen.getByTestId('ao-composer')).toBe(composer);
   });
 
-  it('mounts the effect composer for the level in use, so a guard drop removes or lightens it', async () => {
+  it('mounts the effect composer for the level in use, so a guard drop removes or lightens it and its reflections', async () => {
     useUiStore.setState({ quality: 4, qualityCap: null });
     render(<Viewport redrawKey="a" />);
     expect(await screen.findByTestId('ao-composer')).toHaveAttribute('data-level', 'high');
 
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-reflections', '4');
+
     act(() => useUiStore.setState({ qualityCap: 3 }));
     expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-level', 'low');
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-reflections', 'null');
 
     act(() => useUiStore.setState({ qualityCap: 2 }));
     expect(screen.queryByTestId('ao-composer')).toBeNull();
@@ -120,6 +139,11 @@ describe('Viewport', () => {
     // choosing a level clears the cap, and the composer comes back
     act(() => useUiStore.getState().setQuality(4));
     expect(await screen.findByTestId('ao-composer')).toHaveAttribute('data-level', 'high');
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-reflections', '4');
+
+    // a guard drop from 5 keeps reflections, at the level 4 settings
+    act(() => useUiStore.setState({ quality: 5, qualityCap: 4 }));
+    expect(screen.getByTestId('ao-composer')).toHaveAttribute('data-reflections', '4');
   });
 
   it('can take focus, so the walk keys reach it', () => {

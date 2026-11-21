@@ -16,7 +16,7 @@ import {
   niceLumens,
   sliderFromLumens,
 } from './lampLight';
-import { AO_SETTINGS, LAMP_SHADOW_MAX, QUALITY_LEVELS } from './quality';
+import { AO_SETTINGS, LAMP_SHADOW_MAX, QUALITY_LEVELS, SSR_SETTINGS, ssrLevelOf } from './quality';
 import {
   EVENING_SUN,
   HEMI_BASE,
@@ -138,6 +138,39 @@ describe('quality levels', () => {
     }
     expect(high.samples).toBeGreaterThan(low.samples);
     expect(high.radius).toBeGreaterThanOrEqual(low.radius);
+  });
+
+  it('draws screen-space reflections at levels 4 and 5 only', () => {
+    expect([1, 2, 3, 4, 5].map((q) => QUALITY_LEVELS[q as 1].reflections)).toEqual([
+      'none',
+      'none',
+      'none',
+      'ssr',
+      'ssr',
+    ]);
+    expect([1, 2, 3, 4, 5].map((q) => ssrLevelOf(q as 1))).toEqual([null, null, null, 4, 5]);
+    // reflections need the effect composer, which only levels with ambient occlusion build
+    for (const q of [4, 5] as const) expect(QUALITY_LEVELS[q].ao).not.toBe('none');
+  });
+
+  it('marches reflections at half resolution at 4 and full at 5, with more steps at 5', () => {
+    const [four, five] = [SSR_SETTINGS[4], SSR_SETTINGS[5]];
+    expect(four).toMatchObject({ halfRes: true, steps: 24, refineSteps: 4 });
+    expect(five).toMatchObject({ halfRes: false, steps: 40, refineSteps: 6 });
+    for (const s of [four, five]) {
+      // rough surfaces (walls 0.9, floors 0.8, object parts 0.7) never reflect
+      expect(s.maxRoughness).toBe(0.6);
+      // a room-scale reach in metres, a thin hit shell and a narrow edge fade
+      expect(s.maxDistance).toBeGreaterThanOrEqual(4);
+      expect(s.maxDistance).toBeLessThanOrEqual(8);
+      expect(s.thickness).toBeGreaterThan(0.05);
+      expect(s.thickness).toBeLessThanOrEqual(0.15);
+      expect(s.edgeFade).toBeGreaterThan(0);
+      expect(s.edgeFade).toBeLessThanOrEqual(0.15);
+      expect(s.blurRadius).toBeGreaterThan(0);
+    }
+    expect(five.steps).toBeGreaterThan(four.steps);
+    expect(five.maxDistance).toBeGreaterThanOrEqual(four.maxDistance);
   });
 });
 

@@ -1,7 +1,7 @@
 import { Canvas, useThree } from '@react-three/fiber';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { ACESFilmicToneMapping } from 'three';
-import { QUALITY_LEVELS } from '../lights/quality';
+import { QUALITY_LEVELS, ssrLevelOf } from '../lights/quality';
 import { selectTheme, VIEWPORT_BG } from '../store/theme';
 import { selectQuality, useUiStore } from '../store/uiStore';
 import { useObjectIds } from '../store/selectors';
@@ -34,15 +34,18 @@ function Background() {
 }
 
 /**
- * Screen-space ambient occlusion when the level in use has it; otherwise the plain render. It reads
- * the level through `selectQuality`, so a frame guard drop below 3 removes the composer.
+ * Screen-space ambient occlusion when the level in use has it, with screen-space reflections at
+ * the levels that have those; otherwise the plain render. It reads the level through
+ * `selectQuality`, so a frame guard drop from 4 to 3 turns the reflections off and one below 3
+ * removes the composer.
  */
 function Effects() {
   const ao = useUiStore((s) => QUALITY_LEVELS[selectQuality(s)].ao);
+  const reflections = useUiStore((s) => ssrLevelOf(selectQuality(s)));
   if (ao === 'none') return null;
   return (
     <Suspense fallback={null}>
-      <AmbientOcclusion level={ao} />
+      <AmbientOcclusion level={ao} reflections={reflections} />
     </Suspense>
   );
 }

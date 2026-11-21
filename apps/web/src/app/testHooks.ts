@@ -86,6 +86,9 @@ export function installTestHooks(): void {
         // the ambient occlusion the last frame was drawn with, and the anti-aliasing after it
         ao: aoState.level,
         aoAntialias: aoState.antialias,
+        // whether that frame had screen-space reflections, and at half resolution
+        reflections: aoState.reflections,
+        reflectionsHalfRes: aoState.reflectionsHalfRes,
         ambient: skyLights.hemi?.intensity ?? null,
         sun: dir(skyLights.sun),
         moon: dir(skyLights.moon),
@@ -180,7 +183,7 @@ export function installTestHooks(): void {
         return { lum: sum / 25, rgb: [buf[48]!, buf[49]!, buf[50]!] };
       };
       const out = points.map(read);
-      st.invalidate();
+      // the frame just drawn is the normal view, so it stays on the canvas without another one
       return { lum: out.map((o) => o.lum), rgb: out.map((o) => o.rgb) };
     },
     /**

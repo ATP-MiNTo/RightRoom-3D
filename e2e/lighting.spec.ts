@@ -907,3 +907,131 @@ test('ambient occlusion follows the top and walk cameras', async ({ page }) => {
   expect(top3[0]!, `top corner ${top2[0]} -> ${top3[0]}`).toBeLessThan(top2[0]! * 0.92);
   expect(Math.abs(top3[1]! - top2[1]!), `top middle ${top2[1]} -> ${top3[1]}`).toBeLessThan(4);
 });
+
+test('quality 4 and 5 draw screen-space reflections on a glossy floor, and none on a rough one', async ({
+  page,
+}) => {
+  // About 10 s locally with CI=1 and two workers (the whole lighting spec running alongside),
+  // most of it the walk and the shader compiles of the effect composers on the software
+  // renderer. CI runners have run about twice as slow as local, and the 60 s limit ran
+  // out there with every assertion passing, so 90 s gives that margin; the CI web job totals
+  // about 11 min against its 20 min limit, so the extra time is safe.
+  test.setTimeout(90_000);
+  await openApp(page);
+  // a library material at the rough end of the roughness slider (roughness 0.9); the slider reads
+  // as gloss, so its value 0.1 gives roughness 0.9
+  await page.getByTestId('open-materials').click();
+  const dialog = page.getByTestId('materials-dialog');
+  await dialog.getByTestId('new-material-name').fill('Polished floor');
+  await dialog.getByTestId('new-material-hex').fill('#b49a78');
+  await dialog.getByTestId('add-material').click();
+  await expect(dialog.getByTestId('material-row')).toHaveCount(1);
+  const roughness = dialog.locator('[data-testid^="material-roughness-"]');
+  const setGloss = async (gloss: string) => {
+    await roughness.fill(gloss);
+    await roughness.blur();
+  };
+  await setGloss('0.1');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  await drawStandardRoom(page);
+  await tool(page, 'select');
+  await clickAt(page, 3000, 2000);
+  await page.getByTestId('floor-material').selectOption({ label: 'Polished floor' });
+  const floorRoughness = async () =>
+    (await page.evaluate(() => window.__RP_TEST__.materialGroups())).find(
+      (g) => g.surface === 'floor',
+    )!.roughness;
+  await expect.poll(floorRoughness).toBeCloseTo(0.9, 5);
+
+  // a table lamp in front of the east wall lights it at Night, with no other light in the room
+  const id = await addLamp(page, 'table');
+  await typeInto(page, 'light-x', '4500 mm');
+  await typeInto(page, 'light-z', '2800 mm');
+  await expect.poll(async () => (await project(page)).lights[id]!.position.x).toBe(4500);
+  await page.keyboard.press('Escape');
+  await setEnvLight(page, true);
+  await page.getByTestId('mood-night').click();
+  await expect.poll(async () => (await lighting(page)).ambient!).toBe(0);
+
+  // walk back against the west wall, facing east, and look down a little at the floor
+  await page.getByTestId('camera-walk').click();
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__RP_TEST__.camera()))?.mode)
+    .toBe('walk');
+  const box = (await page.getByTestId('viewport3d').boundingBox())!;
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(cx, cy);
+  await page.keyboard.down('s');
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__RP_TEST__.camera()))!.position.x, {
+      timeout: 20_000,
+    })
+    .toBeLessThan(INNER.west + 251);
+  await page.keyboard.up('s');
+  await page.mouse.down();
+  await page.mouse.move(cx, cy + 80, { steps: 8 });
+  await page.mouse.up();
+  const eye = (await page.evaluate(() => window.__RP_TEST__.camera()))!;
+  expect(eye.direction.y).toBeLessThan(-0.2);
+
+  // where the floor mirrors the lit east wall 900 mm up, straight ahead and 800 mm to the north:
+  // the eye-to-mirror-image line crosses the floor there
+  const mirror = ([x, y, z]: [number, number, number]): [number, number, number] => {
+    const t = eye.position.y / (eye.position.y + y);
+    return [
+      eye.position.x + (x - eye.position.x) * t,
+      0,
+      eye.position.z + (z - eye.position.z) * t,
+    ];
+  };
+  const points = [mirror([INNER.east, 900, 2800]), mirror([INNER.east, 900, 2000])];
+  const probe = async () =>
+    (await page.evaluate((p) => window.__RP_TEST__.viewProbe(p), points))!.lum;
+  const expectComposed = (q: '3' | '4' | '5') =>
+    expect
+      .poll(async () => {
+        const l = await lighting(page);
+        return [l.ao, l.reflections, l.reflectionsHalfRes];
+      })
+      .toEqual(q === '3' ? ['low', 'none', null] : ['high', 'ssr', q === '4']);
+  const setQuality = async (q: '3' | '4' | '5') => {
+    await openLighting(page);
+    await page.getByTestId('quality').selectOption(q);
+    await page.mouse.move(1, 1);
+    await expectComposed(q);
+  };
+
+  // Each level change builds a new composer and compiles its shaders, which is slow on the
+  // software renderer, so the levels are visited once each (3, the start level, then 4 and 5,
+  // with no return to 3) and every probe draws a single frame. The rough baseline is read at
+  // level 3 first, the floor is made glossy while still at level 3, and made rough again at
+  // level 5, so the rough check needs no extra level change.
+  await expectComposed('3');
+  const rough3 = await probe();
+
+  // the same floor made glossy (0.1)
+  await page.getByTestId('open-materials').click();
+  await setGloss('0.9');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(floorRoughness).toBeCloseTo(0.1, 5);
+  const glossy3 = await probe();
+  await setQuality('4');
+  const glossy4 = await probe();
+  await setQuality('5');
+  const glossy5 = await probe();
+  glossy3.forEach((v, i) => {
+    expect(glossy4[i]!, `level 4 point ${i}: ${v} -> ${glossy4[i]}`).toBeGreaterThan(v + 3);
+    expect(glossy5[i]!, `level 5 point ${i}: ${v} -> ${glossy5[i]}`).toBeGreaterThan(v + 3);
+  });
+
+  // rough again (0.9): nothing reflects, so level 5 reads as level 3
+  await page.getByTestId('open-materials').click();
+  await setGloss('0.1');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(floorRoughness).toBeCloseTo(0.9, 5);
+  const rough5 = await probe();
+  rough3.forEach((v, i) =>
+    expect(Math.abs(rough5[i]! - v), `rough point ${i}: ${v} -> ${rough5[i]}`).toBeLessThan(1.5),
+  );
+});

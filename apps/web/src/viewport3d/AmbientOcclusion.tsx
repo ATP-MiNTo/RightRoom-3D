@@ -1,16 +1,23 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import { AO_SETTINGS, type AoLevel } from '../lights/quality';
+import { AO_SETTINGS, SSR_SETTINGS, type AoLevel, type SsrLevel } from '../lights/quality';
 import { AoComposer } from './aoComposer';
 import { aoState } from './lightRegistry';
 
 /**
- * Screen-space ambient occlusion for quality levels that ask for it. While mounted it draws each
- * frame through an `AoComposer` in place of the renderer's own render (a frame callback with a
- * positive priority does that), so frames still come only when the scene asks for one. It is a
- * separate lazy chunk, so a device on level 1 or 2 never loads it.
+ * Screen-space ambient occlusion for quality levels that ask for it, and screen-space reflections
+ * for the levels in `reflections` (4 and 5). While mounted it draws each frame through an
+ * `AoComposer` in place of the renderer's own render (a frame callback with a positive priority
+ * does that), so frames still come only when the scene asks for one. It is a separate lazy chunk,
+ * so a device on level 1 or 2 never loads it.
  */
-export default function AmbientOcclusion({ level }: { level: Exclude<AoLevel, 'none'> }) {
+export default function AmbientOcclusion({
+  level,
+  reflections = null,
+}: {
+  level: Exclude<AoLevel, 'none'>;
+  reflections?: SsrLevel | null;
+}) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -24,7 +31,14 @@ export default function AmbientOcclusion({ level }: { level: Exclude<AoLevel, 'n
 
   // built here rather than during render, so each one is disposed exactly once
   useEffect(() => {
-    const c = new AoComposer(gl, scene, camera, AO_SETTINGS[level], () => invalidate());
+    const c = new AoComposer(
+      gl,
+      scene,
+      camera,
+      AO_SETTINGS[level],
+      reflections === null ? null : SSR_SETTINGS[reflections],
+      () => invalidate(),
+    );
     // sized now: the resize effect below runs only when the size or pixel ratio changes, not when
     // a level or camera change builds a new composer
     const { size } = get();
@@ -35,11 +49,13 @@ export default function AmbientOcclusion({ level }: { level: Exclude<AoLevel, 'n
       composer.current = null;
       aoState.level = 'none';
       aoState.antialias = null;
+      aoState.reflections = 'none';
+      aoState.reflectionsHalfRes = null;
       c.dispose();
       // the renderer draws the next frame on its own again
       invalidate();
     };
-  }, [gl, scene, camera, level, invalidate, get]);
+  }, [gl, scene, camera, level, reflections, invalidate, get]);
 
   useEffect(() => {
     composer.current?.setSize(width, height);
@@ -55,6 +71,8 @@ export default function AmbientOcclusion({ level }: { level: Exclude<AoLevel, 'n
     c.render(delta);
     aoState.level = level;
     aoState.antialias = AO_SETTINGS[level].antialias;
+    aoState.reflections = reflections === null ? 'none' : 'ssr';
+    aoState.reflectionsHalfRes = reflections === null ? null : SSR_SETTINGS[reflections].halfRes;
   }, 1);
 
   return null;
