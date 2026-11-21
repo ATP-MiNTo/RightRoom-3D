@@ -73,9 +73,15 @@ test('reference project: open time, wall edit to 3D, draw calls and orbit frame 
         level,
       );
     }, q);
-    // the shadow caster choice settles in an effect
+    // the effect composer of the level is built (a lazy chunk), and the shadow caster choice
+    // settles in an effect
+    await expect
+      .poll(async () => (await page.evaluate(() => window.__RP_TEST__.lighting())).ao)
+      .toBe(q === 3 ? 'low' : 'high');
     await page.waitForTimeout(300);
     stats[q] = await page.evaluate(() => window.__RP_TEST__.renderStats());
+    // counted as the app draws the frame: through the composer
+    expect((stats[q] as RenderStats).composed).toBe(true);
   }
   report(info, 'render-q3', stats[3]);
   report(info, 'render-q4', stats[4]);

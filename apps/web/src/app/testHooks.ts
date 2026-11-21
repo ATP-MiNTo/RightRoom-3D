@@ -28,7 +28,7 @@ import { aoState, lampLights, sceneProbe, skyLights } from '../viewport3d/lightR
 import { glassGroupsInfo, materialGroupsInfo } from '../viewport3d/LevelGeometry';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
-import { lastCapture } from '../viewport3d/captureRegistry';
+import { lastCapture, viewComposer } from '../viewport3d/captureRegistry';
 import { screenToMm, mmToScreen, usePlanView } from '../plan2d/viewStore';
 import { useWallTool } from '../plan2d/tools/wall';
 import { useProjectStore } from '../store/projectStore';
@@ -97,25 +97,48 @@ async function openStored(data: {
   return { ok, openMs, sceneMs, drawnMs, frames };
 }
 
+type ProbeState = NonNullable<ReturnType<NonNullable<typeof sceneProbe.get>>>;
+
 /**
- * What the renderer draws for the current view: `calls` and `triangles` for a frame that redraws
+ * Draws one frame the way the app does: through the effect composer when one is mounted (quality
+ * 3 and up: the scene pass, ambient occlusion, the reflection prepass and passes at 4 and 5, the
+ * composite and anti-aliasing), otherwise with the renderer alone. Counts every draw of the frame,
+ * across all the composer's renders (three resets its counters on each `render` otherwise).
+ */
+function drawFrame({ gl, scene, camera }: ProbeState, composed = true) {
+  const composer = composed ? viewComposer.current : null;
+  const autoReset = gl.info.autoReset;
+  gl.info.autoReset = false;
+  gl.info.reset();
+  try {
+    if (composer) composer.render(0);
+    else gl.render(scene, camera);
+    return { calls: gl.info.render.calls, triangles: gl.info.render.triangles };
+  } finally {
+    gl.info.autoReset = autoReset;
+  }
+}
+
+/**
+ * What the app draws for the current view: `calls` and `triangles` for a frame that redraws
  * every shadow map (the frame after an edit), `orbitCalls` for a frame that only moves the camera
- * (the shadow maps are reused, see shadowCache.ts), plus live geometries, textures, programs,
- * meshes and shadow casting lights.
+ * (the shadow maps are reused, see shadowCache.ts), both as the app draws them (through the
+ * effect composer at quality 3 and up, `composed`); `sceneCalls` and `sceneOrbitCalls` are the
+ * same frames drawn by the renderer alone, the scene's own share. Plus live geometries,
+ * textures, programs, meshes and shadow casting lights.
  */
 function renderStats() {
   const st = sceneProbe.get?.();
   if (!st) return null;
-  const { gl, scene, camera } = st;
+  const { gl, scene } = st;
   const wasDirty = gl.shadowMap.needsUpdate;
   gl.shadowMap.needsUpdate = true;
-  gl.render(scene, camera);
-  const calls = gl.info.render.calls;
-  const triangles = gl.info.render.triangles;
+  const { calls, triangles } = drawFrame(st);
   // a camera-only frame as the app draws it now (with autoUpdate on, it redraws the maps too)
-  gl.render(scene, camera);
-  const orbitCalls = gl.info.render.calls;
-  const orbitTriangles = gl.info.render.triangles;
+  const { calls: orbitCalls, triangles: orbitTriangles } = drawFrame(st);
+  gl.shadowMap.needsUpdate = true;
+  const sceneCalls = drawFrame(st, false).calls;
+  const sceneOrbitCalls = drawFrame(st, false).calls;
   gl.shadowMap.needsUpdate = wasDirty;
   const meshes = { total: 0, instanced: 0, instances: 0, visible: 0 };
   let casters = 0;
@@ -135,6 +158,9 @@ function renderStats() {
     calls,
     orbitCalls,
     orbitTriangles,
+    sceneCalls,
+    sceneOrbitCalls,
+    composed: viewComposer.current !== null,
     casters,
     triangles,
     geometries: gl.info.memory.geometries,
@@ -148,15 +174,16 @@ function renderStats() {
 }
 
 /**
- * Orbits the camera once around the orbit target in `frames` steps and renders each step
- * synchronously (the canvas renders on demand, so nothing else draws meanwhile); a one-pixel
- * read after each render waits for the GPU. Returns the mean and 95th percentile frame time in ms
- * and the draw calls of the last frame. The camera is put back afterwards.
+ * Orbits the camera once around the orbit target in `frames` steps and draws each step
+ * synchronously as the app does (through the effect composer at quality 3 and up; the canvas
+ * renders on demand, so nothing else draws meanwhile); a one-pixel read after each frame waits
+ * for the GPU. Returns the mean and 95th percentile frame time in ms and the draw calls of the
+ * last frame. The camera is put back afterwards.
  */
 function orbitFrames(frames = 60) {
   const st = sceneProbe.get?.();
   if (!st) return null;
-  const { gl, scene, camera } = st;
+  const { gl, camera } = st;
   const controls = st.controls as unknown as { target?: Vector3 } | null;
   const target = controls?.target?.clone() ?? new Vector3();
   const start = camera.position.clone();
@@ -166,17 +193,17 @@ function orbitFrames(frames = 60) {
   const ctx = gl.getContext();
   const px = new Uint8Array(4);
   const times: number[] = [];
+  let calls = 0;
   for (let i = 0; i < frames; i++) {
     const a = angle0 + ((i + 1) / frames) * Math.PI * 2;
     camera.position.set(target.x + radius * Math.cos(a), start.y, target.z + radius * Math.sin(a));
     camera.lookAt(target);
     camera.updateMatrixWorld();
     const t = performance.now();
-    gl.render(scene, camera);
+    calls = drawFrame(st).calls;
     ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, px);
     times.push(performance.now() - t);
   }
-  const calls = gl.info.render.calls;
   camera.position.copy(start);
   camera.lookAt(target);
   camera.updateMatrixWorld();

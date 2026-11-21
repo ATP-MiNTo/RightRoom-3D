@@ -263,6 +263,11 @@ export interface RenderStats {
   /** Draws of a frame that only moves the camera: an orbit frame. */
   orbitCalls: number;
   orbitTriangles: number;
+  /** The same two frames drawn by the renderer alone, without the effect composer. */
+  sceneCalls: number;
+  sceneOrbitCalls: number;
+  /** The frames went through the effect composer (quality 3 and up). */
+  composed: boolean;
   /** Lights that cast a shadow. */
   casters: number;
   triangles: number;
