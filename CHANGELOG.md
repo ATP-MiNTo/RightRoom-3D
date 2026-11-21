@@ -103,7 +103,7 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Fixed
 
-- The app builds again on macOS and Windows: two source files whose names differed only in case are now distinct, and a check fails on any such pair.
+- The app builds again on macOS and Windows: two source files whose names differed only in case are now distinct, and a check fails on any such pair. [#45](https://github.com/ATP-MiNTo/RightRoom-3D/pull/45)
 
 ## [0.5.1] - 2026-11-19
 
