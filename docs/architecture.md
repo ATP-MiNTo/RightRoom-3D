@@ -112,7 +112,7 @@ See [projects-and-persistence.md](features/projects-and-persistence.md).
 - Unit tests for `geometry`, `units`, `schema` and `calibration`, with a 90% line coverage gate.
 - Component tests with Testing Library for key UI. Web code is not in the coverage gate.
 - Playwright e2e for acceptance checks. Test hooks exist only in builds made with `pnpm build:e2e` (Vite mode `e2e`).
-- `pnpm check` runs docs-check, typecheck, lint, format check, coverage tests, build, bundle check,
+- `pnpm check` runs paths-check, docs-check, typecheck, lint, format check, coverage tests, build, bundle check,
   PWA check, the e2e build with its PWA check, and e2e.
 - Only the production build has a service worker (see
   [offline-install.md](features/offline-install.md)); the dev server and the e2e build have none.

@@ -5,7 +5,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { useCasterStore } from './casterStore';
 import { useSceneVersion } from './geometryClient';
-import { attachShadowCache, markShadowsDirty } from './shadowCache';
+import { attachShadowCache, markShadowsDirty } from './shadowMapCache';
 
 /**
  * Inside the Canvas: switches the renderer to redraw shadow maps only when marked, and marks
