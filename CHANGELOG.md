@@ -106,6 +106,9 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 - The Opacity slider changes how a window pane looks again. With the Environment light on, a
   pane in the sun shadowed itself in dark bands, so it looked about the same at every opacity;
   now it turns steadily more solid from 0 to 100 percent at every quality level.
+- Daylight through a semi-opaque window is now an evenly dimmed patch with soft edges instead of
+  a rough screen-door pattern on the floor, at every quality level. The amount of light still
+  falls in proportion to the opacity, and clear and solid windows look as before.
 
 ## [0.5.1] - 2026-11-19
 

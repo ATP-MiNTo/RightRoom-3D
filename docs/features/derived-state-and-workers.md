@@ -8,7 +8,7 @@ Three things update after each commit so that the plan and the 3D view react wit
 
 1. Store-derived state: wall footprints, room inner polygons and room sides are recomputed for dirty walls, or for the whole level after a structural change.
 2. The wall snap index (`Derived.wallSnap`), used by the wall tool and described in [wall-snapping.md](wall-snapping.md), is updated in place for the dirty nodes and walls only (`updateWallSnapIndex`), and built whole only on a project load.
-3. A single geometry Web Worker builds wall chunks (walls by material, trim, door hardware, glass by opacity bucket, each bucket's mesh casting an dithered shadow in proportion to its opacity) for dirty walls, the level meshes (floors, ceilings, bulkheads) when flagged, and the door swing sectors when `swings` or `level` is flagged. The main thread merges chunks and swaps buffers into three.js. Requests coalesce while one is in flight.
+3. A single geometry Web Worker builds wall chunks (walls by material, trim, door hardware, glass by opacity bucket, and every pane's box and bucket for the light through it) for dirty walls, the level meshes (floors, ceilings, bulkheads) when flagged, and the door swing sectors when `swings` or `level` is flagged. The main thread merges chunks and swaps buffers into three.js. Requests coalesce while one is in flight.
 
 4. A calibration Web Worker (only while the calibration popup is open) runs the texture pipeline: a live preview on a 1024 px working copy and the full-resolution bake on Save, off the main thread. It is separate from the geometry worker and shares nothing with the store.
 

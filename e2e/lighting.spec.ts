@@ -511,6 +511,8 @@ async function patchCentre(page: Page, wall: 'east' | 'west' | 'north', along: n
   return { x: at[0]! - d.x * k, y: at[1]! - d.z * k };
 }
 
+const glass = (page: Page) => page.evaluate(() => window.__RP_TEST__.glassGroups());
+
 const windowOn = async (page: Page, x: number, y: number) => {
   const n = Object.keys((await project(page)).openings).length;
   await pickOpening(page, 'fixedWindow');
@@ -623,15 +625,14 @@ test('window opacity dims the sun gradually and blocks it only at 100 percent', 
   await windowOn(page, 5100, 2800);
   const c = await patchCentre(page, 'east', 2800);
   const patch = async () => (await floor(page, [[c.x, c.y]]))[0]!;
-  const glass = (page2: Page) => page2.evaluate(() => window.__RP_TEST__.glassGroups());
   const clear = await patch();
   expect(clear).toBeGreaterThan(40);
-  // clear glass: one pane group that casts no shadow, so the sun shines through
+  // clear glass: one pane group that casts no shadow and dims nothing, so the sun shines through
   await expect.poll(async () => (await glass(page)).map((g) => g.bucket)).toEqual([0]);
   expect((await glass(page))[0]).toMatchObject({
     opacity: 0.3,
     castShadow: false,
-    shadowOpacity: 0,
+    lightBlock: 0,
     depthWrite: false,
   });
 
@@ -646,7 +647,7 @@ test('window opacity dims the sun gradually and blocks it only at 100 percent', 
       .toBe(percent);
     await expect.poll(async () => (await glass(page))[0]?.bucket).toBe(percent);
     const [group] = await glass(page);
-    expect(group).toMatchObject({ castShadow: true, shadowOpacity: percent / 100 });
+    expect(group).toMatchObject({ castShadow: false, lightBlock: percent / 100 });
     await page.waitForTimeout(300);
     levels.push(await patch());
   }
@@ -663,8 +664,8 @@ test('window opacity dims the sun gradually and blocks it only at 100 percent', 
     bucket: 100,
     opacity: 1,
     depthWrite: true,
-    castShadow: true,
-    shadowOpacity: 1,
+    castShadow: false,
+    lightBlock: 1,
   });
   await expect.poll(patch).toBeLessThan(15);
 
@@ -675,6 +676,54 @@ test('window opacity dims the sun gradually and blocks it only at 100 percent', 
     .toBe(false);
   await expect.poll(patch).toBeGreaterThan(40);
   expect((await glass(page)).map((g) => g.bucket)).toEqual([0]);
+});
+
+test('a half-opaque window lets in an even patch of half the light, at quality 1 and 3', async ({
+  page,
+}) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await setEnvLight(page, true);
+  await setSun(page, '2026-03-20', 600);
+  await windowOn(page, 5100, 2800);
+  const c = await patchCentre(page, 'east', 2800);
+  // the core of the patch every 10 mm: 300 mm across the sun's way and 600 mm along the wall
+  const grid: [number, number][] = [];
+  for (let dx = -150; dx <= 150; dx += 10)
+    for (let dy = -300; dy <= 300; dy += 10) grid.push([c.x + dx, c.y + dy]);
+  const stats = async () => {
+    const lum = await floor(page, grid);
+    const mean = lum.reduce((a, v) => a + v, 0) / lum.length;
+    const sd = Math.sqrt(lum.reduce((a, v) => a + (v - mean) ** 2, 0) / lum.length);
+    return { mean, sd };
+  };
+  // the light in linear terms, from the 0..255 sRGB pixel (before the curve the frame went through)
+  const linear = (v: number) => {
+    const c2 = v / 255;
+    return c2 <= 0.04045 ? c2 / 12.92 : ((c2 + 0.055) / 1.055) ** 2.4;
+  };
+  const slider = page.getByTestId('opening-opacity');
+  await expect(slider).toBeVisible();
+  for (const q of ['1', '3'] as const) {
+    await openLighting(page);
+    await page.getByTestId('quality').selectOption(q);
+    await page.keyboard.press('Escape');
+    await page.mouse.move(1, 1);
+    await expect.poll(async () => (await lighting(page)).ao).toBe(q === '1' ? 'none' : 'low');
+    await slider.fill('0');
+    await expect.poll(async () => (await glass(page))[0]?.bucket).toBe(0);
+    const clear = await stats();
+    expect(clear.mean).toBeGreaterThan(100);
+    await slider.fill('50');
+    await expect.poll(async () => (await glass(page))[0]?.bucket).toBe(50);
+    const half = await stats();
+    // no screen-door pattern: the dithered shadow left a spread of 10 (quality 1) and 1.8 (3)
+    expect(half.sd, `quality ${q}: ${JSON.stringify(half)}`).toBeLessThan(1);
+    // half the light; the tone curve makes the displayed share a little lower than one half
+    const share = linear(half.mean) / linear(clear.mean);
+    expect(share, `quality ${q}: ${half.mean} of ${clear.mean}`).toBeGreaterThan(0.35);
+    expect(share, `quality ${q}: ${half.mean} of ${clear.mean}`).toBeLessThan(0.6);
+  }
 });
 
 test('a sunlit window pane looks more opaque at each opacity step, at quality 1 and 3', async ({
@@ -699,9 +748,7 @@ test('a sunlit window pane looks more opaque at each opacity step, at quality 1 
     const looks: number[] = [];
     for (const percent of [0, 50, 100]) {
       await slider.fill(String(percent));
-      await expect
-        .poll(async () => (await page.evaluate(() => window.__RP_TEST__.glassGroups()))[0]?.bucket)
-        .toBe(percent);
+      await expect.poll(async () => (await glass(page))[0]?.bucket).toBe(percent);
       looks.push((await page.evaluate((p) => window.__RP_TEST__.viewProbe(p), pane))!.lum[0]!);
     }
     // the pane shadowed itself in bands, so 100 percent read as dark as clear glass

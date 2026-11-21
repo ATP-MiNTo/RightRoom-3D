@@ -66,7 +66,20 @@ export interface WallChunk {
    * Only groups that have triangles are present.
    */
   glass: Record<string, MeshData>;
+  /** Every window pane as its box, for the light that passes through it (see `GlassPane`). */
+  panes: GlassPane[];
   pieces: WallPiece[];
+}
+
+/**
+ * One window pane: its axis-aligned box in world mm (plan x and y as x and z, height as y) and
+ * its opacity bucket in percent (see `opacityBucket`). Walls are orthogonal, so a pane is always
+ * axis-aligned; its thin side is across the wall.
+ */
+export interface GlassPane {
+  min: Vec3;
+  max: Vec3;
+  bucket: number;
 }
 
 /**
@@ -90,6 +103,28 @@ const KNOB_HEIGHT = 1000;
 const KNOB_INSET = 60;
 
 /** Box in wall space: u along the centre line, s across (+ = left normal), h up. */
+/** The world box (mm) of a span along a wall (u), across it (s) and in height (h). */
+function wallBox(
+  shape: WallShape,
+  u0: number,
+  u1: number,
+  s0: number,
+  s1: number,
+  h0: number,
+  h1: number,
+): { min: Vec3; max: Vec3 } {
+  const at = (u: number, s: number) => ({
+    x: shape.origin.x + shape.d.x * u + shape.n.x * s,
+    y: shape.origin.y + shape.d.y * u + shape.n.y * s,
+  });
+  const p = at(u0, s0);
+  const q = at(u1, s1);
+  return {
+    min: { x: Math.min(p.x, q.x), y: h0, z: Math.min(p.y, q.y) },
+    max: { x: Math.max(p.x, q.x), y: h1, z: Math.max(p.y, q.y) },
+  };
+}
+
 function addWallBox(
   b: MeshBuilder,
   shape: WallShape,
@@ -101,14 +136,7 @@ function addWallBox(
   h1: number,
   faces?: readonly BoxFace[],
 ): void {
-  const at = (u: number, s: number) => ({
-    x: shape.origin.x + shape.d.x * u + shape.n.x * s,
-    y: shape.origin.y + shape.d.y * u + shape.n.y * s,
-  });
-  const p = at(u0, s0);
-  const q = at(u1, s1);
-  const min: Vec3 = { x: Math.min(p.x, q.x), y: h0, z: Math.min(p.y, q.y) };
-  const max: Vec3 = { x: Math.max(p.x, q.x), y: h1, z: Math.max(p.y, q.y) };
+  const { min, max } = wallBox(shape, u0, u1, s0, s1, h0, h1);
   b.box(min, max, faces);
 }
 
@@ -147,11 +175,16 @@ export function buildWallChunk(
   const trim = new MeshBuilder();
   const hardware = new MeshBuilder();
   const glassBuilders = new Map<string, MeshBuilder>();
-  const glassFor = (o: OpeningIn): MeshBuilder => {
-    const key = String(opacityBucket(openingOpacity(o)));
+  const panes: GlassPane[] = [];
+  /** A 6 mm pane centred `c` across the wall, drawn in its opacity group and listed in `panes`. */
+  const pane = (o: OpeningIn, u0: number, u1: number, c: number, h0: number, h1: number) => {
+    const bucket = opacityBucket(openingOpacity(o));
+    const key = String(bucket);
     let b = glassBuilders.get(key);
     if (!b) glassBuilders.set(key, (b = new MeshBuilder()));
-    return b;
+    const half = GLASS_THICKNESS / 2;
+    addWallBox(b, shape, u0, u1, c - half, c + half, h0, h1);
+    panes.push({ ...wallBox(shape, u0, u1, c - half, c + half, h0, h1), bucket });
   };
   const holes = input.openings.map(holeOf);
   const gw = g.walls[wallId]!;
@@ -228,11 +261,11 @@ export function buildWallChunk(
     } else if (o.kind === 'slidingDoor' || o.kind === 'slidingWindow') {
       const isDoor = o.kind === 'slidingDoor';
       const thick = isDoor ? LEAF_THICKNESS : GLASS_THICKNESS;
-      const b = isDoor ? trim : glassFor(o);
       const lo0 = isDoor ? h.h0 : h.h0 + fw;
       for (const p of slidingPanels(o, hi - lo)) {
         const c = (p.lane === 0 ? -1 : 1) * lane(thick);
-        leaf(lo + p.u0, lo + p.u1, c, thick, b, lo0, top);
+        if (isDoor) leaf(lo + p.u0, lo + p.u1, c, thick, trim, lo0, top);
+        else pane(o, lo + p.u0, lo + p.u1, c, lo0, top);
         // a handle on the leading edge of a panel that slides
         if (isDoor && !p.fixed)
           knob(lo + (p.slides < 0 ? p.u0 : p.u1), p.slides < 0 ? -1 : 1, p.u1 - p.u0, c, lo0, top);
@@ -245,14 +278,14 @@ export function buildWallChunk(
       leaf(hi - bar, hi, 0, LEAF_THICKNESS, trim, y0, top);
       leaf(lo + bar, hi - bar, 0, LEAF_THICKNESS, trim, y0, y0 + bar);
       leaf(lo + bar, hi - bar, 0, LEAF_THICKNESS, trim, top - bar, top);
-      leaf(lo + bar, hi - bar, 0, GLASS_THICKNESS, glassFor(o), y0 + bar, top - bar);
+      pane(o, lo + bar, hi - bar, 0, y0 + bar, top - bar);
     } else if (door) {
       leaf(lo, hi, 0, LEAF_THICKNESS, trim, h.h0, top);
       // the knob is on the side away from the hinge: the hinge is at the wall-start end for 'left'
       const left = openingHinge(o) === 'left';
       knob(left ? hi : lo, left ? 1 : -1, hi - lo, 0, h.h0, top);
     } else {
-      leaf(lo, hi, 0, GLASS_THICKNESS, glassFor(o), h.h0 + fw, top);
+      pane(o, lo, hi, 0, h.h0 + fw, top);
     }
   }
 
@@ -303,5 +336,5 @@ export function buildWallChunk(
     const mesh = b.build();
     if (mesh.indices.length > 0) glass[key] = mesh;
   }
-  return { wallId, wall, trim: trim.build(), hardware: hardware.build(), glass, pieces };
+  return { wallId, wall, trim: trim.build(), hardware: hardware.build(), glass, panes, pieces };
 }
