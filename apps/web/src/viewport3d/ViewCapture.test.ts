@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RootState } from '@react-three/fiber';
 import { LineSegments, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector2 } from 'three';
-import { CaptureError } from './captureRegistry';
+import { CaptureError, lastCapture, viewComposer } from './captureRegistry';
 import { CAPTURE_HIDE, captureFrame, SELECTION_TINT } from './ViewCapture';
 
 /** A renderer stand-in that records what the capture did, and a scene with a selection outline. */
@@ -28,8 +28,12 @@ function setup({ maxTexture = 8192, clampTo }: { maxTexture?: number; clampTo?: 
     capabilities: { maxTextureSize: maxTexture },
     getContext: () => ctx,
     getPixelRatio: () => ratio,
+    // like three.js, a new pixel ratio resizes the drawing buffer at the current size
     setPixelRatio: (r: number) => {
       ratio = r;
+      const max = clampTo ?? Infinity;
+      ctx.drawingBufferWidth = Math.min(max, Math.round(size.x * ratio));
+      ctx.drawingBufferHeight = Math.min(max, Math.round(size.y * ratio));
     },
     getSize: (v: Vector2) => v.copy(size),
     setSize: (w: number, h: number) => {
@@ -66,6 +70,11 @@ function setup({ maxTexture = 8192, clampTo }: { maxTexture?: number; clampTo?: 
     ratio: () => ratio,
   };
 }
+
+afterEach(() => {
+  viewComposer.current = null;
+  lastCapture.current = null;
+});
 
 describe('3D view capture', () => {
   it('renders once at the asked size, without selection helpers, and restores everything', async () => {
@@ -110,5 +119,54 @@ describe('3D view capture', () => {
     const t = setup();
     t.ctx.isContextLost = () => true;
     await expect(captureFrame(t.state, 1920, 1080)).rejects.toThrow('lost its graphics context');
+  });
+
+  it('draws through the effect composer when one is mounted, sized to the capture, then restores it', async () => {
+    const t = setup();
+    const sizes: [number, number][] = [];
+    const composer = {
+      setSize: vi.fn((w: number, h: number) => {
+        sizes.push([w, h]);
+      }),
+      render: vi.fn(() => {
+        t.seen.composedAt = {
+          w: t.ctx.drawingBufferWidth,
+          h: t.ctx.drawingBufferHeight,
+          aspect: t.camera.aspect,
+          outline: t.outline.visible,
+        };
+      }),
+    };
+    viewComposer.current = composer;
+    await captureFrame(t.state, 1920, 1080);
+    expect(t.gl.render).not.toHaveBeenCalled();
+    expect(composer.render).toHaveBeenCalledTimes(1);
+    expect(t.seen.composedAt).toMatchObject({ w: 1920, h: 1080, outline: false });
+    expect((t.seen.composedAt as { aspect: number }).aspect).toBeCloseTo(1920 / 1080);
+    expect(t.seen.toBlobAt).toEqual({ w: 1920, h: 1080, type: 'image/png' });
+    // sized to the capture, then back to the view's CSS size at its own pixel ratio
+    expect(sizes).toEqual([
+      [1920, 1080],
+      [800, 450],
+    ]);
+    expect(t.ratio()).toBe(2);
+    expect(t.size().toArray()).toEqual([800, 450]);
+    expect(t.ctx.drawingBufferWidth).toBe(1600);
+    expect(lastCapture.current).toEqual({ width: 1920, height: 1080, composed: true });
+  });
+
+  it('records a plain capture when no composer is mounted', async () => {
+    const t = setup();
+    await captureFrame(t.state, 640, 360);
+    expect(lastCapture.current).toEqual({ width: 640, height: 360, composed: false });
+  });
+
+  it('pauses the frame guard only while it draws', async () => {
+    const guard = await import('../lights/qualityGuard');
+    const pause = vi.spyOn(guard, 'pauseQualityGuard');
+    const t = setup();
+    await captureFrame(t.state, 640, 360);
+    expect(pause).toHaveBeenCalledTimes(1);
+    pause.mockRestore();
   });
 });

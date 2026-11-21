@@ -13,55 +13,29 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
-- A performance check for large projects: a generated reference project (10 rooms, 300 objects,
-  5000 history entries), an end-to-end spec that records the open time, draw calls, orbit frame
-  time and wall-edit latency, and `pnpm perf:profile` for the store-side timings.
-  [#42](https://github.com/ATP-MiNTo/RightRoom-3D/pull/42)
-- The app can be installed from the browser and works offline after the first load: a service
-  worker keeps a copy of the whole app, including the 3D view, the maker and the decoders, and
-  projects stay in the browser as before. The app has its own icon and name ("Room Planner 3D").
-  When a new version is ready, a notice on the desktop (and a line in the phone sidebar) offers
-  Reload, which saves your changes first; the app never reloads by itself. After the first install
-  a short message says the app is ready for offline use.
-  [#40](https://github.com/ATP-MiNTo/RightRoom-3D/pull/40)
-- The Projects dialog has a Storage section: how much space the app uses of what the browser
-  allows (for example "Using 12.3 MB of 4.2 GB (0.3%)") with a thin meter, whether the browser
-  granted persistent storage, and the date of the last backup. At 80% of the allowance a notice
-  on the desktop advises exporting backups and deleting unused projects and materials; it can be
-  dismissed for the session. When the last `.roomplan` export from this browser is more than 7
-  days old, a reminder offers Export… and Remind me tomorrow. The phone sidebar shows the usage
-  as one line. [#39](https://github.com/ATP-MiNTo/RightRoom-3D/pull/39)
-- The plan can be exported as a PNG or PDF (Export, then Export plan, in the toolbar; desktop
-  only) on A4 or A3, at 1:20, 1:50, 1:100, 1:200 or fitted to the page, at 150 or 300 dpi. It
-  shows rooms with names and areas, walls, doors and windows with their symbols, a length on
-  every wall (room face or centre line, as the Lengths setting shows), the gaps and width of each
-  opening, the objects ticked "Include in plan export" from each room's active design, and
-  optionally ceiling heights and lamps, with a scale bar and a title block. A drawing too big for
-  the paper at the chosen scale is fitted, and the message says so. Export view saves the 3D view
-  as a PNG at 1920 x 1080, 3840 x 2160 or a custom size, without selection outlines.
-  [#38](https://github.com/ATP-MiNTo/RightRoom-3D/pull/38)
-- A project can be exported as one `.roomplan` file (Export in the Projects dialog, desktop only)
-  and imported again, on this or another computer, with Import beside New project. The file holds
-  the project, the library items and materials it uses (with their calibration settings) and every
-  model, thumbnail, photo and texture they need. History is not included: an imported project
-  starts with an empty history. Files from a newer app version, damaged files and files that are
-  not `.roomplan` are refused with a message, and nothing is written. Library items and materials
-  that already exist with the same content are reused; ones that differ are added as copies, and
-  a project whose id is already used is added as a new project.
-  [#37](https://github.com/ATP-MiNTo/RightRoom-3D/pull/37)
-- The item library is easier to manage: items can be renamed, given tags and deleted (after a
-  confirmation; copies already placed keep their shape and become independent objects, in the
-  open project at once and in other projects when they are next opened). The Library panel has a
-  search box (name, category and tags) and a category filter, lists items by name in a scrolling
-  list, and shows a small top-down thumbnail of each item drawn when it is saved. A group can be
-  saved as one library item, which places as one object matching the group (members must be
-  upright and turned in steps of 90 degrees). [#36](https://github.com/ATP-MiNTo/RightRoom-3D/pull/36)
+- Top and Walk cameras next to Orbit, picked with the Orbit, Top and Walk buttons over the 3D view
+  (also on phones). Top looks straight down on the whole plan, the right way up as in the 2D
+  plan, and pans and zooms; objects and lamps can still be moved there. Walk stands you at eye
+  height (1.6 m) in the middle of the largest room: drag to look around, and walk with W, A, S, D
+  or the arrow keys while the pointer is over the view (Shift goes faster), or hold the on-screen
+  arrows on a touch screen. Walls stop you and doors let you through. The camera is not saved
+  with the project. [#30](https://github.com/ATP-MiNTo/RightRoom-3D/pull/30)
+- Ambient occlusion in the 3D view from quality level 3: room corners, the joints between walls
+  and floor and the floor around furniture darken softly, so a room reads with more
+  depth. Level 3 uses a light, half-resolution version with FXAA smoothing; levels 4 and 5 use a
+  sharper full-resolution version with SMAA. Levels 1 and 2 look and run as before.
+  [#31](https://github.com/ATP-MiNTo/RightRoom-3D/pull/31)
 - The 3D view now keeps itself smooth: when frames take over 50 ms on average for 2 seconds, the
   quality level in use drops by one for the session and a notice over the view says so, with a
   button to keep the higher level. The Quality select keeps showing your choice and marks it as
   lowered; choosing a level clears the drop. On first load with no level stored, a quick device
   check picks a start level (1 for software rendering, 2 for phones and devices with four cores or
   fewer, otherwise 3). [#32](https://github.com/ATP-MiNTo/RightRoom-3D/pull/32)
+- Reflections on glossy surfaces in the 3D view at quality levels 4 and 5: set a library
+  material towards Gloss on its roughness slider and the floor, wall or furniture it is applied
+  to faintly mirrors the lit room and lamps, more at low viewing angles. Only what is on screen
+  can be reflected. Matte surfaces, which is every surface by default, look as before, and levels
+  1 to 3 are unchanged. [#41](https://github.com/ATP-MiNTo/RightRoom-3D/pull/41)
 - A History log (the Log button after Redo, desktop only) lists every change, newest first and
   grouped by day. Each row can Revert just that change, when no later change touched the same
   data (otherwise the button is disabled and names the later change), or Restore the whole
@@ -74,6 +48,50 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   see-through, with an opacity slider (50% by default), in 2D and 3D; it is not saved. On a phone
   the sidebar switches and compares designs per room.
   [#35](https://github.com/ATP-MiNTo/RightRoom-3D/pull/35)
+- The item library is easier to manage: items can be renamed, given tags and deleted (after a
+  confirmation; copies already placed keep their shape and become independent objects, in the
+  open project at once and in other projects when they are next opened). The Library panel has a
+  search box (name, category and tags) and a category filter, lists items by name in a scrolling
+  list, and shows a small top-down thumbnail of each item drawn when it is saved. A group can be
+  saved as one library item, which places as one object matching the group (members must be
+  upright and turned in steps of 90 degrees). [#36](https://github.com/ATP-MiNTo/RightRoom-3D/pull/36)
+- A project can be exported as one `.roomplan` file (Export in the Projects dialog, desktop only)
+  and imported again, on this or another computer, with Import beside New project. The file holds
+  the project, the library items and materials it uses (with their calibration settings) and every
+  model, thumbnail, photo and texture they need. History is not included: an imported project
+  starts with an empty history. Files from a newer app version, damaged files and files that are
+  not `.roomplan` are refused with a message, and nothing is written. Library items and materials
+  that already exist with the same content are reused; ones that differ are added as copies, and
+  a project whose id is already used is added as a new project.
+  [#37](https://github.com/ATP-MiNTo/RightRoom-3D/pull/37)
+- The plan can be exported as a PNG or PDF (Export, then Export plan, in the toolbar; desktop
+  only) on A4 or A3, at 1:20, 1:50, 1:100, 1:200 or fitted to the page, at 150 or 300 dpi. It
+  shows rooms with names and areas, walls, doors and windows with their symbols, a length on
+  every wall (room face or centre line, as the Lengths setting shows), the gaps and width of each
+  opening, the objects ticked "Include in plan export" from each room's active design, and
+  optionally ceiling heights and lamps, with a scale bar and a title block. A drawing too big for
+  the paper at the chosen scale is fitted, and the message says so. Export view saves the 3D view
+  as a PNG at 1920 x 1080, 3840 x 2160 or a custom size, without selection outlines, and with
+  the same ambient occlusion and reflections as the view shows at its quality level.
+  [#38](https://github.com/ATP-MiNTo/RightRoom-3D/pull/38)
+- The Projects dialog has a Storage section: how much space the app uses of what the browser
+  allows (for example "Using 12.3 MB of 4.2 GB (0.3%)") with a thin meter, whether the browser
+  granted persistent storage, and the date of the last backup. At 80% of the allowance a notice
+  on the desktop advises exporting backups and deleting unused projects and materials; it can be
+  dismissed for the session. When the last `.roomplan` export from this browser is more than 7
+  days old, a reminder offers Export… and Remind me tomorrow. The phone sidebar shows the usage
+  as one line. [#39](https://github.com/ATP-MiNTo/RightRoom-3D/pull/39)
+- The app can be installed from the browser and works offline after the first load: a service
+  worker keeps a copy of the whole app, including the 3D view, the maker and the decoders, and
+  projects stay in the browser as before. The app has its own icon and name ("Room Planner 3D").
+  When a new version is ready, a notice on the desktop (and a line in the phone sidebar) offers
+  Reload, which saves your changes first; the app never reloads by itself. After the first install
+  a short message says the app is ready for offline use.
+  [#40](https://github.com/ATP-MiNTo/RightRoom-3D/pull/40)
+- A performance check for large projects: a generated reference project (10 rooms, 300 objects,
+  5000 history entries), an end-to-end spec that records the open time, draw calls, orbit frame
+  time and wall-edit latency, and `pnpm perf:profile` for the store-side timings.
+  [#42](https://github.com/ATP-MiNTo/RightRoom-3D/pull/42)
 
 ### Changed
 

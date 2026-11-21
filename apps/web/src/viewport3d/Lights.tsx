@@ -129,8 +129,9 @@ function ShadowQuality() {
 /**
  * Chooses which lamps cast shadows and publishes the choice. The sun and moon come first. The
  * lamps get what is left of the quality level's cap, by strength over squared distance to the
- * orbit target. It runs when the lamps, the quality or the number of sun and moon casters change,
- * and when the camera stops moving; a tie keeps the previous choice.
+ * orbit target (the walk camera's eye while walking). It runs when the lamps, the quality, the
+ * number of sun and moon casters or the camera mode change, and when the camera stops moving; a
+ * tie keeps the previous choice.
  */
 function CasterSelector({ sunMoon }: { sunMoon: number }) {
   const lights = useProjectStore((s) => s.project.lights);
@@ -140,6 +141,8 @@ function CasterSelector({ sunMoon }: { sunMoon: number }) {
     target: { x: number; y: number; z: number };
   } | null;
   const invalidate = useSceneInvalidate();
+  const camera = useThree((s) => s.camera);
+  const walking = useUiStore((s) => s.cameraMode === 'walk');
   const [moved, setMoved] = useState(0);
   const previous = useRef<ReadonlySet<Id>>(new Set());
 
@@ -152,7 +155,8 @@ function CasterSelector({ sunMoon }: { sunMoon: number }) {
   }, [controls]);
 
   useEffect(() => {
-    const target = controls?.target ?? { x: 0, y: 0, z: 0 };
+    // walking, the lamps near the eye matter; otherwise the ones near what the camera looks at
+    const target = walking ? camera.position : (controls?.target ?? { x: 0, y: 0, z: 0 });
     const casters = QUALITY_LEVELS[quality].casters;
     const candidates: CasterCandidate[] = [];
     for (const l of Object.values(lights)) {
@@ -174,7 +178,7 @@ function CasterSelector({ sunMoon }: { sunMoon: number }) {
     previous.current = next;
     useCasterStore.setState({ ids: next });
     invalidate();
-  }, [lights, rooms, quality, sunMoon, controls, moved, invalidate]);
+  }, [lights, rooms, quality, sunMoon, controls, moved, invalidate, walking, camera]);
   return null;
 }
 

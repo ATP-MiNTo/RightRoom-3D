@@ -96,11 +96,12 @@ function BeamCone({
     invalidate();
   }, [geometry, beam, tilt, invalidate]);
   return (
+    // an overlay: ambient occlusion (quality 3 and up) must not darken it, and a screenshot leaves it out
     <lineSegments
       geometry={geometry}
       frustumCulled={false}
       raycast={() => undefined}
-      userData={{ [CAPTURE_HIDE]: true }}
+      userData={{ cannotReceiveAO: true, [CAPTURE_HIDE]: true }}
     >
       <lineBasicMaterial color={HIGHLIGHT_COLOURS[1]} transparent opacity={0.8} />
     </lineSegments>

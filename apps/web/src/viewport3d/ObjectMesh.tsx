@@ -215,11 +215,12 @@ function Outline({ id, highlight }: { id: Id; highlight: 1 | 2 }) {
   if (!geometry) return null;
   const [cx, cy, cz] = key.split(',').map((n) => toMetres(Number(n)));
   return (
+    // an overlay: ambient occlusion (quality 3 and up) must not darken it, and a screenshot leaves it out
     <lineSegments
       geometry={geometry}
       position={[cx!, cy!, cz!]}
       raycast={() => undefined}
-      userData={{ [CAPTURE_HIDE]: true }}
+      userData={{ cannotReceiveAO: true, [CAPTURE_HIDE]: true }}
     >
       <lineBasicMaterial color={HIGHLIGHT_COLOURS[highlight]} />
     </lineSegments>

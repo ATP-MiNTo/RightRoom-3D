@@ -93,6 +93,9 @@ test('on a phone the notice shows over the 3D view and the sidebar shows the low
   expect(box.x).toBeGreaterThanOrEqual(view.x);
   expect(box.y).toBeGreaterThanOrEqual(view.y);
   expect(box.x + box.width).toBeLessThanOrEqual(view.x + view.width);
+  // below the camera switch, not over it
+  const cameras = (await page.getByTestId('camera-switch').boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(cameras.y + cameras.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
