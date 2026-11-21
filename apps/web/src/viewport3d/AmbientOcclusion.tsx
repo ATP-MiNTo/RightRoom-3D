@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { AO_SETTINGS, SSR_SETTINGS, type AoLevel, type SsrLevel } from '../lights/quality';
 import { AoComposer } from './aoComposer';
+import { viewComposer } from './captureRegistry';
 import { aoState } from './lightRegistry';
 
 /**
@@ -44,9 +45,12 @@ export default function AmbientOcclusion({
     const { size } = get();
     c.setSize(size.width, size.height);
     composer.current = c;
+    // a screenshot draws through the same composer, so the PNG matches the screen
+    viewComposer.current = c;
     invalidate();
     return () => {
       composer.current = null;
+      if (viewComposer.current === c) viewComposer.current = null;
       aoState.level = 'none';
       aoState.antialias = null;
       aoState.reflections = 'none';

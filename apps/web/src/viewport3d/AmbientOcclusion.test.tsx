@@ -52,6 +52,7 @@ vi.mock('./aoComposer', () => ({
 
 import { AO_SETTINGS, SSR_SETTINGS } from '../lights/quality';
 import AmbientOcclusion from './AmbientOcclusion';
+import { viewComposer } from './captureRegistry';
 import { aoState } from './lightRegistry';
 
 afterEach(() => {
@@ -88,5 +89,15 @@ describe('AmbientOcclusion', () => {
     cleanup();
     expect(built[1]!.dispose).toHaveBeenCalledTimes(1);
     expect(aoState).toMatchObject({ level: 'none', reflections: 'none', reflectionsHalfRes: null });
+  });
+
+  it('offers its composer to the screenshot while mounted, the new one after a level change', () => {
+    const { rerender } = render(<AmbientOcclusion level="low" />);
+    expect(viewComposer.current).toBeTruthy();
+    expect(viewComposer.current!.render).toBe(built[0]!.render);
+    rerender(<AmbientOcclusion level="high" reflections={4} />);
+    expect(viewComposer.current!.render).toBe(built[1]!.render);
+    cleanup();
+    expect(viewComposer.current).toBeNull();
   });
 });

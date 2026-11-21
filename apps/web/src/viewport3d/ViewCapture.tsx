@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { PerspectiveCamera, Vector2, type Material, type Object3D } from 'three';
 import { pauseQualityGuard } from '../lights/qualityGuard';
 import { deviceShotLimit } from '../export/viewShot';
-import { CaptureError, viewCapture } from './captureRegistry';
+import { CaptureError, lastCapture, viewCapture, viewComposer } from './captureRegistry';
 
 /** `userData` flag on helpers a screenshot leaves out (selection outlines, the beam cone). */
 export const CAPTURE_HIDE = 'captureHide';
@@ -35,12 +35,13 @@ function hideSelection(scene: Object3D): () => void {
 }
 
 /**
- * Renders the current view once at `width` x `height` through the live renderer and returns it as
- * a PNG. The canvas's pixel ratio, size and the camera's aspect are changed for one render and
- * put back before this returns (the PNG is copied from the canvas in the same task, so the
- * resized buffer is never shown), then a normal frame is requested. The frame guard is paused
- * around it. There is no post-processing composer in the view today, so a plain render matches
- * the screen.
+ * Renders the current view once at `width` x `height` and returns it as a PNG. At quality 3 and
+ * up the frame is drawn through the view's effect composer (ambient occlusion, reflections at 4
+ * and 5, anti-aliasing), sized to the capture for that one frame, so the PNG matches the screen;
+ * at 1 and 2 the renderer draws it. The canvas's pixel ratio, size, the composer's buffers and
+ * the camera's aspect are changed for one render and put back before this returns (the PNG is
+ * copied from the canvas in the same task, so the resized buffer is never shown), then a normal
+ * frame is requested. The frame guard is paused around it.
  */
 export function captureFrame(state: RootState, width: number, height: number): Promise<Blob> {
   const { gl, scene, camera } = state;
@@ -62,6 +63,7 @@ export function captureFrame(state: RootState, width: number, height: number): P
   const size = gl.getSize(new Vector2());
   const perspective = camera instanceof PerspectiveCamera ? camera : null;
   const aspect = perspective?.aspect;
+  const composer = viewComposer.current;
   const resume = pauseQualityGuard();
   const show = hideSelection(scene);
   let result: Promise<Blob>;
@@ -76,7 +78,11 @@ export function captureFrame(state: RootState, width: number, height: number): P
       perspective.aspect = width / height;
       perspective.updateProjectionMatrix();
     }
-    gl.render(scene, camera);
+    if (composer) {
+      composer.setSize(width, height);
+      composer.render(0);
+    } else gl.render(scene, camera);
+    lastCapture.current = { width, height, composed: composer !== null };
     if (ctx.isContextLost())
       throw new CaptureError(
         'The graphics card gave up drawing an image this large. Choose a smaller size.',
@@ -99,12 +105,14 @@ export function captureFrame(state: RootState, width: number, height: number): P
     );
   } finally {
     show();
-    gl.setPixelRatio(ratio);
+    // the size first, at ratio 1, so the canvas never holds the capture size at the screen's ratio
     gl.setSize(size.x, size.y, false);
+    gl.setPixelRatio(ratio);
     if (perspective && aspect !== undefined) {
       perspective.aspect = aspect;
       perspective.updateProjectionMatrix();
     }
+    composer?.setSize(size.x, size.y);
     resume();
     state.invalidate();
   }

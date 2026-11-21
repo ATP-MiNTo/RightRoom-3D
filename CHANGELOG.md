@@ -71,7 +71,8 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   opening, the objects ticked "Include in plan export" from each room's active design, and
   optionally ceiling heights and lamps, with a scale bar and a title block. A drawing too big for
   the paper at the chosen scale is fitted, and the message says so. Export view saves the 3D view
-  as a PNG at 1920 x 1080, 3840 x 2160 or a custom size, without selection outlines.
+  as a PNG at 1920 x 1080, 3840 x 2160 or a custom size, without selection outlines, and with
+  the same ambient occlusion and reflections as the view shows at its quality level.
   [#38](https://github.com/ATP-MiNTo/RightRoom-3D/pull/38)
 
 ## [0.5.1] - 2026-11-19

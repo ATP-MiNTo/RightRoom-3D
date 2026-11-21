@@ -21,6 +21,7 @@ import { aoState, lampLights, sceneProbe, skyLights } from '../viewport3d/lightR
 import { glassGroupsInfo, materialGroupsInfo } from '../viewport3d/LevelGeometry';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
+import { lastCapture } from '../viewport3d/captureRegistry';
 import { screenToMm, mmToScreen, usePlanView } from '../plan2d/viewStore';
 import { useWallTool } from '../plan2d/tools/wall';
 import { useProjectStore } from '../store/projectStore';
@@ -317,6 +318,11 @@ export function installTestHooks(): void {
       const signals = readDeviceSignals();
       return { signals, level: pickStartQuality(signals) };
     },
+    /**
+     * The last 3D view screenshot: its size and whether it was drawn through the effect composer
+     * (quality 3 and up); null before the first one.
+     */
+    lastViewCapture: () => (lastCapture.current ? { ...lastCapture.current } : null),
     /**
      * The plan export's SVG for the current project, with the dialog's defaults (PNG, A4, 1:50,
      * 150 dpi, the current Lengths setting) unless overridden; null when there is nothing to draw.

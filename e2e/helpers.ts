@@ -219,6 +219,7 @@ interface RpHooks {
   getWallSnap: () => { kind: string; point: { x: number; y: number }; targetId?: string } | null;
   flushSave: () => Promise<void>;
   planExportSvg: (options?: Record<string, unknown>) => Promise<string | null>;
+  lastViewCapture: () => { width: number; height: number; composed: boolean } | null;
   ready: () => boolean;
   bootstrapped: () => boolean;
 }
