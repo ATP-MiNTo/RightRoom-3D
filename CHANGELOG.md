@@ -101,6 +101,12 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   frame needs about 85 draw calls instead of about 7,000. The picture is unchanged.
   [#42](https://github.com/ATP-MiNTo/RightRoom-3D/pull/42)
 
+### Fixed
+
+- The Opacity slider changes how a window pane looks again. With the Environment light on, a
+  pane in the sun shadowed itself in dark bands, so it looked about the same at every opacity;
+  now it turns steadily more solid from 0 to 100 percent at every quality level.
+
 ## [0.5.1] - 2026-11-19
 
 ### Changed

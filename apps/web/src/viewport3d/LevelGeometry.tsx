@@ -4,12 +4,14 @@ import { glassLightBlock } from '@rp/schema';
 import { materialColorHex, useMaterials } from '../store/materialStore';
 import { useUiStore } from '../store/uiStore';
 import {
+  BackSide,
   DoubleSide,
   Group,
   Mesh,
   MeshDepthMaterial,
   MeshDistanceMaterial,
   MeshStandardMaterial,
+  ShaderChunk,
   type BufferGeometry,
 } from 'three';
 import { useSceneVersion } from './geometryClient';
@@ -37,6 +39,9 @@ export const SURFACES = {
       opacity: 0.3,
       side: DoubleSide,
       depthWrite: false,
+      // The shadow pass draws only the pane's far faces, as for every other closed solid. Drawn
+      // double-sided, the face towards the light would store its own depth and shadow itself.
+      shadowSide: BackSide,
     },
   },
   floor: { name: 'floors', material: { color: '#b49a78', roughness: 0.8, side: DoubleSide } },
@@ -109,6 +114,33 @@ function styleGlass(target: MeshStandardMaterial, bucket: number): void {
   const clear = SURFACES.glass.material.opacity;
   target.opacity = clear + (1 - clear) * (bucket / 100);
   target.depthWrite = bucket >= 100;
+}
+
+/**
+ * How far a pane looks up its shadows off its own surface, along its normal, in metres. A pane is
+ * a 6 mm box: with only the lights' 1 mm normal bias, its lit face sat almost on its own depth in
+ * the shadow map, so the filter (wide for the sun's soft edge) found the pane in front of itself
+ * on slanted light and the pane shadowed itself in bands, dark at any opacity. 100 mm is more than
+ * the widest shadow filter reaches, so the lookup point is clear of the pane's own depth, while
+ * walls and ceilings still shade a pane on an interior wall.
+ */
+export const GLASS_SHADOW_NORMAL_BIAS = 0.1;
+
+/** The shadow lookup of a pane, moved off the pane by `GLASS_SHADOW_NORMAL_BIAS`. */
+const GLASS_SHADOW_VERTEX = ShaderChunk.shadowmap_vertex.replaceAll(
+  '.shadowNormalBias',
+  `.shadowNormalBias + ${GLASS_SHADOW_NORMAL_BIAS.toFixed(3)}`,
+);
+
+/** Makes a pane material look up its shadows clear of its own surface. */
+function glassReceiver(material: MeshStandardMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <shadowmap_vertex>',
+      GLASS_SHADOW_VERTEX,
+    );
+  };
+  material.customProgramCacheKey = () => 'glassReceiver';
 }
 
 /**
@@ -245,8 +277,10 @@ export function syncGroups(
       continue;
     }
     const material = new MeshStandardMaterial({ ...SURFACES[surface].material });
-    if (surface === 'glass') styleGlass(material, Number(key));
-    else styleMaterial(material, surface, key);
+    if (surface === 'glass') {
+      styleGlass(material, Number(key));
+      glassReceiver(material);
+    } else styleMaterial(material, surface, key);
     const created = new Mesh(toGeometry(mesh), material);
     created.name = `${SURFACES[surface].name}:${key}`;
     if (surface === 'glass') {

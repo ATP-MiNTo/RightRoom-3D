@@ -1,11 +1,21 @@
 import { polygonMesh } from '@rp/geometry';
-import { DoubleSide, FrontSide, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
+import {
+  BackSide,
+  DoubleSide,
+  FrontSide,
+  Mesh,
+  ShaderChunk,
+  MeshStandardMaterial,
+  Raycaster,
+  Vector3,
+} from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { createColorMaterial, createDefaultCalibration } from '@rp/schema';
 import { NO_MATERIAL } from '@rp/geometry';
 import { useMaterials } from '../store/materialStore';
 import {
+  GLASS_SHADOW_NORMAL_BIAS,
   SURFACES,
   createSurfaces,
   restyleGroups,
@@ -293,6 +303,30 @@ describe('window glass groups', () => {
       expect(group(s, k).customDistanceMaterial).toBeDefined();
     }
     for (const k of keys) expect(group(s, k).receiveShadow).toBe(true);
+  });
+
+  it('never lets a pane shadow itself: far faces in the shadow pass and a lookup clear of the pane', () => {
+    const s = createSurfaces();
+    syncGroups(s, 'glass', { '0': quad(), '50': quad(), '100': quad() });
+    for (const k of ['0', '50', '100']) {
+      const m = material(s, k);
+      expect(m.shadowSide).toBe(BackSide);
+      const shader = {
+        vertexShader: '#include <shadowmap_vertex>',
+        fragmentShader: '',
+        uniforms: {},
+      } as unknown as Parameters<typeof m.onBeforeCompile>[0];
+      m.onBeforeCompile(shader, undefined as never);
+      expect(shader.vertexShader).not.toContain('#include');
+      const lookups = ShaderChunk.shadowmap_vertex.split('.shadowNormalBias').length - 1;
+      expect(lookups).toBeGreaterThan(0);
+      expect(
+        shader.vertexShader.split(`.shadowNormalBias + ${GLASS_SHADOW_NORMAL_BIAS.toFixed(3)}`),
+      ).toHaveLength(lookups + 1);
+      expect(m.customProgramCacheKey()).toBe('glassReceiver');
+    }
+    // more than the widest shadow filter (the sun's 60 mm soft edge) reaches
+    expect(GLASS_SHADOW_NORMAL_BIAS).toBeGreaterThan(0.06);
   });
 
   it('disposes the shadow materials with the pane group', () => {

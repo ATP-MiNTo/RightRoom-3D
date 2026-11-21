@@ -677,6 +677,39 @@ test('window opacity dims the sun gradually and blocks it only at 100 percent', 
   expect((await glass(page)).map((g) => g.bucket)).toEqual([0]);
 });
 
+test('a sunlit window pane looks more opaque at each opacity step, at quality 1 and 3', async ({
+  page,
+}) => {
+  await openApp(page);
+  await drawStandardRoom(page);
+  await setEnvLight(page, true);
+  // 10:00 at the equinox: the sun is in the east-south-east, on the south wall's outer face, which
+  // the orbit camera looks at
+  await setSun(page, '2026-03-20', 600);
+  await windowOn(page, 3000, 4600);
+  const slider = page.getByTestId('opening-opacity');
+  await expect(slider).toBeVisible();
+  const pane: [number, number, number][] = [[3000, SILL_MID, INNER.south + 50]];
+  for (const q of ['1', '3'] as const) {
+    await openLighting(page);
+    await page.getByTestId('quality').selectOption(q);
+    await page.keyboard.press('Escape');
+    await page.mouse.move(1, 1);
+    await expect.poll(async () => (await lighting(page)).ao).toBe(q === '1' ? 'none' : 'low');
+    const looks: number[] = [];
+    for (const percent of [0, 50, 100]) {
+      await slider.fill(String(percent));
+      await expect
+        .poll(async () => (await page.evaluate(() => window.__RP_TEST__.glassGroups()))[0]?.bucket)
+        .toBe(percent);
+      looks.push((await page.evaluate((p) => window.__RP_TEST__.viewProbe(p), pane))!.lum[0]!);
+    }
+    // the pane shadowed itself in bands, so 100 percent read as dark as clear glass
+    expect(looks[1]!, `quality ${q}: ${looks.join(', ')}`).toBeGreaterThan(looks[0]! + 8);
+    expect(looks[2]!, `quality ${q}: ${looks.join(', ')}`).toBeGreaterThan(looks[1]! + 3);
+  }
+});
+
 test('moonlight enters a window that faces the moon as a patch too', async ({ page }) => {
   await openApp(page);
   await drawStandardRoom(page);
