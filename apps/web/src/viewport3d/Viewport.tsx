@@ -1,11 +1,9 @@
 import { Canvas, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ACESFilmicToneMapping } from 'three';
-import { QUALITY_LEVELS } from '../lights/quality';
+import { QUALITY_LEVELS, ssrLevelOf } from '../lights/quality';
 import { selectTheme, VIEWPORT_BG } from '../store/theme';
 import { selectQuality, useUiStore } from '../store/uiStore';
-import { useProjectStore } from '../store/projectStore';
 import { useObjectIds } from '../store/selectors';
 import { LevelGeometry } from './LevelGeometry';
 import { Lights } from './Lights';
@@ -14,25 +12,11 @@ import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
 import { QualityGuard } from './QualityGuard';
 import { startGeometry } from './geometryClient';
-import { frameCamera } from './cameraRig';
+import { CAMERA_UP } from './cameraRig';
+import { CameraControls, CameraFit } from './Cameras';
 
-/** Re-frames the orbit camera whenever a different project is loaded. */
-function CameraFit() {
-  const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls);
-  const invalidate = useThree((s) => s.invalidate);
-  useEffect(
-    () =>
-      useProjectStore.subscribe((s, prev) => {
-        if (s.change.version !== prev.change.version && s.change.kind === 'load') {
-          frameCamera(camera, controls, s.project);
-          invalidate();
-        }
-      }),
-    [camera, controls, invalidate],
-  );
-  return null;
-}
+// Only the levels with ambient occlusion load the postprocessing code.
+const AmbientOcclusion = lazy(() => import('./AmbientOcclusion'));
 
 /** The canvas renders on demand, so ask for a frame whenever a layout change may have shown it again. */
 function LayoutRedraw({ redrawKey }: { redrawKey: string }) {
@@ -47,6 +31,23 @@ function Background() {
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => invalidate(), [color, invalidate]);
   return <color attach="background" args={[color]} />;
+}
+
+/**
+ * Screen-space ambient occlusion when the level in use has it, with screen-space reflections at
+ * the levels that have those; otherwise the plain render. It reads the level through
+ * `selectQuality`, so a frame guard drop from 4 to 3 turns the reflections off and one below 3
+ * removes the composer.
+ */
+function Effects() {
+  const ao = useUiStore((s) => QUALITY_LEVELS[selectQuality(s)].ao);
+  const reflections = useUiStore((s) => ssrLevelOf(selectQuality(s)));
+  if (ao === 'none') return null;
+  return (
+    <Suspense fallback={null}>
+      <AmbientOcclusion level={ao} reflections={reflections} />
+    </Suspense>
+  );
 }
 
 function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }) {
@@ -69,7 +70,8 @@ function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }
 /**
  * The 3D view. Renders on demand: only when the scene or the camera changes, or `redrawKey`
  * changes (the parent changes it when a layout change may have shown the view again). With
- * `editable` false (the phone) nothing can be moved, so a double-click arms nothing.
+ * `editable` false (the phone) nothing can be moved, so a double-click arms nothing. The canvas
+ * container takes focus so the walk camera's keys reach it.
  */
 export default function Viewport({
   redrawKey,
@@ -80,22 +82,30 @@ export default function Viewport({
 }) {
   useEffect(() => startGeometry(), []);
   const dpr = useUiStore((s) => QUALITY_LEVELS[selectQuality(s)].dpr);
+  // read once: the canvas makes its camera from these, and the controls take over from there
+  const [camera] = useState(() => ({
+    position: [6, 7, 9] as [number, number, number],
+    up: [...CAMERA_UP[useUiStore.getState().cameraMode]] as [number, number, number],
+    fov: 50,
+    near: 0.1,
+    far: 200,
+  }));
   return (
     <Canvas
       frameloop="demand"
       dpr={dpr}
       shadows="percentage"
       data-testid="viewport3d"
-      camera={{ position: [6, 7, 9], fov: 50, near: 0.1, far: 200 }}
+      tabIndex={0}
+      aria-label="3D view"
+      camera={camera}
       gl={{ antialias: true, toneMapping: ACESFilmicToneMapping }}
-      onCreated={({ camera, controls }) =>
-        frameCamera(camera, controls, useProjectStore.getState().project)
-      }
     >
       <Background />
       <QualityGuard />
       <Scene redrawKey={redrawKey} editable={editable} />
-      <OrbitControls makeDefault enableDamping={false} target={[2, 0, 2]} />
+      <Effects />
+      <CameraControls />
     </Canvas>
   );
 }
