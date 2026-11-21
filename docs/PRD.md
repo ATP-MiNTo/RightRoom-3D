@@ -183,7 +183,7 @@ Light comes from placeable Sources (windows and lamps), each with a colour-tempe
 | --- | --- | --- | --- | --- |
 | 1 | Main light only, low-res | Flat ambient | 50% | Old phones, low-end laptops |
 | 2 | All sources, low-res | Flat ambient | 75% | Mid phones, integrated graphics |
-| 3 | All sources, soft | Baked ambient occlusion | 100% | Typical laptops |
+| 3 | All sources, soft | Screen-space ambient occlusion (low) | 100% | Typical laptops |
 | 4 | All sources, soft, high-res | Screen-space ambient occlusion + reflections | 100% | Gaming laptops, recent Macs |
 | 5 | High-res soft shadows | Progressive path-traced preview (still-image mode) | 100%+ | Desktop GPUs, final renders |
 
