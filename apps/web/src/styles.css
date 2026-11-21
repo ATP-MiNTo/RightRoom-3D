@@ -395,6 +395,61 @@ main[data-layout-mode='split'] {
   font-size: 12px;
   padding: 1px 6px;
 }
+/* The desktop shell's storage and backup notices: bottom right, above the footer */
+.shell-notices {
+  position: fixed;
+  right: 12px;
+  bottom: 40px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: min(440px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.shell-notices .shell-notice {
+  position: static;
+  max-width: none;
+  pointer-events: auto;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+/* The quiet one-time "ready for offline use" line in the same stack */
+.shell-notices .offline-ready {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  background: var(--panel);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.storage-section h4 {
+  margin: 10px 0 4px;
+}
+.storage-section p {
+  margin: 4px 0;
+}
+.storage-warn {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.storage-meter {
+  height: 4px;
+  max-width: 340px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.storage-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.storage-meter.warn > span {
+  background: var(--warn-ink);
+}
 .module-header {
   display: flex;
   align-items: center;
@@ -782,6 +837,16 @@ footer {
   stroke: var(--ink);
   stroke-width: calc(var(--px) * 2px);
 }
+/* compare mode: another design of the room, drawn over the active one at the slider's opacity */
+.object.ghost {
+  fill: color-mix(in srgb, var(--accent) 30%, var(--panel));
+  stroke: var(--accent);
+  stroke-dasharray: calc(var(--px) * 4px);
+}
+.object-ghost,
+.lamp-ghost {
+  pointer-events: none;
+}
 .clearance {
   fill: color-mix(in srgb, var(--accent) 12%, transparent);
   stroke: var(--accent);
@@ -1102,10 +1167,38 @@ fieldset {
 .dialog li span {
   flex: 1;
 }
+.export-dialog {
+  width: min(420px, calc(100vw - 32px));
+}
+.export-dialog .field {
+  grid-template-columns: 8em 1fr;
+}
+.export-dialog .hint {
+  font-size: 0.9em;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
 .warn {
   color: var(--warn-text);
 }
 
+.variant-controls,
+.compare-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0;
+}
+.variant-controls .button-row,
+.compare-controls .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .room-section {
   margin: 6px 0;
   padding: 4px 0;
@@ -1117,6 +1210,101 @@ fieldset {
   gap: 8px;
   align-items: center;
   justify-content: space-between;
+}
+.library-filters {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+.library-filters input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.library-filters select {
+  flex: 0 1 40%;
+  min-width: 0;
+}
+/* the list scrolls inside the panel, so 100+ items never push the tabs out of view */
+.library-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.library-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  /* rows far out of view skip layout and paint */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+.library-row:first-child {
+  border-top: 0;
+}
+.library-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  object-fit: contain;
+  display: block;
+}
+.library-thumb.placeholder {
+  background:
+    linear-gradient(135deg, transparent 45%, var(--line) 45% 55%, transparent 55%), var(--bg);
+}
+.library-row-body {
+  min-width: 0;
+}
+.library-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-row-title small {
+  color: var(--muted);
+}
+.library-tags {
+  list-style: none;
+  margin: 2px 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.library-tag {
+  font-size: 0.75rem;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.library-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+.library-meta .library-row-buttons {
+  grid-column: 1 / -1;
 }
 .app > .maker {
   grid-row: 2;
@@ -1577,6 +1765,17 @@ fieldset {
 .phone-drawer-label {
   min-width: 6em;
 }
+.phone-designs,
+.phone-room-designs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.phone-designs select,
+.phone-designs input[type='range'] {
+  min-width: 0;
+  max-width: 100%;
+}
 .phone-view {
   position: relative;
   min-width: 0;
@@ -1626,6 +1825,42 @@ fieldset {
 }
 .phone-drawer-foot .app-version {
   margin-left: 0;
+}
+.history-log {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
+}
+.history-log-list {
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0 0 8px;
+}
+.dialog li.history-log-row {
+  margin: 2px 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.history-log-row .history-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.history-log-row[data-redo='true'] {
+  opacity: 0.55;
+}
+.history-log-row[aria-current='step'] {
+  outline: 2px solid var(--accent);
+}
+.history-blocked {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+.history-log-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
 }
 @media (max-width: 767px) {
   .phone .viewport-toggle {

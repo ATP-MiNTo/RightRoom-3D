@@ -10,6 +10,7 @@ import { loadMaterials } from '../store/materialStore';
 import { useProjectStore } from '../store/projectStore';
 import { cancelAllTools } from '../plan2d/PlanView';
 import { useUiStore } from '../store/uiStore';
+import { startVariantGuard } from '../store/variants';
 
 let autosave: ReturnType<typeof startAutosave> | null = null;
 
@@ -22,6 +23,8 @@ export async function switchProject(id: string): Promise<boolean> {
   if (!opened) return false;
   cancelAllTools();
   useUiStore.getState().clearSelection();
+  // compare mode is per session and per project
+  useUiStore.getState().setCompareMap({});
   useLibrary.getState().set(opened.library);
   useProjectStore.getState().loadProject(opened.project, opened.entries, opened.cursor);
   syncLinkedItems(opened.library);
@@ -41,6 +44,7 @@ export async function bootstrap(): Promise<void> {
     const db = getDb();
     autosave?.stop();
     autosave = startAutosave(useProjectStore, db);
+    startVariantGuard();
     await loadMaterials();
     const lastId = await guarded('Could not read saved projects', () => lastProjectId(db));
     if (lastId && (await switchProject(lastId))) return;

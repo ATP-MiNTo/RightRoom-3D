@@ -14,6 +14,7 @@ import {
   useWall,
 } from '../store/selectors';
 import { useUiStore, type Selection } from '../store/uiStore';
+import { useLightView, useObjectView } from '../store/variants';
 import { planClearance } from '../objects/clearance';
 import { objectSize } from '../objects/partBox';
 import { lightHalf } from '../lights/kinds';
@@ -363,7 +364,18 @@ export const DimensionLabels = memo(function DimensionLabels({ roomId }: { roomI
   );
 });
 
-export const ObjectRect = memo(function ObjectRect({ id }: { id: Id }) {
+/**
+ * An object's footprints. With `ghost` it draws only while the object is a compare ghost (a
+ * design of its room other than the active one, picked in compare mode): faint and never hit.
+ * Without it, only while the object is in its room's active design (or in no room).
+ */
+export const ObjectRect = memo(function ObjectRect({
+  id,
+  ghost = false,
+}: {
+  id: Id;
+  ghost?: boolean;
+}) {
   const obj = useObject(id);
   const size = useProjectStore((s) => {
     const o = s.project.objects[id];
@@ -392,8 +404,39 @@ export const ObjectRect = memo(function ObjectRect({ id }: { id: Id }) {
     return !!g && s.selection.kind === 'object' && s.selection.ids.includes(g);
   });
   const clearanceOn = useUiStore((s) => s.helpers.clearance);
+  const view = useObjectView(id);
+  const ghostOpacity = useUiStore((s) => (view === 'ghost' ? s.compareOpacity / 100 : 1));
   if (!obj || obj.hidden || obj.childObjectIds) return null;
+  if (view !== (ghost ? 'ghost' : 'shown')) return null;
   const [w = 0, d = 0] = size.split('x').map(Number);
+  if (ghost) {
+    // another design of the room, compared over the active one: drawn faintly, never hit
+    return (
+      <g
+        transform={`translate(${obj.position.x} ${obj.position.z}) rotate(${-obj.rotation.y})`}
+        className="object-ghost"
+        opacity={ghostOpacity}
+        pointerEvents="none"
+        data-ghost="object"
+        data-testid={`ghost-object-${id}`}
+      >
+        <g transform={obj.mirrorX ? 'scale(-1 1)' : undefined}>
+          {footprints.map((f, i) =>
+            f.kind === 'circle' ? (
+              <circle key={i} cx={f.cx} cy={f.cy} r={f.r} className="object ghost" />
+            ) : (
+              <polygon
+                key={i}
+                points={f.points.map((q) => `${q.x},${q.y}`).join(' ')}
+                className="object ghost"
+              />
+            ),
+          )}
+        </g>
+        <line x1={-w / 2} y1={d / 2} x2={w / 2} y2={d / 2} className="object-front" />
+      </g>
+    );
+  }
   const pos = preview ?? obj.position;
   const cls = [
     'object',
@@ -482,19 +525,31 @@ const STRIP_HANDLE = 70;
 
 /**
  * A lamp's plan symbol, drawn in the lamp's own frame (yaw turns it like an object). The faint
- * outer circle is the click target. A lamp being dragged reads its preview pose instead.
+ * outer circle is the click target. A lamp being dragged reads its preview pose instead. With
+ * `ghost`, like `ObjectRect`, it draws only as a compare ghost: faint, no hit circle, no handles.
  */
-export const LampSymbol = memo(function LampSymbol({ id }: { id: Id }) {
+export const LampSymbol = memo(function LampSymbol({
+  id,
+  ghost = false,
+}: {
+  id: Id;
+  ghost?: boolean;
+}) {
   const light = useLight(id);
   const pose = useDragStore((s) => s.lightPoses[id]);
   const liveLength = useDragStore((s) => s.lightLive[id]?.length);
   const selected = useSelected('light', id);
-  if (!light) return null;
-  const pos = pose?.position ?? light.position;
-  const yaw = pose ? (pose.yaw ?? 0) : (light.yaw ?? 0);
-  const cls = ['lamp', light.on ? 'lamp-on' : 'lamp-off', selected ? 'lamp-selected' : ''].join(
-    ' ',
-  );
+  const view = useLightView(id);
+  const ghostOpacity = useUiStore((s) => (view === 'ghost' ? s.compareOpacity / 100 : 1));
+  if (!light || view !== (ghost ? 'ghost' : 'shown')) return null;
+  // a compare ghost keeps its stored pose and is never selected, dragged or hit
+  const pos = (!ghost && pose?.position) || light.position;
+  const yaw = !ghost && pose ? (pose.yaw ?? 0) : (light.yaw ?? 0);
+  const cls = [
+    'lamp',
+    light.on ? 'lamp-on' : 'lamp-off',
+    selected && !ghost ? 'lamp-selected' : '',
+  ].join(' ');
   const [hx, hz] = lightHalf(light.kind, liveLength ?? light.length);
   const reach = Math.max(hx, hz) + 60;
   const tilt = light.kind === 'spot' ? (light.tilt ?? 0) : 0;
@@ -503,16 +558,22 @@ export const LampSymbol = memo(function LampSymbol({ id }: { id: Id }) {
   return (
     <g
       transform={`translate(${pos.x} ${pos.z}) rotate(${-yaw})`}
-      data-kind="light"
-      data-id={id}
-      data-testid={`light-${id}`}
+      {...(ghost
+        ? {
+            className: 'lamp-ghost',
+            opacity: ghostOpacity,
+            pointerEvents: 'none',
+            'data-ghost': 'light',
+            'data-testid': `ghost-light-${id}`,
+          }
+        : { 'data-kind': 'light', 'data-id': id, 'data-testid': `light-${id}` })}
     >
-      <circle r={reach} className="lamp-hit" />
+      {!ghost && <circle r={reach} className="lamp-hit" />}
       {light.kind === 'strip' ? (
         <>
           <rect x={-hx} y={-hz} width={hx * 2} height={hz * 2} className={cls} />
           <line x1={0} y1={hz} x2={0} y2={hz + 50} className={cls} />
-          {selected && (
+          {selected && !ghost && (
             <>
               <circle
                 cx={hx}

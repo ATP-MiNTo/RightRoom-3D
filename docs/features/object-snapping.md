@@ -55,7 +55,7 @@ Web UI:
 - Per axis the first helper that finds a target wins: edge, then guide, then grid. Vertical snapping is separate.
 - Collision needs more than 0.5 mm of vertical overlap, and OBB separation uses a 0.5 mm epsilon.
 - The index is built once per drag; each move queries only nearby cells. Do not scan all objects per move.
-- Hidden objects are not indexed and are ignored by `collisionFlags`.
+- Hidden objects are not indexed and are ignored by `collisionFlags`. Objects of a room's inactive design (`inActiveVariant`, see [rooms.md](rooms.md)) are left out of the drag entirely: no snap, stack, guide or collision target.
 - Helper settings are per device, not per project. Alt never changes the stored toggles.
 - A drag is one history entry (see [history.md](history.md)).
 

@@ -1,0 +1,13 @@
+# Cloudflare Pages response headers (copied to dist/_headers by the build).
+# See docs/features/offline-install.md.
+
+# The service worker and the manifest must be checked on every visit, so an update is found.
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+  Content-Type: application/manifest+json
+
+# Hashed build files never change under their name.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

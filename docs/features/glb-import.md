@@ -81,3 +81,4 @@ Web UI:
 - `projectHasRoom` in `ImportGlb.tsx` is unused.
 - A maker item's GLB is metres and re-centred (bottom centre at the origin), so `glbFit` scales it by about 1.
 - A library GLB item may lack bytes in another project (see [library.md](library.md)).
+- A `.roomplan` export carries every GLB the project's mesh parts and its library items name, stored unchanged (no second compression) as `assets/<sha256>.glb`; import checks each file's hash before storing it (see [projects-and-persistence.md](projects-and-persistence.md)).

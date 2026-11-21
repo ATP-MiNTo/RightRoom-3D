@@ -2,7 +2,16 @@ import { expect, type Page } from '@playwright/test';
 
 interface RpHooks {
   getProject: () => {
-    rooms: Record<string, { id: string; name: string; wallIds: string[]; activeVariantId: string }>;
+    rooms: Record<
+      string,
+      {
+        id: string;
+        name: string;
+        wallIds: string[];
+        variantIds: string[];
+        activeVariantId: string;
+      }
+    >;
     walls: Record<
       string,
       {
@@ -33,6 +42,8 @@ interface RpHooks {
         mirrorX?: boolean;
         childObjectIds?: string[];
         groupId?: string;
+        roomId?: string;
+        variantId?: string;
       }
     >;
     parts: Record<
@@ -60,6 +71,7 @@ interface RpHooks {
       {
         id: string;
         roomId: string;
+        name: string;
         floorMaterialId?: string;
         faceMaterials: Record<string, string>;
       }
@@ -152,6 +164,7 @@ interface RpHooks {
   objectClientPoint: (id: string) => { x: number; y: number } | null;
   lampClientPoint: (id: string) => { x: number; y: number } | null;
   getHistory: () => { cursor: number; lastSeq: number };
+  getHistoryLabels: () => { seq: number; label: string }[];
   lastMeshUpdateMs: number;
   sceneVersion: number;
   geometryReport: () => {
@@ -178,6 +191,21 @@ interface RpHooks {
     shadowOpacity: number;
     receiveShadow: boolean;
   }[];
+  variantView: () => {
+    compare: Record<string, string>;
+    opacity: number;
+    planObjects: string[];
+    planLights: string[];
+    planGhosts: { kind: string; id: string; opacity: number }[];
+    sceneObjects: string[];
+    sceneLamps: string[];
+    sceneGhosts: {
+      id: string;
+      materials: { opacity: number; transparent: boolean; depthWrite: boolean }[];
+      castShadow: boolean;
+    }[];
+    ghostMaterialOpacities: number[];
+  };
   objectColors: (id: string) => { color: string; roughness: number; map: boolean }[] | null;
   objectBox: (id: string) => {
     min: { x: number; y: number; z: number };
@@ -190,8 +218,65 @@ interface RpHooks {
   setPlanOrigin: (x: number, y: number) => void;
   getWallSnap: () => { kind: string; point: { x: number; y: number }; targetId?: string } | null;
   flushSave: () => Promise<void>;
+  setBackupDates: (dates: {
+    lastExportAt?: string | null;
+    firstSaveAt?: string | null;
+  }) => Promise<void>;
+  backupDates: () => Promise<{ lastExportAt: string | null; firstSaveAt: string | null }>;
+  planExportSvg: (options?: Record<string, unknown>) => Promise<string | null>;
+  lastViewCapture: () => { width: number; height: number; composed: boolean } | null;
   ready: () => boolean;
   bootstrapped: () => boolean;
+  loadReferenceProject: (options?: {
+    rooms?: number;
+    cols?: number;
+    objects?: number;
+    history?: number;
+    seed?: number;
+  }) => Promise<OpenTiming & { projectId: string }>;
+  loadProject: (project: unknown, entries?: unknown[], cursor?: number) => Promise<OpenTiming>;
+  renderStats: () => RenderStats | null;
+  perfSwitches: (s: { batching?: boolean; shadowCache?: boolean }) => void;
+  partBatches: () => { batches: number; parts: number; sizes: Record<string, number> };
+  orbitFrames: (
+    frames?: number,
+  ) => { frames: number; mean: number; p95: number; calls: number } | null;
+}
+
+/** `loadReferenceProject` and `loadProject`: how long the real open path took, in ms. */
+export interface OpenTiming {
+  ok: boolean;
+  /** `switchProject`: read, validate and load into the store. */
+  openMs: number;
+  /** Until the geometry worker answered for the load. */
+  sceneMs: number;
+  /** Until two frames after that. */
+  drawnMs: number;
+  /** Frames the renderer drew meanwhile. */
+  frames: number;
+}
+
+/** The 3D view as the renderer reports it (see `renderStats` in testHooks.ts). */
+export interface RenderStats {
+  /** Draws of a frame that redraws every shadow map: the frame after an edit. */
+  calls: number;
+  /** Draws of a frame that only moves the camera: an orbit frame. */
+  orbitCalls: number;
+  orbitTriangles: number;
+  /** The same two frames drawn by the renderer alone, without the effect composer. */
+  sceneCalls: number;
+  sceneOrbitCalls: number;
+  /** The frames went through the effect composer (quality 3 and up). */
+  composed: boolean;
+  /** Lights that cast a shadow. */
+  casters: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+  meshes: { total: number; instanced: number; instances: number; visible: number };
+  /** Shadow maps are redrawn only when the scene changes. */
+  shadowCache: boolean;
 }
 
 declare global {
@@ -383,6 +468,13 @@ export async function pickOpening(page: Page, kind: string) {
   await openMenu(page, `${family}-menu`, `${family}-panel`);
   await page.getByTestId(`opening-kind-${kind}`).click();
   await expect(page.getByTestId(`${family}-panel`)).toBeHidden();
+}
+
+/** Opens the toolbar's Export menu and picks Export plan or Export view. */
+export async function openExport(page: Page, kind: 'plan' | 'view') {
+  await openMenu(page, 'export-menu', 'export-menu-panel');
+  await page.getByTestId(`export-${kind}`).click();
+  await expect(page.getByTestId('export-dialog')).toBeVisible();
 }
 
 /** Picks an item of the toolbar's Object menu: a preset id (`box`, `cabinet`, ...), `library` or `glb`. */

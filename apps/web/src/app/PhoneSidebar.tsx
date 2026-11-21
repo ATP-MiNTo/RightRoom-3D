@@ -5,6 +5,9 @@ import { AppVersion } from './AppVersion';
 import { QualitySelect, SiteSummary } from './LightingMenu';
 import { EnvLightToggle, SkyFields } from './SkyControls';
 import { ThemeSwitch } from './ThemeSwitch';
+import { PhoneDesigns } from './VariantControls';
+import { StorageUsageLine } from './StorageNotices';
+import { PwaUpdateLine } from './PwaNotices';
 
 let located = false;
 
@@ -27,8 +30,8 @@ function locateOnce(): void {
 
 /**
  * The phone's hamburger button and the drawer it opens over the 3D view: the Environment light
- * switch, the sun controls (mood, time, date), the theme, the lighting quality, the site and, at
- * the bottom, the view-only note and the app version. It closes on its Settings header button, on
+ * switch, the sun controls (mood, time, date), the theme, the lighting quality, the site, the
+ * rooms' designs (switch and compare), the storage usage line and, at the bottom, the view-only note and the app version. It closes on its Settings header button, on
  * a tap outside and on Escape, and focus goes into it on open and back to the hamburger on close.
  */
 export function PhoneSidebar() {
@@ -121,6 +124,9 @@ export function PhoneSidebar() {
               <QualitySelect label="L.Quality" />
             </div>
             <SiteSummary />
+            <PhoneDesigns />
+            <StorageUsageLine />
+            <PwaUpdateLine />
             <div className="phone-drawer-foot">
               <p className="phone-status">View only on phones. Open on a larger screen to edit.</p>
               <AppVersion />

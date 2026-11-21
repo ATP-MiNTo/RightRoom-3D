@@ -19,6 +19,7 @@ import {
 import { useProjectStore } from '../store/projectStore';
 import { useEnvLight, useLightIds } from '../store/selectors';
 import { selectQuality, useUiStore } from '../store/uiStore';
+import { inActiveVariant } from '../store/variants';
 import { useCasterStore } from './casterStore';
 import { LampMesh } from './LampMesh';
 import {
@@ -30,6 +31,7 @@ import {
   SUN_SHADOW_NORMAL_BIAS,
 } from './lightApply';
 import { sceneProbe, skyLights } from './lightRegistry';
+import { useSceneInvalidate } from './ShadowCache';
 
 // The area-light shader tables are needed once, before the first RectAreaLight renders.
 RectAreaLightUniformsLib.init();
@@ -87,7 +89,7 @@ function Directional({
     return l;
   }, []);
   const quality = useUiStore(selectQuality);
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const fit = useMemo(() => shadowFit(bounds, rig.dir), [bounds, rig.dir.x, rig.dir.y, rig.dir.z]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -115,7 +117,7 @@ function Directional({
 function ShadowQuality() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const quality = useUiStore(selectQuality);
   useLayoutEffect(() => {
     applyShadowType(gl, scene, QUALITY_LEVELS[quality].shadowType);
@@ -133,11 +135,12 @@ function ShadowQuality() {
  */
 function CasterSelector({ sunMoon }: { sunMoon: number }) {
   const lights = useProjectStore((s) => s.project.lights);
+  const rooms = useProjectStore((s) => s.project.rooms);
   const quality = useUiStore(selectQuality);
   const controls = useThree((s) => s.controls) as {
     target: { x: number; y: number; z: number };
   } | null;
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const camera = useThree((s) => s.camera);
   const walking = useUiStore((s) => s.cameraMode === 'walk');
   const [moved, setMoved] = useState(0);
@@ -160,6 +163,8 @@ function CasterSelector({ sunMoon }: { sunMoon: number }) {
       const strength = lampIntensity(l);
       // an LED strip is an area light, which cannot cast shadows
       if (strength <= 0 || l.kind === 'strip') continue;
+      // a lamp of a room's other design is not in the scene
+      if (!inActiveVariant(rooms, l)) continue;
       candidates.push({
         id: l.id,
         strength,
@@ -173,7 +178,7 @@ function CasterSelector({ sunMoon }: { sunMoon: number }) {
     previous.current = next;
     useCasterStore.setState({ ids: next });
     invalidate();
-  }, [lights, quality, sunMoon, controls, moved, invalidate, walking, camera]);
+  }, [lights, rooms, quality, sunMoon, controls, moved, invalidate, walking, camera]);
   return null;
 }
 
@@ -198,6 +203,7 @@ export function Lights() {
   const rig = useSkyRig();
   const bounds = useBounds();
   const ids = useLightIds();
+  const comparing = useUiStore((s) => Object.keys(s.compare).length > 0);
 
   return (
     <>
@@ -213,6 +219,7 @@ export function Lights() {
       {ids.map((id) => (
         <LampMesh key={id} id={id} />
       ))}
+      {comparing && ids.map((id) => <LampMesh key={`ghost-${id}`} id={id} ghost />)}
       <CasterSelector sunMoon={(rig.sun.active ? 1 : 0) + (rig.moon.active ? 1 : 0)} />
       <ShadowQuality />
       <ProbeBridge />

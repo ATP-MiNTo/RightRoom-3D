@@ -10,8 +10,12 @@ import { Lights } from './Lights';
 import { MoveLamp3d } from './MoveLamp3d';
 import { MoveObject3d } from './MoveObject3d';
 import { ObjectMesh } from './ObjectMesh';
+import { PartBatchLayer } from './PartBatchLayer';
 import { QualityGuard } from './QualityGuard';
+import { ShadowCache } from './ShadowCache';
+import { ViewCapture } from './ViewCapture';
 import { startGeometry } from './geometryClient';
+import { applyGhostOpacity } from './ghost';
 import { CAMERA_UP } from './cameraRig';
 import { CameraControls, CameraFit } from './Cameras';
 
@@ -34,6 +38,19 @@ function Background() {
 }
 
 /**
+ * Compare mode: keeps the ghost materials at the slider's opacity. A slider change only writes
+ * the materials' `opacity` and asks for a frame.
+ */
+function GhostOpacity() {
+  const opacity = useUiStore((s) => s.compareOpacity / 100);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    if (applyGhostOpacity(opacity)) invalidate();
+  }, [opacity, invalidate]);
+  return null;
+}
+
+/**
  * Screen-space ambient occlusion when the level in use has it, with screen-space reflections at
  * the levels that have those; otherwise the plain render. It reads the level through
  * `selectQuality`, so a frame guard drop from 4 to 3 turns the reflections off and one below 3
@@ -52,6 +69,8 @@ function Effects() {
 
 function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }) {
   const ids = useObjectIds();
+  // ghost components exist only while some room compares another design
+  const comparing = useUiStore((s) => Object.keys(s.compare).length > 0);
   return (
     <>
       <CameraFit />
@@ -60,9 +79,12 @@ function Scene({ redrawKey, editable }: { redrawKey: string; editable: boolean }
       {editable && <MoveObject3d />}
       {editable && <MoveLamp3d />}
       <LevelGeometry />
+      <PartBatchLayer />
       {ids.map((id) => (
         <ObjectMesh key={id} id={id} />
       ))}
+      {comparing && ids.map((id) => <ObjectMesh key={`ghost-${id}`} id={id} ghost />)}
+      {comparing && <GhostOpacity />}
     </>
   );
 }
@@ -103,6 +125,8 @@ export default function Viewport({
     >
       <Background />
       <QualityGuard />
+      <ShadowCache />
+      <ViewCapture />
       <Scene redrawKey={redrawKey} editable={editable} />
       <Effects />
       <CameraControls />

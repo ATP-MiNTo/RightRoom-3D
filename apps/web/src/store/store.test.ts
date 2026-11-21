@@ -249,6 +249,170 @@ describe('jumpTo', () => {
   });
 });
 
+describe('revertEntry and restoreTo', () => {
+  const rename = (name: string) => store().commit(name, (d) => void (d.name = name));
+  const five = () => {
+    for (let i = 1; i <= 5; i++) {
+      store().commit(`s${i}`, (d) => void (d.name = `n${i}`));
+    }
+  };
+  const sets = () => {
+    let n = 0;
+    const off = useProjectStore.subscribe(() => n++);
+    return { count: () => n, off };
+  };
+
+  it('reverts one older change exactly, as one new undoable entry', () => {
+    rename('Renamed');
+    drawWall({ x: 0, y: 0 }, { x: 4100, y: 0 }, 100);
+    const top = store().project;
+    const spy = sets();
+    expect(store().revertEntry(1)).toBe(true);
+    expect(spy.count()).toBe(1);
+    spy.off();
+    // only the name went back; the wall drawn later stays as it was
+    expect(store().project).toEqual({ ...top, name: 'Test' });
+    expect(store().history).toMatchObject({ cursor: 3, lastSeq: 3 });
+    const e = store().history.entries.at(-1)!;
+    expect(e.label).toBe('Revert: Renamed');
+    expect(e.patches).toEqual(store().history.entries[0]!.inverse);
+    expect(store().journal.puts.at(-1)).toBe(e);
+    expect(store().change.kind).toBe('commit');
+    expect(store().undo()).toBe(true);
+    expect(store().project).toEqual(top);
+    expect(store().redo()).toBe(true);
+    expect(store().project.name).toBe('Test');
+  });
+
+  it('reverting the newest entry gives the same document as undo', () => {
+    drawRect(4100, 3600);
+    const top = store().project;
+    store().undo();
+    const undone = store().project;
+    store().redo();
+    expect(store().project).toEqual(top);
+    expect(store().revertEntry(4)).toBe(true);
+    expect(store().project).toEqual(undone);
+    expect(store().history.lastSeq).toBe(5);
+  });
+
+  it('reverts a wall change behind a later unrelated edit and reconciles the rooms', () => {
+    drawRect(4100, 3600);
+    const before = store().project;
+    const wallId = Object.keys(before.walls)[0]!;
+    expect(setWallThickness(wallId, 200)).toBe(true);
+    rename('Later');
+    expect(store().revertEntry(5)).toBe(true);
+    const p = store().project;
+    expect(p.walls).toEqual(before.walls);
+    expect(p.nodes).toEqual(before.nodes);
+    expect(p.rooms).toEqual(before.rooms);
+    expect(p.name).toBe('Later');
+  });
+
+  it('refuses a revert that a later entry blocks, and changes nothing', () => {
+    rename('one');
+    rename('two');
+    const v = store().change.version;
+    expect(store().revertEntry(1)).toBe(false);
+    expect(store().change.version).toBe(v);
+    expect(store().history.lastSeq).toBe(2);
+    expect(store().revertEntry(2)).toBe(true);
+    expect(store().project.name).toBe('one');
+  });
+
+  it('refuses a revert that would leave a later object pointing at a removed room', () => {
+    drawRect(4100, 3600);
+    const room = Object.values(store().project.rooms)[0]!;
+    store().commit('obj', (d) => {
+      d.objects.o1 = {
+        id: 'o1',
+        name: 'Box',
+        roomId: room.id,
+        variantId: room.activeVariantId,
+        kind: 'furniture',
+        position: { x: 0, y: 0, z: 0 },
+        rotation: { x: 0, y: 0, z: 0 },
+        partIds: [],
+        includeInPlanExport: true,
+        locked: false,
+        hidden: false,
+      };
+    });
+    const top = store().project;
+    expect(store().revertEntry(4)).toBe(false);
+    expect(store().project).toBe(top);
+  });
+
+  it('refuses entries in the redo branch, out of range and trimmed', () => {
+    five();
+    store().jumpTo(3);
+    for (const bad of [4, 5, 0, 6, 1.5, NaN]) expect(store().revertEntry(bad)).toBe(false);
+    for (const bad of [3, 4, 5, -1, 2.5]) expect(store().restoreTo(bad)).toBe(false);
+    expect(store().history).toMatchObject({ cursor: 3, lastSeq: 5 });
+
+    store().jumpTo(5);
+    const { project, history } = store();
+    // Entries 1 and 2 were trimmed away; 3 to 5 are kept.
+    store().loadProject(project, history.entries.slice(2), 5);
+    expect(store().revertEntry(1)).toBe(false);
+    expect(store().revertEntry(2)).toBe(false);
+    expect(store().restoreTo(2)).toBe(false);
+    expect(store().restoreTo(0)).toBe(false);
+    expect(store().history.lastSeq).toBe(5);
+    expect(store().restoreTo(3)).toBe(true);
+    expect(store().project.name).toBe('n3');
+  });
+
+  it('restores to the entry before the cursor like one undo, as a new entry', () => {
+    five();
+    const top = store().project;
+    store().undo();
+    const undone = store().project;
+    store().redo();
+    expect(store().restoreTo(4)).toBe(true);
+    expect(store().project).toEqual(undone);
+    expect(store().history).toMatchObject({ cursor: 6, lastSeq: 6 });
+    expect(store().history.entries.at(-1)!.label).toBe('Restore to: s4');
+    expect(store().undo()).toBe(true);
+    expect(store().project).toEqual(top);
+  });
+
+  it('restoring several steps back equals repeated undo, in one set and one entry', () => {
+    drawRect(4100, 3600);
+    rename('Later');
+    const top = store().project;
+    for (let i = 0; i < 4; i++) store().undo();
+    const at1 = store().project;
+    store().jumpTo(5);
+    const spy = sets();
+    expect(store().restoreTo(1)).toBe(true);
+    expect(spy.count()).toBe(1);
+    spy.off();
+    expect(store().project).toEqual(at1);
+    expect(store().history.entries).toHaveLength(6);
+    expect(store().undo()).toBe(true);
+    expect(store().project).toEqual(top);
+    expect(store().restoreTo(0)).toBe(true);
+    expect(Object.keys(store().project.walls)).toHaveLength(0);
+    expect(store().project.name).toBe('Test');
+    expect(store().history.entries.at(-1)!.label).toBe('Restore to: Start');
+  });
+
+  it('drops the redo branch like any commit', () => {
+    five();
+    store().jumpTo(4);
+    expect(store().revertEntry(2)).toBe(false);
+    store().jumpTo(3);
+    rename('x');
+    store().undo();
+    expect(store().restoreTo(1)).toBe(true);
+    expect(store().history).toMatchObject({ cursor: 4, lastSeq: 4 });
+    expect(store().redo()).toBe(false);
+    expect(store().journal.deleteAfter).toBe(3);
+  });
+});
+
 describe('rooms from drawn walls', () => {
   it('creates one room with a variant and an auto ceiling when the chain closes', () => {
     drawRect(4100, 3600);

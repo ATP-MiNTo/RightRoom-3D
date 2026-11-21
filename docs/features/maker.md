@@ -32,14 +32,14 @@ Web, all in the lazy maker chunk except the first two:
 - [csg.ts](../../apps/web/src/maker/csg.ts) - `loadManifold` and `solveShapes`: the boolean solver, on the main thread.
 - [meshBuild.ts](../../apps/web/src/maker/meshBuild.ts) - `buildSolidGroup`: one flat-shaded mesh and one material per colour; the mm to metres conversion.
 - [bake.ts](../../apps/web/src/maker/bake.ts) - `bakeShapes`: re-centre, export a binary GLB with `GLTFExporter`.
-- [saveMaker.ts](../../apps/web/src/maker/saveMaker.ts) - `saveToLibrary`.
+- [saveMaker.ts](../../apps/web/src/maker/saveMaker.ts) - `saveToLibrary` (stores through `storeLibraryItem` in [libraryOps.ts](../../apps/web/src/objects/library/libraryOps.ts)).
 
 ## Key flows
 
 1. Open: "Open 3D maker" -> `useAppView.openMaker()`; `Shell` unmounts the panes (and so the design `Viewport`) and mounts `MakerView`, which `load`s the item's shapes into `useMaker` (an empty list for a new shape). "Edit in 3D maker" does the same with the item id.
 2. Edit: every change goes through a `useMaker` action, which pushes the old shape list on `past`. Fields commit on Enter or blur through `LengthField` (typed lengths via `tryParseLength`, shown through `formatLengthValue` and `formatLength`) and `NumberField` (degrees). A run of colour-picker changes on one shape is a single undo step.
 3. Preview: `MakerPreview` debounces the shape list by 100 ms, then `solveShapes`: each shape becomes a Manifold primitive (cube, sphere, cylinder turned to stand along y) with its own original id, is placed by `shapeMatrix`, and is unioned or subtracted in list order. The result's triangles are grouped by the original id back to a colour. `buildSolidGroup` converts to metres and the canvas shows the group. The size of the result goes to `useMaker.result` and the result line.
-4. Save: "Save to library" -> name dialog (the item's current name is the default when editing) -> `saveToLibrary(name)`: `bakeShapes` (solve, `recentreOffset` so the origin is the bottom centre of the footprint, `GLTFExporter` binary) -> an empty result is refused with a message and nothing is stored -> `putAsset` (SHA-256) -> the item (same id, category, tags and `createdAt` when editing) with `dims` from `bakedDims`, one mesh part at `{0, h/2, 0}` with stretch rules, and `maker` -> `putLibraryItem` -> `useLibrary.upsert` -> `propagateLibraryItem` when editing -> `markSaved`, a notice "Saved <name> to the library." in the message banner, and `closeMaker()`.
+4. Save: "Save to library" -> name dialog (the item's current name is the default when editing) -> `saveToLibrary(name)`: `bakeShapes` (solve, `recentreOffset` so the origin is the bottom centre of the footprint, `GLTFExporter` binary) -> an empty result is refused with a message and nothing is stored -> `putAsset` (SHA-256) -> the item (same id, category, tags and `createdAt` when editing) with `dims` from `bakedDims`, one mesh part at `{0, h/2, 0}` with stretch rules, and `maker` -> `storeLibraryItem` (draws and stores a top-down thumbnail of the one mesh part, its bounding rectangle, then `putLibraryItem`, which deletes the edited item's old thumbnail when unused, and `useLibrary.upsert`; see [library.md](library.md)) -> `propagateLibraryItem` when editing -> `markSaved`, a notice "Saved <name> to the library." in the message banner, and `closeMaker()`.
 5. Back to design: if `makerDirty()` it asks with `window.confirm` first; then `closeMaker()`. The design view mounts again with the project exactly as it was.
 6. Place: the saved item is an ordinary mesh-part library item, so `placeLibraryItem`, linked copies, the plan footprint (bounding rectangle of a mesh part), collision and the part signature are unchanged. After an edit, `propagateLibraryItem` sees the new asset id and size in the signature and rewrites the linked copies in one commit.
 
@@ -74,4 +74,4 @@ Web, all in the lazy maker chunk except the first two:
 - The item's category is `furniture` for a new item and is kept when editing; there is no field for it in the maker. Names are not checked for duplicates.
 - Shapes have no names, only their kind and place in the list. Spheres are not stretchable into ellipsoids; use a rotated box or a cylinder.
 - No snapping, no mirror, no grouping and no import of other library items into the maker.
-- Flat shading everywhere, including spheres. No thumbnail is generated.
+- Flat shading everywhere, including spheres. The library thumbnail is a top-down footprint (the bounding rectangle of the baked part), not a render of the shape.

@@ -105,6 +105,7 @@ test('the sidebar lists the controls in order and ends with the note and the ver
     'theme-select',
     'quality',
     'site-summary',
+    'storage-usage',
     'app-version',
   ])
     tops.push((await page.getByTestId(id).boundingBox())!.y);

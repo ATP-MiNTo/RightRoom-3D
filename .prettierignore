@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-pwa
 coverage
 pnpm-lock.yaml
 e2e/fixtures/*.glb

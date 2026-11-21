@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ROOMPLAN_EXTENSION } from '@rp/schema';
 import { getDb } from '../persistence/db';
 import {
   createProject,
@@ -10,11 +11,17 @@ import {
 import { guarded } from '../persistence/storage';
 import { useProjectStore } from '../store/projectStore';
 import { flushSave, switchProject } from './bootstrap';
+import { MessageBanner } from './MessageBanner';
+import { exportProject, importProjectFile } from './projectFile';
+import { StorageSection } from './StorageNotices';
 
 export function ProjectsDialog({ onClose }: { onClose: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [name, setName] = useState('');
   const current = useProjectStore((s) => s.project.id);
+  // one export or import at a time; the buttons are disabled meanwhile
+  const [busy, setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const load = () => guarded('Could not list projects', () => listProjects(getDb()));
   const refresh = async () => setProjects((await load()) ?? []);
@@ -76,6 +83,18 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
             >
               Delete
             </button>
+            <button
+              type="button"
+              data-testid={`export-project-${p.name}`}
+              title="Download this project as a .roomplan file (without its history)"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void exportProject(p.id, p.name).finally(() => setBusy(false));
+              }}
+            >
+              Export
+            </button>
           </li>
         ))}
       </ul>
@@ -103,7 +122,40 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
         >
           Create
         </button>
+        <button
+          type="button"
+          data-testid="import-project"
+          title="Add a project from a .roomplan file; it starts with an empty history"
+          disabled={busy}
+          onClick={() => fileInput.current?.click()}
+        >
+          Import…
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          hidden
+          accept={`${ROOMPLAN_EXTENSION},application/zip`}
+          data-testid="import-project-file"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            setBusy(true);
+            void importProjectFile(file).then((ok) => {
+              setBusy(false);
+              if (ok) onClose();
+              else void refresh();
+            });
+          }}
+        />
       </div>
+      <p className="hint">
+        Export saves a project with its library items, materials and files as one .roomplan file.
+        History is not included: an imported project starts with an empty history.
+      </p>
+      <StorageSection />
+      <MessageBanner />
       <button type="button" onClick={onClose}>
         Close
       </button>

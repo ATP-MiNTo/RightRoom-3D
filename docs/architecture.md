@@ -17,7 +17,7 @@ A pnpm monorepo. Everything runs in the browser; there is no backend.
 - `apps/web` - the app: `store/` (Zustand + Immer), `persistence/` (Dexie), `plan2d/` (SVG plan),
   `viewport3d/` (react-three-fiber), `objects/`, `materials/` (photo upload and the calibration popup),
   `workers/` (geometry and calibration), `app/` (shell, toolbar, panels).
-- `e2e` - Playwright specs. `scripts/` - bundle gate, docs check and the dev start scripts (`dev-start.sh`, `dev-start.command`, `dev-start.cmd`).
+- `e2e` - Playwright specs. `scripts/` - bundle gate, PWA build check, docs check, icon rasteriser and the dev start scripts (`dev-start.sh`, `dev-start.command`, `dev-start.cmd`).
 - `services/converter` - placeholder for the phase 2 converter. No code.
 
 ### Data flow
@@ -69,13 +69,15 @@ See [units-and-length-input.md](features/units-and-length-input.md).
 
 ## Commit and history rules
 
-- All project mutations go through `commit`. Undo, redo and `jumpTo` (all through `jump`) and `loadProject` are the only
-  other writers. Never assign into `project` directly.
+- All project mutations go through `commit`. `revertEntry` and `restoreTo` (which record an entry
+  through the same `recordPatches` tail as `commit`), undo, redo and `jumpTo` (all through `jump`) and
+  `loadProject` are the only other writers. Never assign into `project` directly.
 - A recipe that changes nothing is not recorded. Each recorded commit is one linear history entry
   holding forward and inverse patches. A commit after an undo drops the redo branch. The log is
   capped at 5,000 entries.
 - Undo, redo and `jumpTo` apply stored patches. They do not add entries. A jump is one `set` and reports
-  `change.kind` as `undo` or `redo`.
+  `change.kind` as `undo` or `redo`. Revert and Restore apply stored patches too, but record them as a
+  new entry, report `commit` and drop the redo branch.
 - To remove an optional field, `delete` it. Never set it to `undefined`.
 - `structural: true` is for edits that can change rooms or ceilings (drawing, moving or deleting
   walls, thickness, new ceiling sections). Opening, object and trim edits are not structural.
@@ -110,8 +112,10 @@ See [projects-and-persistence.md](features/projects-and-persistence.md).
 - Unit tests for `geometry`, `units`, `schema` and `calibration`, with a 90% line coverage gate.
 - Component tests with Testing Library for key UI. Web code is not in the coverage gate.
 - Playwright e2e for acceptance checks. Test hooks exist only in builds made with `pnpm build:e2e` (Vite mode `e2e`).
-- `pnpm check` runs docs-check, typecheck, lint, format check, coverage tests, build, bundle check
-  and e2e.
+- `pnpm check` runs docs-check, typecheck, lint, format check, coverage tests, build, bundle check,
+  PWA check, the e2e build with its PWA check, and e2e.
+- Only the production build has a service worker (see
+  [offline-install.md](features/offline-install.md)); the dev server and the e2e build have none.
 
 See [testing.md](features/testing.md).
 
@@ -124,23 +128,23 @@ are Built, Partial and Not built. How to write and update a doc is in
 
 | Feature                   | Doc                                                                   | Status  | One line                                                                                 |
 | ------------------------- | --------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
-| Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog. No export or import.                      |
-| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads, with a jump menu of timed rows. No panel. |
+| Projects and persistence  | [projects-and-persistence.md](features/projects-and-persistence.md)   | Partial | IndexedDB projects, autosave, projects dialog, `.roomplan` zip export and import, storage usage and backup reminder. |
+| History                   | [history.md](features/history.md)                                     | Partial | Linear undo/redo journal that survives reloads, a jump menu, and a log with Revert and Restore. |
 | Units and length input    | [units-and-length-input.md](features/units-and-length-input.md)       | Built   | Integer mm storage, cm display, typed length parsing.                                    |
 | Walls                     | [walls.md](features/walls.md)                                         | Built   | Orthogonal wall graph, drawing, inner length, thickness, grow side, trim, delete.                   |
-| Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids, selectable and renamable. No variant UI. |
+| Rooms                     | [rooms.md](features/rooms.md)                                         | Partial | Rooms detected from the wall graph with stable ids, selectable and renamable, with design variants and compare mode. |
 | Openings                  | [openings.md](features/openings.md)                                   | Partial | Doors and windows with per-kind settings, symbols, 3D shapes, gaps and floor swing areas.|
 | Ceilings and bulkheads    | [ceilings-and-bulkheads.md](features/ceilings-and-bulkheads.md)       | Partial | Flat rectangular sections with bulkheads between heights, edited per room from its panel. |
 | Wall snapping             | [wall-snapping.md](features/wall-snapping.md)                         | Built   | Wall drawing snaps to corners, midpoints, guides and wall points, with a distance label. |
-| Plan view                 | [plan-view.md](features/plan-view.md)                                 | Built   | SVG plan, view transform, tools, selection, measure, wall-drawing snap.                  |
+| Plan view                 | [plan-view.md](features/plan-view.md)                                 | Built   | SVG plan, view transform, tools, selection, measure, wall-drawing snap, PNG and PDF plan export. |
 | Objects                   | [objects.md](features/objects.md)                                     | Built   | Parametric parts, presets, resize rules, mirror, groups, lock, hide, clearance.          |
 | Object snapping           | [object-snapping.md](features/object-snapping.md)                     | Built   | Drag-time helpers: surface, edge, guides, grid, collision, clearance.                    |
 | Items panel               | [items-panel.md](features/items-panel.md)                             | Built   | Properties and Items tabs; every object as a row, with range selection.                 |
-| Library                   | [library.md](features/library.md)                                     | Partial | Custom items shared across projects, linked or detached copies.                          |
+| Library                   | [library.md](features/library.md)                                     | Partial | Custom items shared across projects, linked or detached copies; tags, search, thumbnails, rename, delete, groups as items. |
 | Materials                 | [materials.md](features/materials.md)                                 | Built   | Global material library: colour fills and calibrated photo materials (upload, calibration popup, real-scale textures), applied to wall faces, floors, ceiling sections, objects and parts. WebP textures, no KTX2 yet. |
 | GLB import                | [glb-import.md](features/glb-import.md)                               | Partial | Embedded GLB with typed real size. No simplify.                                          |
 | 3D maker                  | [maker.md](features/maker.md)                                         | Built   | Boxes, cylinders and spheres with subtract, baked to a GLB library item.                |
-| 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit, top-down and walk views of walls, floors, ceilings and objects with library colours and real-scale textures. |
+| 3D viewport               | [viewport-3d.md](features/viewport-3d.md)                             | Partial | Orbit, top-down and walk views of walls, floors, ceilings and objects with library colours and real-scale textures; PNG screenshot. |
 | Environment lighting      | [environment-lighting.md](features/environment-lighting.md)           | Partial | Lamps, Environment light switch, sun, moon and window sky light from the site, moods, quality levels 1 to 5 with screen-space ambient occlusion from level 3, screen-space reflections at 4 and 5, an adaptive frame guard and a first-load device check. No window source entities. |
 | Derived state and workers | [derived-state-and-workers.md](features/derived-state-and-workers.md) | Built   | Dirty tracking, derive, the geometry worker pipeline and the calibration worker.         |
 | Layout                    | [layout.md](features/layout.md)                                       | Built   | Default, Full screen, Split and Overlay modes; floating Properties. Stored per device. |
@@ -148,9 +152,10 @@ are Built, Partial and Not built. How to write and update a doc is in
 | App theme                 | [app-theme.md](features/app-theme.md)                                 | Built   | Light, Dark or Auto colour theme; the 3D background follows it, the lights do not. |
 | App shell                 | [app-shell.md](features/app-shell.md)                                 | Built   | Toolbar, panels, shortcuts, save status, fixed layout.                                   |
 | Versioning                | [versioning.md](features/versioning.md)                               | Built   | VERSION file, changelog, version line in the app, version check. |
+| Performance               | [performance.md](features/performance.md)                             | Partial | Reference project, performance hooks and spec, batched object parts and cached shadow maps; budgets measured on software GL only. |
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
+| Offline install           | [offline-install.md](features/offline-install.md)                     | Built   | Web manifest, icons and a Workbox service worker: installable, works offline after the first load, update notice with Reload. |
 
 Not built yet, with no doc until work starts: window light
-sources, KTX2 texture compression, variants UI and compare, history
-panel, project zip export and import, PNG and PDF export, storage warnings, offline install, and
+sources, KTX2 texture compression, and
 the phase 2 converter.

@@ -84,6 +84,13 @@ export function checkIntegrity(p: Project): string[] {
   for (const o of Object.values(p.objects)) {
     if (o.roomId !== undefined && !p.rooms[o.roomId])
       problems.push(`object ${o.id}: unknown room ${o.roomId}`);
+    if (o.variantId !== undefined && !p.variants[o.variantId])
+      problems.push(`object ${o.id}: unknown variant ${o.variantId}`);
+    if (o.variantId !== undefined && o.roomId === undefined)
+      problems.push(`object ${o.id}: has a variant but no room`);
+    const ov = o.variantId !== undefined ? p.variants[o.variantId] : undefined;
+    if (ov && o.roomId !== undefined && ov.roomId !== o.roomId)
+      problems.push(`object ${o.id}: variant ${ov.id} belongs to room ${ov.roomId}`);
     for (const pid of o.partIds) {
       const part = p.parts[pid];
       if (!part) problems.push(`object ${o.id}: unknown part ${pid}`);
@@ -102,6 +109,9 @@ export function checkIntegrity(p: Project): string[] {
       problems.push(`light ${l.id}: unknown variant ${l.variantId}`);
     if (l.variantId !== undefined && l.roomId === undefined)
       problems.push(`light ${l.id}: has a variant but no room`);
+    const lv = l.variantId !== undefined ? p.variants[l.variantId] : undefined;
+    if (lv && l.roomId !== undefined && lv.roomId !== l.roomId)
+      problems.push(`light ${l.id}: variant ${lv.id} belongs to room ${lv.roomId}`);
   }
   for (const part of Object.values(p.parts)) {
     if (!p.objects[part.objectId])

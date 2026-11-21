@@ -13,6 +13,7 @@ import type { Id, Room, SceneObject } from '@rp/schema';
 import { MessageBanner } from '../app/MessageBanner';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
+import { inActiveVariant } from '../store/variants';
 
 /** Height of a row in px; the windowed list relies on every row being the same height. */
 export const ITEM_ROW_HEIGHT = 28;
@@ -41,7 +42,8 @@ const kindLabel = (o: SceneObject): string =>
   o.childObjectIds ? 'Group' : o.kind.charAt(0).toUpperCase() + o.kind.slice(1);
 
 /**
- * The flattened rows in display order: every top-level object by name, with the members of an
+ * The flattened rows in display order: every top-level object of the rooms' active designs (and
+ * every object outside a room) by name, with the members of an
  * expanded group (also by name) right after it. Objects inside a group appear only there.
  */
 export function buildItemRows(
@@ -49,7 +51,8 @@ export function buildItemRows(
   rooms: Readonly<Record<Id, Room>>,
   expanded: ReadonlySet<Id>,
 ): ItemRow[] {
-  const all = Object.values(objects);
+  // only the active design of each room is listed, like the plan and the 3D view draw it
+  const all = Object.values(objects).filter((o) => inActiveVariant(rooms, o));
   const rows: ItemRow[] = [];
   const row = (o: SceneObject, depth: 0 | 1): ItemRow => ({
     id: o.id,
@@ -148,7 +151,7 @@ const Row = memo(function Row(p: RowProps) {
 const NONE: readonly Id[] = [];
 
 /**
- * Every object in the project as a list, whatever the 2D or 3D view shows. A click selects an
+ * Every object of the active designs as a list, hidden ones included. A click selects an
  * object, Ctrl or Cmd adds it to or takes it from the selection, and Shift selects the range
  * from the last plain click. It selects through the shared UI selection, so the plan, the 3D
  * view and the properties follow it.

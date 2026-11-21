@@ -428,6 +428,49 @@ describe('checkIntegrity', () => {
     expect(text).toMatch(/unknown part p9/);
     expect(text).toMatch(/unknown child o9/);
   });
+
+  it('reports an object variant that is unknown, has no room or belongs to another room', () => {
+    const p = sample();
+    const levelId = Object.keys(p.levels)[0]!;
+    p.rooms.r1 = {
+      id: 'r1',
+      levelId,
+      name: 'R1',
+      wallIds: [],
+      variantIds: ['v1'],
+      activeVariantId: 'v1',
+    };
+    p.rooms.r2 = {
+      id: 'r2',
+      levelId,
+      name: 'R2',
+      wallIds: [],
+      variantIds: ['v2'],
+      activeVariantId: 'v2',
+    };
+    p.variants.v1 = { id: 'v1', roomId: 'r1', name: 'Design A', faceMaterials: {} };
+    p.variants.v2 = { id: 'v2', roomId: 'r2', name: 'Design A', faceMaterials: {} };
+    p.objects.o1 = {
+      id: 'o1',
+      name: 'x',
+      roomId: 'r1',
+      variantId: 'v1',
+      kind: 'furniture',
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      partIds: [],
+      includeInPlanExport: true,
+      locked: false,
+      hidden: false,
+    };
+    expect(checkIntegrity(p)).toEqual([]);
+    p.objects.o1.variantId = 'nope';
+    expect(checkIntegrity(p)).toEqual(['object o1: unknown variant nope']);
+    p.objects.o1.variantId = 'v2';
+    expect(checkIntegrity(p)).toEqual(['object o1: variant v2 belongs to room r2']);
+    delete p.objects.o1.roomId;
+    expect(checkIntegrity(p)).toEqual(['object o1: has a variant but no room']);
+  });
 });
 
 describe('other parsers', () => {

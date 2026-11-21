@@ -13,6 +13,7 @@ One app version, kept in one file, shown in the app and recorded in a changelog.
 - Every `package.json` (root, `apps/web`, `packages/*`) has a `version` that equals `VERSION`.
 - `__APP_VERSION__`, a build-time string constant set by [vite.config.ts](../../apps/web/vite.config.ts) `define` from `VERSION` and declared in [vite-env.d.ts](../../apps/web/src/vite-env.d.ts). There is no runtime file read or request.
 - The saved-project `schemaVersion` is separate (see [projects-and-persistence.md](projects-and-persistence.md)); it changes only when the stored data shape changes, never because the app version changed.
+- A `.roomplan` export records the exporting app version as `appVersion` in its `manifest.json`, for information only. Import decides by the file's own `formatVersion` and the project's `schemaVersion`, never by the app version (see [projects-and-persistence.md](projects-and-persistence.md)).
 
 ## Code map
 

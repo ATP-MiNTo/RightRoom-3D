@@ -1,10 +1,10 @@
-import { useThree } from '@react-three/fiber';
 import { memo, useEffect, useLayoutEffect, useMemo } from 'react';
 import {
   BufferAttribute,
   BufferGeometry,
   Color,
   LinearSRGBColorSpace,
+  type MeshStandardMaterial,
   RectAreaLight,
   SphereGeometry,
   SpotLight,
@@ -24,8 +24,10 @@ import { QUALITY_LEVELS } from '../lights/quality';
 import { useDragStore, type LightLive } from '../store/dragStore';
 import { useLight } from '../store/selectors';
 import { selectQuality, useUiStore } from '../store/uiStore';
+import { useLightView } from '../store/variants';
 import { useCasterStore } from './casterStore';
 import { HIGHLIGHT_COLOURS } from './highlight';
+import { CAPTURE_HIDE } from './ViewCapture';
 import { FIXTURES, fixtureGeometry } from './lampFixtures';
 import {
   CONE_VERTICES,
@@ -36,6 +38,8 @@ import {
   writeCone,
 } from './lightApply';
 import { lampGroups, lampLights } from './lightRegistry';
+import { GHOST_RENDER_ORDER, makeGhost, noRaycast, releaseGhost } from './ghost';
+import { useSceneInvalidate } from './ShadowCache';
 
 /**
  * An invisible sphere (0.4 m across) that makes a small fixture easy to pick; a strip stretches it
@@ -92,12 +96,12 @@ function BeamCone({
     invalidate();
   }, [geometry, beam, tilt, invalidate]);
   return (
-    // an overlay: ambient occlusion (quality 3 and up) must not darken it
+    // an overlay: ambient occlusion (quality 3 and up) must not darken it, and a screenshot leaves it out
     <lineSegments
       geometry={geometry}
       frustumCulled={false}
       raycast={() => undefined}
-      userData={{ cannotReceiveAO: true }}
+      userData={{ cannotReceiveAO: true, [CAPTURE_HIDE]: true }}
     >
       <lineBasicMaterial color={HIGHLIGHT_COLOURS[1]} transparent opacity={0.8} />
     </lineSegments>
@@ -105,18 +109,69 @@ function BeamCone({
 }
 
 /**
+ * One lamp in its room's active design (or in no room): `LampBody`. With `ghost` it draws only
+ * while the lamp is a compare ghost: the fixture, see-through, with no light, no shadow and no
+ * pick target. A lamp of another design is not in the scene at all, so it lights nothing.
+ */
+export const LampMesh = memo(function LampMesh({ id, ghost = false }: { id: Id; ghost?: boolean }) {
+  const view = useLightView(id);
+  if (view !== (ghost ? 'ghost' : 'shown')) return null;
+  return ghost ? <LampGhost id={id} /> : <LampBody id={id} />;
+});
+
+/** A compare ghost's fixture at its stored pose. */
+const LampGhost = memo(function LampGhost({ id }: { id: Id }) {
+  const stored = useLight(id);
+  const invalidate = useSceneInvalidate();
+  useEffect(() => {
+    invalidate();
+    return () => invalidate();
+  });
+  if (!stored) return null;
+  const p = stored.position;
+  const stripScale = stored.kind === 'strip' ? toMetres(lightLength(stored)) : 1;
+  return (
+    <group
+      position={[toMetres(p.x), toMetres(p.y), toMetres(p.z)]}
+      rotation={[0, ((stored.yaw ?? 0) * Math.PI) / 180, 0]}
+    >
+      {FIXTURES[stored.kind].map((part, i) => (
+        <mesh
+          key={i}
+          geometry={fixtureGeometry(part)}
+          position={part.pos}
+          scale={[stripScale, 1, 1]}
+          raycast={noRaycast}
+          renderOrder={GHOST_RENDER_ORDER}
+        >
+          <meshStandardMaterial
+            ref={(m: MeshStandardMaterial | null) => {
+              if (!m) return;
+              makeGhost(m);
+              return () => releaseGhost(m);
+            }}
+            color="#d8d4cc"
+            roughness={0.6}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+});
+
+/**
  * One lamp: a small fixture, and the three.js light that goes with its kind. Subscribes to its
  * own lamp only, to its drag preview and to whether it is one of the shadow casters, so editing
  * another lamp does not touch it.
  */
-export const LampMesh = memo(function LampMesh({ id }: { id: Id }) {
+const LampBody = memo(function LampBody({ id }: { id: Id }) {
   const stored = useLight(id);
   const pose = useDragStore((s) => s.lightPoses[id]);
   const live = useDragStore((s) => s.lightLive[id]);
   const casts = useCasterStore((s) => s.ids.has(id));
   const selected = useUiStore((s) => s.selection.kind === 'light' && s.selection.ids.includes(id));
   const quality = useUiStore(selectQuality);
-  const invalidate = useThree((s) => s.invalidate);
+  const invalidate = useSceneInvalidate();
   const kind = stored?.kind;
 
   const light = useMemo(() => (kind ? makeLampLight(kind) : null), [kind]);

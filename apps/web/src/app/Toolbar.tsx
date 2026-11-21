@@ -1,4 +1,5 @@
-import { Fragment } from 'react';
+import { Fragment, lazy, Suspense, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore, type LengthMode, type Tool } from '../store/uiStore';
 import type { HelperSettings } from '@rp/geometry';
@@ -10,11 +11,14 @@ import { canUndoAt } from '../store/history';
 import { HoverMenu } from './HoverMenu';
 import { HistoryMenu } from './HistoryMenu';
 import { EnvironmentMenu, LightingMenu } from './LightingMenu';
+import { ExportMenu } from './ExportMenu';
 import { ObjectMenu } from './ObjectMenu';
 import { OpeningMenu } from './OpeningMenu';
 import { ThemeSwitch } from './ThemeSwitch';
 import type { HintKey } from './hints';
 import { CheckWithHint, FieldLabel, hintIdFor, InfoHint } from './InfoHint';
+
+const HistoryPanel = lazy(() => import('./HistoryPanel'));
 
 const TOOLS: { tool: Tool; label: string; key: string }[] = [
   { tool: 'select', label: 'Select', key: 'V' },
@@ -59,6 +63,7 @@ export function Toolbar({
   const canRedo = useProjectStore((s) => s.history.cursor < s.history.lastSeq);
   const name = useProjectStore((s) => s.project.name);
   const layoutMode = useLayoutStore((s) => s.mode);
+  const [historyLog, setHistoryLog] = useState(false);
 
   return (
     <header className="toolbar" role="toolbar" aria-label="Tools">
@@ -85,7 +90,25 @@ export function Toolbar({
         >
           Redo
         </button>
+        <button
+          type="button"
+          data-testid="history-log"
+          aria-pressed={historyLog}
+          onClick={() => setHistoryLog((v) => !v)}
+          title="History log: revert or restore any change"
+        >
+          Log
+        </button>
+        <ExportMenu />
       </div>
+      {historyLog &&
+        // A dialog, so it lives outside the toolbar's markup.
+        createPortal(
+          <Suspense fallback={null}>
+            <HistoryPanel onClose={() => setHistoryLog(false)} />
+          </Suspense>,
+          document.body,
+        )}
       <div className="group" role="group" aria-label="Drawing tools">
         {TOOLS.map(({ tool: t, label, key }) => (
           <Fragment key={t}>

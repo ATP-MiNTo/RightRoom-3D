@@ -63,6 +63,8 @@ export function PlanView() {
   const roomIds = useRoomIds();
   const objectIds = useObjectIds();
   const lightIds = useLightIds();
+  // ghost components exist only while some room compares another design
+  const comparing = useUiStore((s) => Object.keys(s.compare).length > 0);
   const groupIds = useProjectStore((s) =>
     Object.keys(s.project.objects)
       .filter((id) => s.project.objects[id]!.childObjectIds)
@@ -197,6 +199,8 @@ export function PlanView() {
         {lightIds.map((id) => (
           <LampSymbol key={id} id={id} />
         ))}
+        {comparing && objectIds.map((id) => <ObjectRect key={id} id={id} ghost />)}
+        {comparing && lightIds.map((id) => <LampSymbol key={id} id={id} ghost />)}
         {groupIds
           .split(',')
           .filter(Boolean)

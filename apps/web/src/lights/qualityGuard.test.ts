@@ -27,6 +27,22 @@ function frames(
 beforeEach(() => localStorage.clear());
 
 describe('quality guard', () => {
+  it('ignores frames while a screenshot pauses it, and not the interval around the pause', async () => {
+    const { useUiStore, onRenderedFrame, pauseQualityGuard } = await fresh();
+    const resume = pauseQualityGuard();
+    frames(onRenderedFrame, 0, 60, 60);
+    expect(useUiStore.getState().qualityCap).toBeNull();
+    resume();
+    resume(); // a second call does nothing
+    // one slow frame right after the pause starts no window on its own
+    onRenderedFrame(5000, true);
+    onRenderedFrame(5900, true);
+    expect(useUiStore.getState().qualityCap).toBeNull();
+    // and the guard works again afterwards
+    frames(onRenderedFrame, 6000, 60, 38);
+    expect(useUiStore.getState().qualityCap).toBe(2);
+  });
+
   it('lowers the level in use after 2 s of slow frames and shows the notice', async () => {
     const { useUiStore, selectQuality, onRenderedFrame, startQualityGuard } = await fresh();
     const stop = startQualityGuard();

@@ -5,11 +5,12 @@ import { addPreset, makeLibraryItem, partsOf, placeLibraryItem } from '../object
 import { drawWall } from '../store/actions';
 import { useProjectStore } from '../store/projectStore';
 import { cacheAsset, cachedAsset, loadAssets, putAsset, putAssets, sha256Hex } from './assets';
-import { startAutosave } from './autosave';
+import { FIRST_SAVE_KEY, startAutosave } from './autosave';
 import { RoomPlannerDb, setDbForTests } from './db';
 import { putLibraryItem, listLibrary, getLibraryItem } from './library';
 import { openProject } from './load';
 import {
+  backupDates,
   createProject,
   deleteProject,
   lastProjectId,
@@ -46,6 +47,50 @@ describe('autosave', () => {
     expect(await db.projects.count()).toBe(1);
     expect(await db.history.count()).toBe(2);
     expect(store.getState().saveStatus).toBe('saved');
+    auto.stop();
+  });
+
+  it('records the first save time once, in the save transaction, and keeps it', async () => {
+    expect(await backupDates(db)).toEqual({ lastExportAt: null, firstSaveAt: null });
+    const auto = startAutosave(store, db);
+    drawWall({ x: 0, y: 0 }, { x: 1000, y: 0 }, 100);
+    await auto.flush();
+    const first = (await backupDates(db)).firstSaveAt;
+    expect(first).toMatch(/^\d{4}-\d\d-\d\dT/);
+    drawWall({ x: 0, y: 0 }, { x: 0, y: 1000 }, 100);
+    await auto.flush();
+    auto.stop();
+    // a new page load (a fresh autosave) does not move it either
+    const again = startAutosave(store, db);
+    drawWall({ x: 1000, y: 0 }, { x: 1000, y: 1000 }, 100);
+    await again.flush();
+    again.stop();
+    expect((await backupDates(db)).firstSaveAt).toBe(first);
+    expect(await db.meta.get(FIRST_SAVE_KEY)).toEqual({ key: FIRST_SAVE_KEY, value: first });
+  });
+
+  it('keeps an older first save time written by an earlier session', async () => {
+    await db.meta.put({ key: FIRST_SAVE_KEY, value: '2026-01-01T00:00:00.000Z' });
+    await db.meta.put({ key: 'lastExportAt', value: '2026-02-01T00:00:00.000Z' });
+    const auto = startAutosave(store, db);
+    drawWall({ x: 0, y: 0 }, { x: 1000, y: 0 }, 100);
+    await auto.flush();
+    auto.stop();
+    expect(await backupDates(db)).toEqual({
+      lastExportAt: '2026-02-01T00:00:00.000Z',
+      firstSaveAt: '2026-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('does not record a first save when the save fails', async () => {
+    const auto = startAutosave(store, db);
+    vi.spyOn(db.projects, 'put').mockRejectedValueOnce(new Error('full'));
+    drawWall({ x: 0, y: 0 }, { x: 1000, y: 0 }, 100);
+    await auto.flush();
+    expect(store.getState().saveStatus).toBe('error');
+    expect((await backupDates(db)).firstSaveAt).toBeNull();
+    await auto.flush();
+    expect((await backupDates(db)).firstSaveAt).not.toBeNull();
     auto.stop();
   });
 

@@ -1,9 +1,9 @@
 import { newId, type Id, type LibraryItem, type PartTemplate } from '@rp/schema';
 import { getDb } from '../persistence/db';
 import { putAsset } from '../persistence/assets';
-import { putLibraryItem } from '../persistence/library';
 import { guarded } from '../persistence/storage';
 import { useLibrary } from '../objects/library/libraryStore';
+import { storeLibraryItem } from '../objects/library/libraryOps';
 import { propagateLibraryItem } from '../objects/actions';
 import { EMPTY_MESSAGE, bakeShapes } from './bake';
 import { useMaker } from './makerStore';
@@ -57,11 +57,9 @@ export async function saveToLibrary(name: string): Promise<SaveResult> {
     ...(existing?.mirrorX ? { mirrorX: true } : {}),
     maker: { version: 1, shapes: structuredClone(shapes) },
   };
-  const stored = await guarded('Could not save the library item', () =>
-    putLibraryItem(getDb(), item),
-  );
+  // a fresh top-down thumbnail of the baked part; the item keeps none when one cannot be drawn
+  const stored = await storeLibraryItem(item, { thumbnail: true });
   if (stored === null) return { ok: false, error: 'Could not save the library item.' };
-  useLibrary.getState().upsert(item);
-  if (existing) propagateLibraryItem(item);
-  return { ok: true, item };
+  if (existing) propagateLibraryItem(stored);
+  return { ok: true, item: stored };
 }
