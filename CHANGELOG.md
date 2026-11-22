@@ -100,6 +100,9 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   something in the scene changes, not when only the camera moves. On the reference project a
   frame needs about 85 draw calls instead of about 7,000. The picture is unchanged.
   [#42](https://github.com/ATP-MiNTo/RightRoom-3D/pull/42)
+- CI runs the end-to-end tests in three parallel jobs, and the specs that check no rendering run at
+  quality 1, so a pull request's checks finish in about half the time.
+  [#46](https://github.com/ATP-MiNTo/RightRoom-3D/pull/46)
 
 ### Fixed
 
