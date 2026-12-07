@@ -13,6 +13,11 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Added
 
+- Production start scripts and a `homebase.json`, so HomeBase can list, update and start the app.
+  `scripts/start.sh`, `start.command` and `start.cmd` run `scripts/start.mjs`, which installs and
+  builds only when the source changed and serves the build with `vite preview` on `127.0.0.1`,
+  with `--port N` and `--no-browser`. They never run git. See
+  [docs/features/start.md](docs/features/start.md).
 - Top and Walk cameras next to Orbit, picked with the Orbit, Top and Walk buttons over the 3D view
   (also on phones). Top looks straight down on the whole plan, the right way up as in the 2D
   plan, and pans and zooms; objects and lamps can still be moved there. Walk stands you at eye

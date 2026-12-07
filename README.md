@@ -25,6 +25,12 @@ One-command start: `bash scripts/dev-start.sh` (Git Bash, Linux, or macOS Termin
 server. On macOS you can also double-click `scripts/dev-start.command` in Finder. It aborts on the
 first failure, so it will fail if a dirty working tree conflicts with the checkout or pull.
 
+Production start, without git: `bash scripts/start.sh` (or `scripts\start.cmd` on Windows,
+`scripts/start.command` in Finder) installs and builds only when the source changed and serves the
+build at `http://127.0.0.1:4173`. Options: `--port N` and `--no-browser`. This is what
+[HomeBase](https://github.com/ATP-MiNTo/Homebase) runs, through [homebase.json](homebase.json);
+see [docs/features/start.md](docs/features/start.md).
+
 ## Version
 
 The app version is in `VERSION` and the history in [CHANGELOG.md](CHANGELOG.md). After editing `VERSION`, run `pnpm version:sync` to update every `package.json`. See [docs/features/versioning.md](docs/features/versioning.md).

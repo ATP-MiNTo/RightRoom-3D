@@ -1,0 +1,12 @@
+{
+  "protocol": 1,
+  "id": "rightroom",
+  "name": "RightRoom-3D",
+  "branch": "main",
+  "start": {
+    "unix": ["bash", "scripts/start.sh"],
+    "windows": ["cmd", "/c", "scripts\\start.cmd"]
+  },
+  "health": "/",
+  "requires": { "node": ">=22", "pnpm": ">=10" }
+}
