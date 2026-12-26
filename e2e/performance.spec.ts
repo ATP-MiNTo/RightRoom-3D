@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { openApp, project, type RenderStats } from './helpers';
+import { imageDiff, openApp, project, type RenderStats } from './helpers';
 
 /**
  * The performance pass's measurements on the TECH_SPEC reference project (10 rooms, 300 objects,
@@ -119,40 +119,6 @@ test('reference project: open time, wall edit to 3D, draw calls and orbit frame 
   report(info, 'wall-edit', wall);
   expect(wall.medianMs).toBeLessThanOrEqual(250);
 });
-
-/** Mean of the per-pixel largest channel difference, and the share of pixels off by more than 24. */
-async function imageDiff(page: Page, a: string, b: string) {
-  return page.evaluate(
-    async ([x, y]) => {
-      const load = async (src: string) => {
-        const img = new Image();
-        img.src = src;
-        await img.decode();
-        const c = document.createElement('canvas');
-        c.width = img.width;
-        c.height = img.height;
-        const ctx = c.getContext('2d')!;
-        ctx.drawImage(img, 0, 0);
-        return ctx.getImageData(0, 0, c.width, c.height).data;
-      };
-      const [p, q] = await Promise.all([load(x), load(y)]);
-      let off = 0;
-      let sum = 0;
-      for (let i = 0; i < p.length; i += 4) {
-        const d = Math.max(
-          Math.abs(p[i]! - q[i]!),
-          Math.abs(p[i + 1]! - q[i + 1]!),
-          Math.abs(p[i + 2]! - q[i + 2]!),
-        );
-        sum += d;
-        if (d > 24) off++;
-      }
-      const n = p.length / 4;
-      return { mean: sum / n, off: off / n };
-    },
-    [a, b] as const,
-  );
-}
 
 const BOX = { minX: -200, minY: -200, maxX: 8600, maxY: 3800 };
 const topDown = async (page: Page) =>

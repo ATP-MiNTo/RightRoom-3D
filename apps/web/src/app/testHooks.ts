@@ -26,6 +26,8 @@ import { partBatches, setBatching } from '../viewport3d/partBatches';
 import { ghostMaterials, ghostObjects } from '../viewport3d/ghost';
 import { aoState, lampLights, sceneProbe, skyLights } from '../viewport3d/lightRegistry';
 import { glassGroupsInfo, materialGroupsInfo } from '../viewport3d/LevelGeometry';
+import { setShadowStandIns } from '../viewport3d/shadowIndex';
+import { markShadowsDirty } from '../viewport3d/shadowMapCache';
 import { meshCache } from '../viewport3d/meshCache';
 import { useSceneVersion } from '../viewport3d/geometryClient';
 import { lastCapture, viewComposer } from '../viewport3d/captureRegistry';
@@ -573,13 +575,17 @@ export function installTestHooks(): void {
     orbitFrames,
     /**
      * Turns the performance pass's two renderer changes off or on, to measure what each saves:
-     * instanced part batches (applies to objects mounted afterwards, so open a project next) and
-     * cached shadow maps.
+     * instanced part batches (applies to objects mounted afterwards, so open a project next),
+     * cached shadow maps and the shadow stand-ins of heavy imported meshes (at once).
      */
-    perfSwitches: (s: { batching?: boolean; shadowCache?: boolean }) => {
+    perfSwitches: (s: { batching?: boolean; shadowCache?: boolean; shadowStandIns?: boolean }) => {
       if (s.batching !== undefined) setBatching(s.batching);
       const gl = sceneProbe.get?.().gl;
       if (gl && s.shadowCache !== undefined) gl.shadowMap.autoUpdate = !s.shadowCache;
+      if (s.shadowStandIns !== undefined) {
+        setShadowStandIns(s.shadowStandIns);
+        markShadowsDirty();
+      }
     },
     /** The part batches: how many, how many parts they draw, and the parts per batch. */
     partBatches: () => partBatches.stats(),

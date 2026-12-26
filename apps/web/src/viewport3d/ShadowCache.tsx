@@ -9,8 +9,9 @@ import { attachShadowCache, markShadowsDirty } from './shadowMapCache';
 
 /**
  * Inside the Canvas: switches the renderer to redraw shadow maps only when marked, and marks
- * them on every change of the stores the scene is drawn from (project, drag previews, UI, the
- * level meshes and the shadow caster choice). Components that change the scene after React
+ * them on every change that can alter a shadow: the project, the drag previews of objects and
+ * lamps, the quality level and time preview of the UI, the level meshes and the shadow caster
+ * choice. Components that change the scene after React
  * commits mark them again through `useSceneInvalidate`. Renders nothing.
  */
 export function ShadowCache() {
@@ -21,8 +22,24 @@ export function ShadowCache() {
     const detach = attachShadowCache(gl.shadowMap);
     const unsubs = [
       useProjectStore.subscribe(markShadowsDirty),
-      useDragStore.subscribe(markShadowsDirty),
-      useUiStore.subscribe(markShadowsDirty),
+      // only what moves a caster or changes a light: a selection, a tool, a guide line or a
+      // theme leaves the maps as they are
+      useDragStore.subscribe((s, prev) => {
+        if (
+          s.objectPositions !== prev.objectPositions ||
+          s.lightPoses !== prev.lightPoses ||
+          s.lightLive !== prev.lightLive
+        )
+          markShadowsDirty();
+      }),
+      useUiStore.subscribe((s, prev) => {
+        if (
+          s.quality !== prev.quality ||
+          s.qualityCap !== prev.qualityCap ||
+          s.previewDateTime !== prev.previewDateTime
+        )
+          markShadowsDirty();
+      }),
       useSceneVersion.subscribe(markShadowsDirty),
       useCasterStore.subscribe(markShadowsDirty),
     ];

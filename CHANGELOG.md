@@ -100,6 +100,11 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
 
 ### Changed
 
+- Large imported models are much cheaper to light: their shadows are drawn from a simplified copy
+  (the model you see stays at full detail), and selecting something no longer redraws the shadows.
+  The shadows of a heavy model appear a moment after the model, once that copy is ready. Heavy
+  double-sided models also lose the dark striped shadow they cast on themselves, so they look a
+  little brighter. [#48](https://github.com/ATP-MiNTo/RightRoom-3D/pull/48)
 - Orbiting the 3D view of a furnished project is smoother: furniture parts with the same look are
   drawn together in one batch instead of one at a time, and shadows are redrawn only when
   something in the scene changes, not when only the camera moves. On the reference project a
