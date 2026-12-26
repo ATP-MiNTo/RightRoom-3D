@@ -17,7 +17,7 @@ A pnpm monorepo. Everything runs in the browser; there is no backend.
 - `apps/web` - the app: `store/` (Zustand + Immer), `persistence/` (Dexie), `plan2d/` (SVG plan),
   `viewport3d/` (react-three-fiber), `objects/`, `materials/` (photo upload and the calibration popup),
   `workers/` (geometry and calibration), `app/` (shell, toolbar, panels).
-- `e2e` - Playwright specs. `scripts/` - bundle gate, PWA build check, docs check, icon rasteriser and the dev start scripts (`dev-start.sh`, `dev-start.command`, `dev-start.cmd`).
+- `e2e` - Playwright specs. `scripts/` - bundle gate, PWA build check, docs check, icon rasteriser, the dev start scripts (`dev-start.sh`, `dev-start.command`, `dev-start.cmd`) and the production start scripts that HomeBase runs (`start.sh`, `start.command`, `start.cmd`, `start.mjs`; see [features/start.md](features/start.md)).
 - `services/converter` - placeholder for the phase 2 converter. No code.
 
 ### Data flow
@@ -155,6 +155,7 @@ are Built, Partial and Not built. How to write and update a doc is in
 | Performance               | [performance.md](features/performance.md)                             | Partial | Reference project, performance hooks and spec, batched object parts and cached shadow maps; budgets measured on software GL only. |
 | Testing                   | [testing.md](features/testing.md)                                     | Built   | Unit, component and e2e layers, test hooks, CI, bundle gate.                             |
 | Offline install           | [offline-install.md](features/offline-install.md)                     | Built   | Web manifest, icons and a Workbox service worker: installable, works offline after the first load, update notice with Reload. |
+| Start and HomeBase        | [start.md](features/start.md)                                         | Built   | Production start scripts that build only on change and serve the build; `homebase.json` for HomeBase. |
 
 Not built yet, with no doc until work starts: window light
 sources, KTX2 texture compression, and
