@@ -8,6 +8,7 @@ import type { LightKind } from '@rp/schema';
 import { NumberField } from './fields';
 import { HoverMenu, useCloseMenu } from './HoverMenu';
 import { FieldLabel, hintIdFor } from './InfoHint';
+import { LightingIcon, SunIcon } from './icons';
 import { EnvLightToggle, SkyFields } from './SkyControls';
 
 const QUALITY_NAMES: Record<Quality, string> = {
@@ -151,8 +152,14 @@ function SiteFields() {
 export function LightingMenu() {
   return (
     <HoverMenu
-      label="Lighting"
+      label={
+        <>
+          <LightingIcon className="compact-only" />
+          <span className="compact-label">Lighting</span>
+        </>
+      }
       panelLabel="Lighting"
+      buttonTitle="Lighting"
       buttonTestId="lighting-menu"
       panelTestId="lighting-panel"
     >
@@ -178,7 +185,13 @@ export function EnvironmentMenu() {
   const unfold = () => useUiStore.getState().setSkyFolded(false);
   return (
     <HoverMenu
-      label="Environment Light"
+      label={
+        <>
+          <SunIcon className="compact-only" />
+          <span className="compact-label">Environment Light</span>
+        </>
+      }
+      buttonTitle="Environment Light"
       buttonTestId="sky-menu"
       panelLabel="Environment light"
       panelTestId="sky-panel"

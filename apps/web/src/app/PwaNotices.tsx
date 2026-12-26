@@ -37,7 +37,7 @@ export function PwaNotices() {
           </button>
           <button
             type="button"
-            className="guard-notice-close"
+
             aria-label="Dismiss"
             data-testid="update-notice-dismiss"
             onClick={dismissUpdate}

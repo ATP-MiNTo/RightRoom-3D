@@ -56,30 +56,32 @@ function RuleEditor({ part }: { part: Part }) {
           <FieldLabel htmlFor={`rule-${axis}`} hint={RESIZE_HINTS[axis]}>
             {axis.toUpperCase()}
           </FieldLabel>
-          <select
-            id={`rule-${axis}`}
-            aria-describedby={hintIdFor(`rule-${axis}`)}
-            data-testid={`rule-mode-${axis}`}
-            value={part.resize[axis].mode}
-            onChange={(e) =>
-              set(axis, { ...part.resize[axis], mode: e.target.value as AxisRule['mode'] })
-            }
-          >
-            <option value="stretch">Stretch</option>
-            <option value="fixed">Keep size</option>
-          </select>
-          <select
-            aria-label={`${axis.toUpperCase()} anchor`}
-            data-testid={`rule-anchor-${axis}`}
-            value={part.resize[axis].anchor}
-            onChange={(e) =>
-              set(axis, { ...part.resize[axis], anchor: e.target.value as AxisRule['anchor'] })
-            }
-          >
-            <option value="min">Min side</option>
-            <option value="center">Centre</option>
-            <option value="max">Max side</option>
-          </select>
+          <div className="field-pair">
+            <select
+              id={`rule-${axis}`}
+              aria-describedby={hintIdFor(`rule-${axis}`)}
+              data-testid={`rule-mode-${axis}`}
+              value={part.resize[axis].mode}
+              onChange={(e) =>
+                set(axis, { ...part.resize[axis], mode: e.target.value as AxisRule['mode'] })
+              }
+            >
+              <option value="stretch">Stretch</option>
+              <option value="fixed">Keep size</option>
+            </select>
+            <select
+              aria-label={`${axis.toUpperCase()} anchor`}
+              data-testid={`rule-anchor-${axis}`}
+              value={part.resize[axis].anchor}
+              onChange={(e) =>
+                set(axis, { ...part.resize[axis], anchor: e.target.value as AxisRule['anchor'] })
+              }
+            >
+              <option value="min">Min side</option>
+              <option value="center">Centre</option>
+              <option value="max">Max side</option>
+            </select>
+          </div>
         </div>
       ))}
     </HintGroup>
@@ -242,7 +244,7 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
         disabled={obj.locked}
         onCommit={(deg) => rotateObjects([id], deg - obj.rotation.y)}
       />
-      <div className="row">
+      <div className="button-row">
         <button type="button" data-testid="rotate-left" onClick={() => rotateObjects([id], -step)}>
           ↺ {step}°
         </button>
@@ -275,7 +277,7 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
               Part of this object is below the floor
             </p>
           )}
-          <div className="row">
+          <div className="button-row">
             <button
               type="button"
               data-testid="rest-on-floor"
@@ -365,7 +367,7 @@ export const ObjectInspector = memo(function ObjectInspector({ id }: { id: Id })
         {...(paintable ? {} : { note: 'Imported models keep their own materials.' })}
         onChange={(m) => setObjectMaterial([id], m)}
       />
-      <div className="row">
+      <div className="button-row">
         <button
           type="button"
           data-testid="mirror-object"

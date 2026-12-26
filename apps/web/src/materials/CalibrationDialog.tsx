@@ -3,6 +3,7 @@ import type { CalibrationSettings, ImagePoint } from '@rp/schema';
 import { tryParseLength } from '@rp/units';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { cachedAsset, loadAssets, putAssets } from '../persistence/assets';
+import { Dialog } from '../app/Dialog';
 import { getDb } from '../persistence/db';
 import { guarded } from '../persistence/storage';
 import {
@@ -255,15 +256,35 @@ export default function CalibrationDialog({
   const canSave = !!source && !!size && draft.name.trim() !== '' && !saving;
 
   return (
-    <div
-      className="dialog calibration-dialog"
-      role="dialog"
-      aria-label="Calibrate material"
+    <Dialog
+      className="calibration-dialog"
+      label="Calibrate material"
+      title="Calibrate material"
+      onClose={onClose}
+      closeDisabled={saving}
       data-testid="calibration-dialog"
       onKeyDown={onKeyDown}
+      footer={
+        <>
+          <button type="button" data-testid="cal-reset" onClick={reset} disabled={saving}>
+            Reset
+          </button>
+          <button type="button" data-testid="cal-cancel" onClick={onClose} disabled={saving}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary"
+            data-testid="cal-save"
+            onClick={() => void save()}
+            disabled={!canSave}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </>
+      }
     >
-      <h3>Calibrate material</h3>
-      <div className="cal-name">
+      <div className="field cal-name">
         <label htmlFor="cal-name">Name</label>
         <input
           id="cal-name"
@@ -332,22 +353,6 @@ export default function CalibrationDialog({
           {saveError}
         </p>
       )}
-      <div className="cal-actions">
-        <button type="button" data-testid="cal-reset" onClick={reset} disabled={saving}>
-          Reset
-        </button>
-        <button type="button" data-testid="cal-cancel" onClick={onClose} disabled={saving}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          data-testid="cal-save"
-          onClick={() => void save()}
-          disabled={!canSave}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      </div>
-    </div>
+    </Dialog>
   );
 }

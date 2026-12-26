@@ -12,7 +12,12 @@ const MODES: { mode: CameraMode; label: string; title: string }[] = [
 export function CameraSwitch() {
   const cameraMode = useUiStore((s) => s.cameraMode);
   return (
-    <div className="camera-switch" role="group" aria-label="Camera" data-testid="camera-switch">
+    <div
+      className="camera-switch segmented"
+      role="group"
+      aria-label="Camera"
+      data-testid="camera-switch"
+    >
       {MODES.map(({ mode, label, title }) => (
         <button
           type="button"

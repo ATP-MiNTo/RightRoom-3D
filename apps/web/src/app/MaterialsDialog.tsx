@@ -15,6 +15,7 @@ import {
   useMaterials,
 } from '../store/materialStore';
 import { askConfirm } from './ask';
+import { Dialog } from './Dialog';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const DEFAULT_HEX = '#cccccc';
@@ -164,32 +165,34 @@ const MaterialRow = memo(function MaterialRow({ id }: { id: string }) {
         />
         Gloss
       </label>
-      {isColour ? (
-        <ColourFields
-          id={`material-${id}`}
-          hex={hex}
-          label="Colour"
-          onEdit={(value, valid) => valid && hexSave.schedule(value)}
-          onCommit={hexSave.flush}
-        />
-      ) : (
-        <>
-          <span className="hint">Photo</span>
-          <button
-            type="button"
-            data-testid={`material-calibrate-${id}`}
-            onClick={() => {
-              if (material.source.kind === 'photo')
-                useUiStore.getState().openCalibration({
-                  originalAssetId: material.source.originalAssetId,
-                  materialId: id,
-                });
-            }}
-          >
-            Calibrate again
-          </button>
-        </>
-      )}
+      <div className="material-colour">
+        {isColour ? (
+          <ColourFields
+            id={`material-${id}`}
+            hex={hex}
+            label="Colour"
+            onEdit={(value, valid) => valid && hexSave.schedule(value)}
+            onCommit={hexSave.flush}
+          />
+        ) : (
+          <>
+            <span className="hint">Photo</span>
+            <button
+              type="button"
+              data-testid={`material-calibrate-${id}`}
+              onClick={() => {
+                if (material.source.kind === 'photo')
+                  useUiStore.getState().openCalibration({
+                    originalAssetId: material.source.originalAssetId,
+                    materialId: id,
+                  });
+              }}
+            >
+              Calibrate again
+            </button>
+          </>
+        )}
+      </div>
       <button
         type="button"
         data-testid={`material-delete-${id}`}
@@ -242,10 +245,11 @@ export default function MaterialsDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div
-      className="dialog materials-dialog"
-      role="dialog"
-      aria-label="Materials"
+    <Dialog
+      className="materials-dialog"
+      label="Materials"
+      title="Materials"
+      onClose={onClose}
       data-testid="materials-dialog"
       data-dragging={dragging || undefined}
       onDragOver={(e) => {
@@ -259,7 +263,6 @@ export default function MaterialsDialog({ onClose }: { onClose: () => void }) {
       }}
       onDrop={onDrop}
     >
-      <h3>Materials</h3>
       {ids.length === 0 ? (
         <p className="hint" data-testid="materials-empty">
           No materials yet.
@@ -273,17 +276,22 @@ export default function MaterialsDialog({ onClose }: { onClose: () => void }) {
       )}
       <div className="field material-upload">
         <label htmlFor="photo-upload">New photo material</label>
-        <input
-          id="photo-upload"
-          type="file"
-          accept={PHOTO_ACCEPT}
-          data-testid="photo-upload"
-          disabled={busy}
-          onChange={(e) => {
-            void upload(e.target.files);
-            e.target.value = '';
-          }}
-        />
+        <div className="file-picker">
+          <input
+            id="photo-upload"
+            type="file"
+            accept={PHOTO_ACCEPT}
+            data-testid="photo-upload"
+            disabled={busy}
+            onChange={(e) => {
+              void upload(e.target.files);
+              e.target.value = '';
+            }}
+          />
+          <span className="button" aria-hidden="true">
+            Choose photo…
+          </span>
+        </div>
         <p className="hint">
           {busy
             ? 'Reading the photo…'
@@ -296,7 +304,7 @@ export default function MaterialsDialog({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <form
-        className="field material-add"
+        className="field"
         onSubmit={(e) => {
           e.preventDefault();
           if (!canAdd) return;
@@ -309,26 +317,25 @@ export default function MaterialsDialog({ onClose }: { onClose: () => void }) {
         }}
       >
         <label htmlFor="new-material">New colour fill</label>
-        <input
-          id="new-material"
-          data-testid="new-material-name"
-          placeholder="Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <ColourFields
-          id="new-material"
-          hex={hex}
-          label="New colour"
-          onEdit={(value) => setHex(value)}
-        />
-        <button type="submit" data-testid="add-material" disabled={!canAdd}>
-          Add
-        </button>
+        <div className="field-pair">
+          <input
+            id="new-material"
+            data-testid="new-material-name"
+            placeholder="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <ColourFields
+            id="new-material"
+            hex={hex}
+            label="New colour"
+            onEdit={(value) => setHex(value)}
+          />
+          <button type="submit" data-testid="add-material" disabled={!canAdd}>
+            Add
+          </button>
+        </div>
       </form>
-      <button type="button" onClick={onClose}>
-        Close
-      </button>
-    </div>
+    </Dialog>
   );
 }

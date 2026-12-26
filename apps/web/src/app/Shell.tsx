@@ -74,7 +74,8 @@ function DesktopShell() {
       <footer>
         <SaveStatus />
         <span className="hint">
-          V select · W wall · D door/window · C column · B beam · S ceiling · M measure · Alt while
+          <kbd>V</kbd> select · <kbd>W</kbd> wall · <kbd>D</kbd> door/window · <kbd>C</kbd> column ·{' '}
+          <kbd>B</kbd> beam · <kbd>S</kbd> ceiling · <kbd>M</kbd> measure · <kbd>Alt</kbd> while
           dragging turns helpers off
         </span>
         <UpdateSlot />

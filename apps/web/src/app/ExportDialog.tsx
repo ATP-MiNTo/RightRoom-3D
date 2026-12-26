@@ -11,6 +11,7 @@ import { checkShotSize, SHOT_PRESETS, type ShotPreset } from '../export/viewShot
 import { CaptureError, viewCapture } from '../viewport3d/captureRegistry';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
+import { Dialog } from './Dialog';
 import { MessageBanner } from './MessageBanner';
 import { downloadFile } from './projectFile';
 import { downloadsNote } from '../update/downloads-note';
@@ -166,6 +167,7 @@ function PlanForm({ busy, run }: { busy: boolean; run: (job: () => Promise<void>
       <div className="dialog-actions">
         <button
           type="button"
+          className="primary"
           data-testid="export-run"
           disabled={busy}
           onClick={() =>
@@ -244,6 +246,7 @@ function ViewForm({ busy, run }: { busy: boolean; run: (job: () => Promise<void>
       <div className="dialog-actions">
         <button
           type="button"
+          className="primary"
           data-testid="export-run"
           disabled={busy || !size.ok}
           onClick={() => {
@@ -266,10 +269,12 @@ export default function ExportDialog({ kind, onClose }: { kind: ExportKind; onCl
   };
   const title = kind === 'plan' ? 'Export plan' : 'Export view';
   return (
-    <div
-      className="dialog export-dialog"
-      role="dialog"
-      aria-label={title}
+    <Dialog
+      className="export-dialog"
+      label={title}
+      title={title}
+      onClose={onClose}
+      closeTestId="export-close"
       data-testid="export-dialog"
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
@@ -277,14 +282,8 @@ export default function ExportDialog({ kind, onClose }: { kind: ExportKind; onCl
         onClose();
       }}
     >
-      <h3>{title}</h3>
       {kind === 'plan' ? <PlanForm busy={busy} run={run} /> : <ViewForm busy={busy} run={run} />}
       <MessageBanner />
-      <div className="dialog-actions">
-        <button type="button" data-testid="export-close" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </div>
+    </Dialog>
   );
 }

@@ -51,7 +51,7 @@ Web objects:
 
 Web UI:
 
-- [bootstrap.ts](../../apps/web/src/app/bootstrap.ts) - sets the store and calls `syncLinkedItems` on open. [Shell.tsx](../../apps/web/src/app/Shell.tsx), [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - panel toggle and button. [hints.ts](../../apps/web/src/app/hints.ts) - `library-tags`. [styles.css](../../apps/web/src/styles.css) - `.library-*`.
+- [bootstrap.ts](../../apps/web/src/app/bootstrap.ts) - sets the store and calls `syncLinkedItems` on open. [Shell.tsx](../../apps/web/src/app/Shell.tsx), [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - panel toggle and button. [hints.ts](../../apps/web/src/app/hints.ts) - `library-tags`. [styles.css](../../apps/web/src/styles.css) - `.library-*`; the item editor uses the shared form rows ([app-shell.md](app-shell.md)).
 
 ## Key flows
 

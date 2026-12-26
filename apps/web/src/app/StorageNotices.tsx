@@ -178,7 +178,7 @@ export function StorageNotices({ onExport }: { onExport: () => void }) {
           </span>
           <button
             type="button"
-            className="guard-notice-close"
+
             aria-label="Dismiss"
             data-testid="storage-notice-dismiss"
             onClick={() => useUiStore.getState().dismissStorageNotice()}

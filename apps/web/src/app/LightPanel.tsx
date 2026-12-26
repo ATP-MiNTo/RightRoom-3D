@@ -51,7 +51,7 @@ export const LightPanel = memo(function LightPanel({ id }: { id: Id }) {
   const l = useLight(id);
   if (!l) return null;
   return (
-    <section aria-label="Lamp properties" data-testid="light-panel">
+    <section aria-label="Lamp properties" data-testid="light-panel" className="light-panel">
       <h3>Lamp</h3>
       <div className="field">
         <FieldLabel htmlFor="light-kind" hint="light-kind">
@@ -182,25 +182,27 @@ export const LightPanel = memo(function LightPanel({ id }: { id: Id }) {
         value={l.position.y}
         onCommit={(mm) => setLightPosition(id, { y: mm })}
       />
-      {l.kind !== 'wall' && (
+      <div className="button-row">
+        {l.kind !== 'wall' && (
+          <button
+            type="button"
+            data-testid="light-snap-ceiling"
+            onClick={() => snapLightToCeiling(id)}
+          >
+            Snap to ceiling
+          </button>
+        )}
         <button
           type="button"
-          data-testid="light-snap-ceiling"
-          onClick={() => snapLightToCeiling(id)}
+          className="danger-button"
+          data-testid="light-delete"
+          onClick={() => {
+            if (deleteLights([id])) useUiStore.getState().clearSelection();
+          }}
         >
-          Snap to ceiling
+          Delete
         </button>
-      )}
-      <button
-        type="button"
-        className="danger-button"
-        data-testid="light-delete"
-        onClick={() => {
-          if (deleteLights([id])) useUiStore.getState().clearSelection();
-        }}
-      >
-        Delete
-      </button>
+      </div>
     </section>
   );
 });

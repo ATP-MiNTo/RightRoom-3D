@@ -68,7 +68,7 @@ export function SkyFields() {
         <FieldLabel htmlFor="sky-mood" hint="sky-mood">
           Mood
         </FieldLabel>
-        <div className="theme-switch" id="sky-mood" role="group" aria-label="Mood">
+        <div className="theme-switch segmented" id="sky-mood" role="group" aria-label="Mood">
           {MOODS.map((m) => (
             <button
               type="button"
@@ -151,16 +151,18 @@ export function SkyControls() {
   if (folded) return null;
   return (
     <div className="sky-controls" data-testid="sky-controls">
-      <button
-        type="button"
-        className="sky-fold"
-        data-testid="sky-fold"
-        aria-label="Fold the sun controls into the toolbar"
-        title="Fold into the toolbar (Environment Light menu)"
-        onClick={() => setFolded(true)}
-      >
-        Fold
-      </button>
+      <div className="sky-head">
+        <span className="section-title">Sun and mood</span>
+        <button
+          type="button"
+          data-testid="sky-fold"
+          aria-label="Fold the sun controls into the toolbar"
+          title="Fold into the toolbar (Environment Light menu)"
+          onClick={() => setFolded(true)}
+        >
+          Fold
+        </button>
+      </div>
       <SkyFields />
     </div>
   );

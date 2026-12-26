@@ -275,9 +275,11 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
           <FaceMaterial wallId={id} side={side} />
         </HintGroup>
       ))}
-      <button type="button" data-testid="delete-wall" onClick={() => deleteWallAfterAsking(id)}>
-        Delete wall
-      </button>
+      <div className="button-row">
+        <button type="button" data-testid="delete-wall" onClick={() => deleteWallAfterAsking(id)}>
+          Delete wall
+        </button>
+      </div>
     </section>
   );
 });
@@ -468,14 +470,16 @@ const OpeningPanel = memo(function OpeningPanel({ id }: { id: Id }) {
           onCommit={(v) => set({ opacity: v })}
         />
       )}
-      <button
-        type="button"
-        className="danger-button"
-        data-testid="opening-delete"
-        onClick={() => deleteOpening(id)}
-      >
-        Delete
-      </button>
+      <div className="button-row">
+        <button
+          type="button"
+          className="danger-button"
+          data-testid="opening-delete"
+          onClick={() => deleteOpening(id)}
+        >
+          Delete
+        </button>
+      </div>
     </section>
   );
 });

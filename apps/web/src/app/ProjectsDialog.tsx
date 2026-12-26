@@ -12,6 +12,7 @@ import { guarded } from '../persistence/storage';
 import { useProjectStore } from '../store/projectStore';
 import { askConfirm, askText } from './ask';
 import { flushSave, switchProject } from './bootstrap';
+import { Dialog } from './Dialog';
 import { MessageBanner } from './MessageBanner';
 import { exportProject, importProjectFile } from './projectFile';
 import { StorageSection } from './StorageNotices';
@@ -38,9 +39,8 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
-    <div className="dialog" role="dialog" aria-label="Projects" data-testid="projects-dialog">
-      <h3>Projects</h3>
-      <ul>
+    <Dialog label="Projects" title="Projects" onClose={onClose} data-testid="projects-dialog">
+      <ul className="project-list">
         {projects.map((p) => (
           <li key={p.id} data-testid={`project-${p.name}`}>
             <span>
@@ -107,37 +107,44 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
       </ul>
       <div className="field">
         <label htmlFor="new-project">New project</label>
-        <input
-          id="new-project"
-          data-testid="new-project-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button
-          type="button"
-          data-testid="create-project"
-          disabled={!name.trim()}
-          onClick={() => {
-            void guarded('Could not create the project', async () => {
-              const p = await createProject(getDb(), name.trim());
-              await switchProject(p.id);
-            }).then(() => {
-              setName('');
-              onClose();
-            });
-          }}
-        >
-          Create
-        </button>
-        <button
-          type="button"
-          data-testid="import-project"
-          title="Add a project from a .roomplan file; it starts with an empty history"
-          disabled={busy}
-          onClick={() => fileInput.current?.click()}
-        >
-          Import…
-        </button>
+        <div className="field-pair">
+          <input
+            id="new-project"
+            data-testid="new-project-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button
+            type="button"
+            data-testid="create-project"
+            disabled={!name.trim()}
+            onClick={() => {
+              void guarded('Could not create the project', async () => {
+                const p = await createProject(getDb(), name.trim());
+                await switchProject(p.id);
+              }).then(() => {
+                setName('');
+                onClose();
+              });
+            }}
+          >
+            Create
+          </button>
+        </div>
+      </div>
+      <div className="field">
+        <span>From a file</span>
+        <div className="field-pair">
+          <button
+            type="button"
+            data-testid="import-project"
+            title="Add a project from a .roomplan file; it starts with an empty history"
+            disabled={busy}
+            onClick={() => fileInput.current?.click()}
+          >
+            Import…
+          </button>
+        </div>
         <input
           ref={fileInput}
           type="file"
@@ -164,9 +171,6 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
       <StorageSection />
       <DailyCheckSlot />
       <MessageBanner />
-      <button type="button" onClick={onClose}>
-        Close
-      </button>
-    </div>
+    </Dialog>
   );
 }

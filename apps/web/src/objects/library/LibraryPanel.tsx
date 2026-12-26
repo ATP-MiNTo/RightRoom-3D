@@ -122,23 +122,27 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
           onChange={(e) => setTags(e.target.value)}
         />
       </div>
-      <button type="button" data-testid="library-save" onClick={() => void saveNew()}>
-        {isGroup ? 'Save group as one library item' : 'Save as library item'}
-      </button>
-      {!isGroup && linked && obj.linkMode === 'linked' && (
-        <button
-          type="button"
-          data-testid="library-update"
-          onClick={() => {
-            if (!linked.maker) updateLibraryItem(objectId, linked.id);
-            else
-              void askConfirm(DROP_MAKER_MESSAGE).then((ok) => {
-                if (ok) updateLibraryItem(objectId, linked.id);
-              });
-          }}
-        >
-          Update library item from this object
+      <div className="button-row">
+        <button type="button" data-testid="library-save" onClick={() => void saveNew()}>
+          {isGroup ? 'Save group as one library item' : 'Save as library item'}
         </button>
+      </div>
+      {!isGroup && linked && obj.linkMode === 'linked' && (
+        <div className="button-row">
+          <button
+            type="button"
+            data-testid="library-update"
+            onClick={() => {
+              if (!linked.maker) updateLibraryItem(objectId, linked.id);
+              else
+                void askConfirm(DROP_MAKER_MESSAGE).then((ok) => {
+                  if (ok) updateLibraryItem(objectId, linked.id);
+                });
+            }}
+          >
+            Update library item from this object
+          </button>
+        </div>
       )}
       {!isGroup && obj.libraryItemId && (
         <CheckWithHint
@@ -215,29 +219,35 @@ function DetailsEditor({ item, onDone }: { item: LibraryItem; onDone: () => void
         }
       }}
     >
-      <label htmlFor={`${fid}-name`}>Name</label>
-      <input
-        id={`${fid}-name`}
-        data-testid="library-meta-name"
-        value={name}
-        autoFocus
-        onChange={(e) => setName(e.target.value)}
-      />
-      <label htmlFor={`${fid}-category`}>Category</label>
-      <input
-        id={`${fid}-category`}
-        data-testid="library-meta-category"
-        value={category}
-        onChange={(e) => setCategory(e.target.value)}
-      />
-      <label htmlFor={`${fid}-tags`}>Tags</label>
-      <input
-        id={`${fid}-tags`}
-        data-testid="library-meta-tags"
-        value={tags}
-        placeholder="kitchen, oak"
-        onChange={(e) => setTags(e.target.value)}
-      />
+      <div className="field">
+        <label htmlFor={`${fid}-name`}>Name</label>
+        <input
+          id={`${fid}-name`}
+          data-testid="library-meta-name"
+          value={name}
+          autoFocus
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor={`${fid}-category`}>Category</label>
+        <input
+          id={`${fid}-category`}
+          data-testid="library-meta-category"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor={`${fid}-tags`}>Tags</label>
+        <input
+          id={`${fid}-tags`}
+          data-testid="library-meta-tags"
+          value={tags}
+          placeholder="kitchen, oak"
+          onChange={(e) => setTags(e.target.value)}
+        />
+      </div>
       <div className="library-row-buttons">
         <button type="submit" data-testid="library-meta-save" disabled={!name.trim()}>
           Save

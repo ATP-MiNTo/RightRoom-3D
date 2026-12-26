@@ -3,12 +3,13 @@ import { OPENING_KINDS } from '../store/openingKinds';
 import { useUiStore } from '../store/uiStore';
 import { HoverMenu, useCloseMenu } from './HoverMenu';
 import { InfoHint } from './InfoHint';
+import { DoorIcon, WindowIcon } from './icons';
 
 type Family = 'door' | 'window';
 
-const FAMILIES: Record<Family, { label: string; testId: string }> = {
-  door: { label: 'Door', testId: 'door' },
-  window: { label: 'Window', testId: 'window' },
+const FAMILIES: Record<Family, { label: string; testId: string; Icon: typeof DoorIcon }> = {
+  door: { label: 'Door', testId: 'door', Icon: DoorIcon },
+  window: { label: 'Window', testId: 'window', Icon: WindowIcon },
 };
 
 function Kinds({ family }: { family: Family }) {
@@ -49,10 +50,15 @@ export function OpeningMenu({ family }: { family: Family }) {
   const active = useUiStore(
     (s) => s.tool === 'opening' && isDoorKind(s.openingKind) === (family === 'door'),
   );
-  const { label, testId } = FAMILIES[family];
+  const { label, testId, Icon } = FAMILIES[family];
   return (
     <HoverMenu
-      label={label}
+      label={
+        <>
+          <Icon />
+          <span className="tool-label">{label}</span>
+        </>
+      }
       buttonTitle={`${label} (D)`}
       buttonTestId={`${testId}-menu`}
       buttonClassName={active ? 'active' : ''}

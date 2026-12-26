@@ -10,6 +10,7 @@ import {
 } from '../store/historyFormat';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
+import { Dialog } from './Dialog';
 
 /** Rows shown at first and added by each "Show older". */
 export const HISTORY_PAGE = 100;
@@ -46,15 +47,27 @@ export default function HistoryPanel({ onClose }: { onClose: () => void }) {
   const now = new Date();
 
   return (
-    <div
-      className="dialog history-log"
-      role="dialog"
-      aria-label="History log"
+    <Dialog
+      className="history-log"
+      label="History log"
+      title="History"
+      onClose={onClose}
+      closeTestId="history-log-close"
       data-testid="history-log-panel"
+      footer={
+        entries.length > rows.length && (
+          <button
+            type="button"
+            data-testid="history-log-more"
+            onClick={() => setLimit((n) => n + HISTORY_PAGE)}
+          >
+            Show older
+          </button>
+        )
+      }
     >
-      <h3>History</h3>
       {rows.length === 0 && <p className="hint">No changes yet.</p>}
-      <ul className="history-log-list">
+      <ul>
         {rows.map((e, i) => {
           const header = i === 0 || dayKey(e.at) !== dayKey(rows[i - 1]!.at);
           const { text, title } = formatHistoryRow(e, live);
@@ -138,20 +151,6 @@ export default function HistoryPanel({ onClose }: { onClose: () => void }) {
           </li>
         )}
       </ul>
-      <div className="history-log-actions">
-        {entries.length > rows.length && (
-          <button
-            type="button"
-            data-testid="history-log-more"
-            onClick={() => setLimit((n) => n + HISTORY_PAGE)}
-          >
-            Show older
-          </button>
-        )}
-        <button type="button" data-testid="history-log-close" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </div>
+    </Dialog>
   );
 }

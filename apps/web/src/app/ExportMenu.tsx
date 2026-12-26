@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ExportKind } from './ExportDialog';
 import { HoverMenu, useCloseMenu } from './HoverMenu';
+import { ExportIcon } from './icons';
 
 /** The dialog and every export module load only when an export is chosen. */
 const ExportDialog = lazy(() => import('./ExportDialog'));
@@ -34,7 +35,12 @@ export function ExportMenu() {
   return (
     <>
       <HoverMenu
-        label="Export"
+        label={
+          <>
+            <ExportIcon />
+            Export
+          </>
+        }
         buttonTitle="Export the plan or the 3D view as an image"
         buttonTestId="export-menu"
         panelLabel="Export"
