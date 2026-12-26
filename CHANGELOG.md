@@ -115,6 +115,7 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   boxes and units line up (also in the narrow floating Properties), a toolbar in two fixed rows
   with icons that no longer wraps by accident, and dialogs with a title and a Close button at the
   top. Nothing changes in how things work or in saved projects.
+  [#50](https://github.com/ATP-MiNTo/RightRoom-3D/pull/50)
 - Orbiting the 3D view of a furnished project is smoother: furniture parts with the same look are
   drawn together in one batch instead of one at a time, and shadows are redrawn only when
   something in the scene changes, not when only the camera moves. On the reference project a
