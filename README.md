@@ -31,9 +31,24 @@ build at `http://127.0.0.1:4173`. Options: `--port N` and `--no-browser`. This i
 [HomeBase](https://github.com/ATP-MiNTo/Homebase) runs, through [homebase.json](homebase.json);
 see [docs/features/start.md](docs/features/start.md).
 
+## Desktop app
+
+The same app as an installed program (Tauri 2), with an update button on Windows and macOS. It needs
+Rust and the Tauri system libraries.
+
+```sh
+pnpm desktop:dev          # the window, on the Vite dev server
+pnpm desktop:build        # installers in src-tauri/target/release/bundle
+cd src-tauri && cargo test
+```
+
+The desktop app stores its projects apart from the browser; move them with a `.roomplan` file.
+Setup of the signing key and releasing are in
+[docs/features/desktop-app.md](docs/features/desktop-app.md).
+
 ## Version
 
-The app version is in `VERSION` and the history in [CHANGELOG.md](CHANGELOG.md). After editing `VERSION`, run `pnpm version:sync` to update every `package.json`. See [docs/features/versioning.md](docs/features/versioning.md).
+The app version is in `VERSION` and the history in [CHANGELOG.md](CHANGELOG.md). After editing `VERSION`, run `pnpm version:sync` to update every `package.json` and the desktop crate. See [docs/features/versioning.md](docs/features/versioning.md).
 
 ## Checks
 
@@ -70,4 +85,5 @@ The e2e suite needs a Chromium that Playwright can find. On a fresh machine run
 | `packages/geometry`  | Pure geometry: rooms, wall solver, ceilings, meshes, collision |
 | `packages/units`     | Integer millimetre helpers and length parsing                  |
 | `e2e`                | Playwright specs for the milestone acceptance checks           |
+| `src-tauri`          | Desktop shell and updater                                      |
 | `services/converter` | Placeholder for the file converter                             |

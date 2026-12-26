@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkVersion } from './check-version.mjs';
+import { checkVersion, crateVersion } from './check-version.mjs';
 
 const ok = {
   version: '1.2.3',
@@ -28,5 +28,29 @@ describe('checkVersion', () => {
   it('requires a changelog heading for the version', () => {
     const problems = checkVersion({ ...ok, changelog: '## [Unreleased]\n## [1.2.30] - x\n' });
     expect(problems).toEqual(['CHANGELOG.md: no "## [1.2.3]" heading']);
+  });
+});
+
+describe('crateVersion', () => {
+  const lock = [
+    '[[package]]',
+    'name = "other"',
+    'version = "9.9.9"',
+    '',
+    '[[package]]',
+    'name = "rightroom-desktop"',
+    'version = "1.2.3"',
+  ].join('\r\n');
+
+  it('reads the crate from the lockfile, not its neighbours', () => {
+    expect(crateVersion(lock, '[[package]]')).toBe('1.2.3');
+  });
+  it('reads [package] of the manifest and ignores dependency versions', () => {
+    const toml =
+      '[package]\nname = "rightroom-desktop"\nversion = "1.2.3"\n[dependencies.x]\nversion = "2"\n';
+    expect(crateVersion(toml, '[package]')).toBe('1.2.3');
+  });
+  it('is undefined when the crate is not there', () => {
+    expect(crateVersion('[package]\nname = "x"\nversion = "1.0.0"\n', '[package]')).toBeUndefined();
   });
 });

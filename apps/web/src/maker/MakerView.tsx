@@ -3,6 +3,7 @@ import type { MakerShape } from '@rp/schema';
 import { MAKER_MAX_SHAPES } from '@rp/schema';
 import { formatLength } from '@rp/units';
 import { registerMakerKeys, useAppView } from '../app/appViewStore';
+import { askConfirm } from '../app/ask';
 import { LengthField, NumberField } from '../app/fields';
 import { useLibrary } from '../objects/library/libraryStore';
 import { useUiStore } from '../store/uiStore';
@@ -15,8 +16,14 @@ export const DISCARD_MESSAGE = 'Discard your changes to this shape?';
 
 /** Back to the design view, asking first when there are unsaved changes. */
 function leave(): void {
-  if (makerDirty() && !window.confirm(DISCARD_MESSAGE)) return;
-  useAppView.getState().closeMaker();
+  const close = () => useAppView.getState().closeMaker();
+  if (!makerDirty()) {
+    close();
+    return;
+  }
+  void askConfirm(DISCARD_MESSAGE).then((ok) => {
+    if (ok && useAppView.getState().view === 'maker') close();
+  });
 }
 
 /** Keys the maker owns while open: Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y and Delete. */

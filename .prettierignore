@@ -5,3 +5,5 @@ coverage
 pnpm-lock.yaml
 e2e/fixtures/*.glb
 docs
+src-tauri/target
+src-tauri/gen

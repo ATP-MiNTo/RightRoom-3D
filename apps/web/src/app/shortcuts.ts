@@ -13,6 +13,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useUiStore, type Tool } from '../store/uiStore';
 import { escapeMove3d } from '../store/move3d';
 import { cancelActiveDrag } from './drag';
+import { askConfirm } from './ask';
 import { useLayoutStore } from './layoutStore';
 import { currentMakerKeys, useAppView } from './appViewStore';
 
@@ -68,6 +69,24 @@ export function escapeKey(): void {
   const cancelled = cancelAllTools() || scoped;
   const stepped = stepBack();
   if (!cancelled && !stepped) useLayoutStore.getState().leaveFullScreen();
+}
+
+function deleteSelectedWalls(ids: readonly string[]): void {
+  const remove = () => {
+    deleteWalls(ids);
+    useUiStore.getState().clearSelection();
+  };
+  const lost = previewDeleteWalls(ids);
+  if (lost.length === 0) {
+    remove();
+    return;
+  }
+  const names = lost.map((l) => l.name).join(', ');
+  void askConfirm(`Deleting removes ${names} and its objects. Continue?`).then((ok) => {
+    // only if the walls are all still there
+    const { walls } = useProjectStore.getState().project;
+    if (ok && ids.every((id) => walls[id])) remove();
+  });
 }
 
 const SEPARATOR_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
@@ -127,18 +146,7 @@ export function handleKey(e: KeyboardEvent): void {
     else if (sel.kind === 'light') {
       if (deleteLights(sel.ids)) ui.clearSelection();
     } else if (sel.kind === 'opening') sel.ids.forEach((id) => deleteOpening(id));
-    else if (sel.kind === 'wall') {
-      const lost = previewDeleteWalls(sel.ids);
-      if (
-        lost.length === 0 ||
-        window.confirm(
-          `Deleting removes ${lost.map((l) => l.name).join(', ')} and its objects. Continue?`,
-        )
-      ) {
-        deleteWalls(sel.ids);
-        ui.clearSelection();
-      }
-    }
+    else if (sel.kind === 'wall') deleteSelectedWalls(sel.ids);
     return;
   }
   if (key === 'r' && objects.length) {

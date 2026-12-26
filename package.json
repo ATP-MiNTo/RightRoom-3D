@@ -26,7 +26,10 @@
     "perf:profile": "node scripts/perf-profile.mjs",
     "check": "pnpm paths-check && pnpm docs-check && pnpm version-check && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build && pnpm bundle-check && pnpm pwa-check && pnpm build:e2e && pnpm pwa-check:e2e && pnpm e2e",
     "version-check": "node scripts/check-version.mjs",
-    "version:sync": "node scripts/sync-version.mjs"
+    "version:sync": "node scripts/sync-version.mjs",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -34,6 +37,7 @@
     "@gltf-transform/extensions": "4.5.1",
     "@gltf-transform/functions": "4.5.1",
     "@playwright/test": "1.63.0",
+    "@tauri-apps/cli": "2.13.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",

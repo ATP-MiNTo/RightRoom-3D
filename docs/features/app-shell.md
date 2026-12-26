@@ -10,7 +10,7 @@ A single page. The window layout (four modes, module title bars, floating Proper
 - Work area (`main`): three module windows, each with a title bar: the plan, the 3D view, and Properties (the Library panel when open, then two tabs: Properties, the selection editor and message banner, and Items, the list of all objects; see [items-panel.md](items-panel.md)). In the Default layout the plan is on the left and the 3D view is above Properties on the right, in any arrangement; the other modes and the floating Properties are in [layout.md](layout.md).
 - Most property labels, and the toolbar's grid, rotation and helper controls, carry a circled "i" hint; see [property-hints.md](property-hints.md).
 - While the 3D maker is open (see [maker.md](maker.md)) the work area shows the maker instead of the three windows and the design toolbar is hidden (the maker has its own); the footer stays. `useAppView` in [appViewStore.ts](../../apps/web/src/app/appViewStore.ts) holds the view and is not persisted.
-- Footer: save status, a hint line that lists the plan tool keys and the Alt rule, and the small app version (`v0.4.1` style) at the far right end; see [versioning.md](versioning.md).
+- Footer: save status, a hint line that lists the plan tool keys and the Alt rule, and the small app version (`v0.4.1` style) at the far right end; see [versioning.md](versioning.md). In the desktop app only, the update pill sits just before the version ([updates.md](updates.md)).
 - Shortcuts are global except while typing in an input.
 
 Widths:
