@@ -175,7 +175,7 @@ describe('MakerView', () => {
     );
   });
 
-  it('goes back at once when nothing changed, and asks first when something did', () => {
+  it('goes back at once when nothing changed, and asks first when something did', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { unmount } = render(<MakerView />);
     click('maker-back');
@@ -191,7 +191,7 @@ describe('MakerView', () => {
     expect(useAppView.getState().view).toBe('maker');
     confirm.mockReturnValue(true);
     click('maker-back');
-    expect(useAppView.getState().view).toBe('design');
+    await waitFor(() => expect(useAppView.getState().view).toBe('design'));
   });
 
   it('loads the source of the item being edited and offers its name when saving', async () => {

@@ -13,6 +13,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { MessageBanner } from './MessageBanner';
 import { downloadFile } from './projectFile';
+import { downloadsNote } from '../update/downloads-note';
 
 export type ExportKind = 'plan' | 'view';
 
@@ -42,7 +43,7 @@ async function runPlan(opts: Parameters<typeof preparePlanExport>[2]): Promise<v
   try {
     const file = await renderPlanFile(prepared, opts.format, project.name, now);
     downloadFile(file.fileName, file.bytes, file.type);
-    say([`Exported the plan as ${file.fileName}.`, ...file.notes].join(' '));
+    say([`Exported the plan as ${file.fileName}.`, ...file.notes].join(' ') + downloadsNote());
   } catch (e) {
     say(`Could not export the plan: ${why(e)}`);
   }
@@ -59,7 +60,7 @@ async function runView(width: number, height: number): Promise<void> {
     const blob = await capture(width, height);
     const name = exportFileName(useProjectStore.getState().project.name, 'view', 'png');
     downloadFile(name, new Uint8Array(await blob.arrayBuffer()), 'image/png');
-    say(`Saved the 3D view as ${name} (${width} x ${height}).`);
+    say(`Saved the 3D view as ${name} (${width} x ${height}).${downloadsNote()}`);
   } catch (e) {
     say(
       e instanceof CaptureError

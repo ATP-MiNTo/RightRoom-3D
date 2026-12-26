@@ -1,0 +1,64 @@
+/* In-app modal dialogs: the desktop app's questions and update dialogs. */
+.modal {
+  width: min(480px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 32px));
+  padding: 0;
+  overflow: hidden;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px var(--shadow);
+}
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+  animation: modal-in 0.18s ease;
+}
+.modal::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+  }
+}
+.modal-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 20px;
+}
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.modal-actions button {
+  padding: 7px 14px;
+  border-radius: 6px;
+}
+.modal-actions .modal-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.modal-message {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.ask-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal[open] {
+    animation: none;
+  }
+}

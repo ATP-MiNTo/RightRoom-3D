@@ -14,6 +14,7 @@ import {
   useMaterial,
   useMaterials,
 } from '../store/materialStore';
+import { askConfirm } from './ask';
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const DEFAULT_HEX = '#cccccc';
@@ -193,7 +194,9 @@ const MaterialRow = memo(function MaterialRow({ id }: { id: string }) {
         type="button"
         data-testid={`material-delete-${id}`}
         onClick={() => {
-          if (window.confirm(`Delete “${material.name}”?`)) void removeMaterial(id);
+          void askConfirm(`Delete “${material.name}”?`).then((ok) => {
+            if (ok && useMaterials.getState().items[id]) void removeMaterial(id);
+          });
         }}
       >
         Delete

@@ -1,5 +1,6 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react';
 import { useAppView } from '../../app/appViewStore';
+import { askConfirm } from '../../app/ask';
 import type { Id, LibraryItem } from '@rp/schema';
 import { CheckWithHint, FieldLabel, hintIdFor } from '../../app/InfoHint';
 import { useProjectStore } from '../../store/projectStore';
@@ -21,6 +22,26 @@ export const DROP_MAKER_MESSAGE =
 
 export const deleteItemMessage = (name: string): string =>
   `Delete "${name}" from the library? Copies already placed keep their shape and become independent objects.`;
+
+/** Rewrites a library item from the object, if the object is still linked to it. */
+function updateLibraryItem(objectId: Id, itemId: Id): void {
+  const p = useProjectStore.getState().project;
+  const linked = useLibrary.getState().items.find((i) => i.id === itemId);
+  const obj = p.objects[objectId];
+  if (!linked || obj?.libraryItemId !== itemId || obj.linkMode !== 'linked') return;
+  const item = makeLibraryItem(
+    p,
+    objectId,
+    { name: linked.name, category: linked.category, tags: linked.tags },
+    linked.id,
+  );
+  if (!item) return;
+  void storeLibraryItem({ ...item, createdAt: linked.createdAt }, { thumbnail: true }).then(
+    (stored) => {
+      if (stored) propagateLibraryItem(stored);
+    },
+  );
+}
 
 /** Save-as-item and update-item controls shown in the object inspector, for objects and groups. */
 export function LibraryActions({ objectId }: { objectId: Id }) {
@@ -109,21 +130,11 @@ export function LibraryActions({ objectId }: { objectId: Id }) {
           type="button"
           data-testid="library-update"
           onClick={() => {
-            if (linked.maker && !window.confirm(DROP_MAKER_MESSAGE)) return;
-            const p = useProjectStore.getState().project;
-            const item = makeLibraryItem(
-              p,
-              objectId,
-              { name: linked.name, category: linked.category, tags: linked.tags },
-              linked.id,
-            );
-            if (!item) return;
-            void storeLibraryItem(
-              { ...item, createdAt: linked.createdAt },
-              { thumbnail: true },
-            ).then((stored) => {
-              if (stored) propagateLibraryItem(stored);
-            });
+            if (!linked.maker) updateLibraryItem(objectId, linked.id);
+            else
+              void askConfirm(DROP_MAKER_MESSAGE).then((ok) => {
+                if (ok) updateLibraryItem(objectId, linked.id);
+              });
           }}
         >
           Update library item from this object
@@ -298,8 +309,10 @@ const LibraryRow = memo(function LibraryRow({ item }: { item: LibraryItem }) {
               data-testid={`library-delete-${item.name}`}
               aria-label={`Delete ${item.name} from the library`}
               onClick={() => {
-                if (!window.confirm(deleteItemMessage(item.name))) return;
-                void removeLibraryItem(item.id);
+                void askConfirm(deleteItemMessage(item.name)).then((ok) => {
+                  if (ok && useLibrary.getState().items.some((i) => i.id === item.id))
+                    void removeLibraryItem(item.id);
+                });
               }}
             >
               Delete

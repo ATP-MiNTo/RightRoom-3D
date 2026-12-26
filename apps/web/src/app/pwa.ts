@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core';
 import { create } from 'zustand';
 import type { RegisterSWOptions } from 'vite-plugin-pwa/types';
 
@@ -41,13 +42,14 @@ export interface PwaEnv {
 
 /**
  * True only in the production build, outside the e2e build, in a browser with service workers.
- * The dev server and the e2e build have no service worker (vite.config.ts disables the plugin).
+ * The dev server and the e2e build have no service worker (vite.config.ts disables the plugin),
+ * and the desktop app must not register one: it updates through its own installer.
  */
 export function pwaEnabled(
   env: PwaEnv,
   nav: Navigator | undefined = globalThis.navigator,
 ): boolean {
-  return env.prod && env.e2e !== '1' && nav !== undefined && 'serviceWorker' in nav;
+  return env.prod && env.e2e !== '1' && !isTauri() && nav !== undefined && 'serviceWorker' in nav;
 }
 
 const loadRegister = (): Promise<RegisterSW> =>

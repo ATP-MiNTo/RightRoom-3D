@@ -10,10 +10,12 @@ import {
 } from '../persistence/projects';
 import { guarded } from '../persistence/storage';
 import { useProjectStore } from '../store/projectStore';
+import { askConfirm, askText } from './ask';
 import { flushSave, switchProject } from './bootstrap';
 import { MessageBanner } from './MessageBanner';
 import { exportProject, importProjectFile } from './projectFile';
 import { StorageSection } from './StorageNotices';
+import { DailyCheckSlot } from '../update/UpdateSlot';
 
 export function ProjectsDialog({ onClose }: { onClose: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -55,18 +57,21 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               onClick={() => {
-                const next = window.prompt('Project name', p.name)?.trim();
-                if (!next) return;
-                if (p.id === current) {
-                  useProjectStore.getState().commit('Rename project', (d) => {
-                    d.name = next;
-                  });
-                  void flushSave().then(refresh);
-                } else {
-                  void guarded('Could not rename', () => renameProject(getDb(), p.id, next)).then(
-                    refresh,
-                  );
-                }
+                void askText('Project name', p.name).then((answer) => {
+                  const next = answer?.trim();
+                  if (!next) return;
+                  // the open project may have changed while the question was up
+                  if (p.id === useProjectStore.getState().project.id) {
+                    useProjectStore.getState().commit('Rename project', (d) => {
+                      d.name = next;
+                    });
+                    void flushSave().then(refresh);
+                  } else {
+                    void guarded('Could not rename', () => renameProject(getDb(), p.id, next)).then(
+                      refresh,
+                    );
+                  }
+                });
               }}
             >
               Rename
@@ -75,10 +80,12 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
               type="button"
               disabled={p.id === current}
               onClick={() => {
-                if (window.confirm(`Delete “${p.name}” and its history?`))
+                void askConfirm(`Delete “${p.name}” and its history?`).then((ok) => {
+                  if (!ok || p.id === useProjectStore.getState().project.id) return;
                   void guarded('Could not delete', () => deleteProject(getDb(), p.id)).then(
                     refresh,
                   );
+                });
               }}
             >
               Delete
@@ -155,6 +162,7 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
         History is not included: an imported project starts with an empty history.
       </p>
       <StorageSection />
+      <DailyCheckSlot />
       <MessageBanner />
       <button type="button" onClick={onClose}>
         Close

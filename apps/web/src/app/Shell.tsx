@@ -3,6 +3,7 @@ import { PlanView } from '../plan2d/PlanView';
 import { PropsModule } from './PropsModule';
 import { ProjectsDialog } from './ProjectsDialog';
 import { AppVersion } from './AppVersion';
+import { UpdateSlot } from '../update/UpdateSlot';
 import { SaveStatus } from './SaveStatus';
 import { PwaNotices } from './PwaNotices';
 import { StorageNotices } from './StorageNotices';
@@ -76,6 +77,7 @@ function DesktopShell() {
           V select · W wall · D door/window · C column · B beam · S ceiling · M measure · Alt while
           dragging turns helpers off
         </span>
+        <UpdateSlot />
         <AppVersion />
       </footer>
       <div className="shell-notices">

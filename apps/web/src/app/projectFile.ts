@@ -2,6 +2,7 @@ import { NewerSchemaError, ROOMPLAN_LIMITS, RoomplanError, type Id } from '@rp/s
 import { getDb } from '../persistence/db';
 import { loadMaterials } from '../store/materialStore';
 import { useUiStore } from '../store/uiStore';
+import { downloadsNote } from '../update/downloads-note';
 import { flushSave, switchProject } from './bootstrap';
 
 /** The roomplan module, and fflate with it, is loaded only when a file is exported or imported. */
@@ -38,7 +39,7 @@ export async function exportProject(id: Id, name: string): Promise<boolean> {
     downloadFile(file.fileName, file.bytes, 'application/zip');
     // the export time is stored: the backup reminder and the Projects dialog read it again
     useUiStore.getState().bumpBackupCheck();
-    say(`Exported “${name}” as ${file.fileName}. Its history is not included.`);
+    say(`Exported “${name}” as ${file.fileName}. Its history is not included.${downloadsNote()}`);
     return true;
   } catch (e) {
     say(`Could not export “${name}”: ${reason(e)}`);

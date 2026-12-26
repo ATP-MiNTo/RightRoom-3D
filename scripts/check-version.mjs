@@ -1,5 +1,6 @@
 // Version guard (see docs/features/versioning.md).
-// Checks that VERSION is semver, every package.json matches it, and CHANGELOG.md has its heading.
+// Checks that VERSION is semver, every package.json and the desktop crate match it, and
+// CHANGELOG.md has its heading.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -7,9 +8,39 @@ import { pathToFileURL } from 'node:url';
 export const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 
+export const CRATE = 'rightroom-desktop';
+/** The two files that carry the crate version, with the section each keeps it in. */
+export const CARGO_FILES = {
+  'src-tauri/Cargo.toml': '[package]',
+  'src-tauri/Cargo.lock': '[[package]]',
+};
+
+/**
+ * The index in `lines` of the version of the crate: the `version =` line that follows
+ * `name = "rightroom-desktop"` in a `header` section. -1 when there is none.
+ */
+export function crateVersionLine(lines, header) {
+  let inside = false;
+  let named = false;
+  for (const [i, line] of lines.entries()) {
+    const t = line.trim();
+    if (t.startsWith('[')) {
+      inside = t === header;
+      named = false;
+    } else if (inside && t === `name = "${CRATE}"`) named = true;
+    else if (named && /^version\s*=/.test(t)) return i;
+  }
+  return -1;
+}
+
+export function crateVersion(text, header) {
+  const lines = text.split('\n');
+  return /"([^"]*)"/.exec(lines[crateVersionLine(lines, header)] ?? '')?.[1];
+}
+
 /**
  * Returns a list of problems.
- * `packageVersions` maps a package.json path (for messages) to its `version` field.
+ * `packageVersions` maps a package.json or Cargo file path (for messages) to its version.
  */
 export function checkVersion({ version, packageVersions, changelog }) {
   const problems = [];
@@ -48,9 +79,12 @@ export function packageFiles(root) {
 function main() {
   const root = resolve(import.meta.dirname, '..');
   const version = readFileSync(join(root, 'VERSION'), 'utf8').trim();
-  const packageVersions = Object.fromEntries(
-    packageFiles(root).map((f) => [f, JSON.parse(readFileSync(join(root, f), 'utf8')).version]),
-  );
+  const read = (f) => readFileSync(join(root, f), 'utf8');
+  const packageVersions = Object.fromEntries([
+    ...packageFiles(root).map((f) => [f, JSON.parse(read(f)).version]),
+    // the updater compares the release with the crate version
+    ...Object.entries(CARGO_FILES).map(([f, header]) => [f, crateVersion(read(f), header)]),
+  ]);
   const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
   const problems = checkVersion({ version, packageVersions, changelog });
   if (problems.length > 0) {
@@ -59,7 +93,7 @@ function main() {
     process.exit(1);
   }
   console.log(
-    `version-check ok: ${version} in VERSION, CHANGELOG.md and ${Object.keys(packageVersions).length} package.json files`,
+    `version-check ok: ${version} in VERSION, CHANGELOG.md and ${Object.keys(packageVersions).length} package files`,
   );
 }
 

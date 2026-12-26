@@ -13,6 +13,7 @@ export default tseslint.config(
       '**/node_modules/**',
       'test-results/**',
       'playwright-report/**',
+      'src-tauri/target/**',
     ],
   },
   js.configs.recommended,
@@ -40,6 +41,24 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: reactHooks.configs.flat.recommended.rules,
     languageOptions: { globals: { ...globals.browser, ...globals.worker } },
+  },
+  {
+    // the macOS desktop webview shows none of these dialogs: ask through app/ask.ts
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/app/ask.ts'],
+    rules: {
+      'no-restricted-globals': ['error', 'alert', 'confirm', 'prompt'],
+      'no-restricted-properties': [
+        'error',
+        ...['window', 'globalThis'].flatMap((object) =>
+          ['alert', 'confirm', 'prompt'].map((property) => ({
+            object,
+            property,
+            message: 'Use askConfirm or askText from app/ask.ts.',
+          })),
+        ),
+      ],
+    },
   },
   {
     // Pure packages stay free of UI, rendering and storage.

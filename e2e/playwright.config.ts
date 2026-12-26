@@ -12,6 +12,7 @@ const launchOptions = {
 // addInitScript still wins over this default.
 export const LITE_SPECS = [
   'cabinet-resize',
+  'desktop-updates',
   'helpers-off',
   'history-menu',
   'history-panel',

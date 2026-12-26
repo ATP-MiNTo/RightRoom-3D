@@ -55,6 +55,7 @@ import { useUiStore } from '../store/uiStore';
 import { gapsOf } from '../store/graph';
 import { OPENING_KINDS } from '../store/openingKinds';
 import { endLabels, faceLabels } from '../store/wallRooms';
+import { askConfirm } from './ask';
 import { LengthField, SelectField, SliderField } from './fields';
 import type { HintKey } from './hints';
 import { MaterialPicker } from './MaterialPicker';
@@ -68,13 +69,21 @@ const FACE_HINTS: Record<'left' | 'right', HintKey> = {
   right: 'wall-face-right',
 };
 
-function confirmLoss(ids: readonly Id[]): boolean {
-  const lost = previewDeleteWalls(ids);
-  if (lost.length === 0) return true;
+/** Deletes the wall, asking first when a room with something in it would go too. */
+function deleteWallAfterAsking(id: Id): void {
+  const lost = previewDeleteWalls([id]);
+  if (lost.length === 0) {
+    deleteWalls([id]);
+    return;
+  }
   const names = lost
     .map((l) => `${l.name} (${l.objectCount} object${l.objectCount === 1 ? '' : 's'})`)
     .join(', ');
-  return window.confirm(`Deleting this wall removes ${names} and everything in it. Continue?`);
+  void askConfirm(`Deleting this wall removes ${names} and everything in it. Continue?`).then(
+    (ok) => {
+      if (ok && useProjectStore.getState().project.walls[id]) deleteWalls([id]);
+    },
+  );
 }
 
 /** Height and depth of one trim that is switched on, edited per face. */
@@ -266,11 +275,7 @@ const WallPanel = memo(function WallPanel({ id }: { id: Id }) {
           <FaceMaterial wallId={id} side={side} />
         </HintGroup>
       ))}
-      <button
-        type="button"
-        data-testid="delete-wall"
-        onClick={() => confirmLoss([id]) && deleteWalls([id])}
-      >
+      <button type="button" data-testid="delete-wall" onClick={() => deleteWallAfterAsking(id)}>
         Delete wall
       </button>
     </section>

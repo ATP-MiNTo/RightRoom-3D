@@ -97,6 +97,12 @@ stored data shape changes. See [docs/features/versioning.md](docs/features/versi
   5000 history entries), an end-to-end spec that records the open time, draw calls, orbit frame
   time and wall-edit latency, and `pnpm perf:profile` for the store-side timings.
   [#42](https://github.com/ATP-MiNTo/RightRoom-3D/pull/42)
+- A desktop app for Windows, macOS (Apple Silicon) and Linux. Exports are saved to the Downloads
+  folder, and its projects are kept apart from the browser's (move them with a `.roomplan` file).
+  On Windows and macOS an update button in the app shows what is new in a release, downloads it
+  with a progress bar and installs it now or at the next start, with a daily check that can be
+  switched off. The Windows installer says when it cannot write to the folder you picked and lets
+  you choose another. [#49](https://github.com/ATP-MiNTo/RightRoom-3D/pull/49)
 
 ### Changed
 

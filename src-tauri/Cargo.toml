@@ -1,0 +1,41 @@
+[package]
+name = "rightroom-desktop"
+version = "0.5.1"
+description = "RightRoom 3D desktop app"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[lib]
+name = "rightroom_desktop_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rightroom-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", default-features = false, features = ["wry", "common-controls-v6", "compression"] }
+tauri-plugin-single-instance = "2"
+# In-app updates, from Rust only. TLS and the proxy come from the operating system (no bundled TLS
+# library, so no C code to build for the macOS check that runs on Linux).
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The saved update is checked again against the updater key before it is installed.
+base64 = "0.23"
+minisign-verify = "0.3"
+
+[dev-dependencies]
+tauri = { version = "2", default-features = false, features = ["test"] }
+tokio = { version = "1", features = ["macros", "rt", "test-util"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

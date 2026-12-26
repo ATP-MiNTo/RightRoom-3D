@@ -14,6 +14,8 @@ The app is installable and works offline after the first load (a web manifest an
 
 Differences from the PRD: the TECH_SPEC puts the usage "in settings"; there is no general settings screen on the desktop, so it is in the Projects dialog (and the phone's settings sidebar).
 
+In the desktop app ([desktop-app.md](desktop-app.md)) exports are saved to the Downloads folder without asking, and the export message says so. The Projects dialog also holds the "Check for updates daily" switch there ([updates.md](updates.md)).
+
 ## Data model
 
 - The `schemaVersion` below is independent of the app version in [versioning.md](versioning.md); an app release does not change it.

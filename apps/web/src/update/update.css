@@ -1,0 +1,199 @@
+/* The desktop app's update pill and dialogs. Loaded with them, never in the browser. */
+.update-area {
+  position: relative;
+  display: inline-flex;
+  margin-left: auto;
+}
+.update-area + .app-version {
+  margin-left: 0;
+}
+.update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 10px 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.update-pill svg.is-spin {
+  animation: update-spin 0.9s linear infinite;
+}
+.update-pill.is-uptodate {
+  color: var(--ink);
+}
+.update-pill.is-uptodate svg,
+.update-title-ok svg {
+  color: #2e9e4f;
+}
+.update-pill.is-failed {
+  color: var(--danger);
+}
+.update-pill.is-ready {
+  border-color: var(--accent);
+  color: var(--ink);
+  animation: update-pulse 1.8s ease-out infinite;
+}
+.update-pill.is-downloading,
+.update-pill.is-installing {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.update-pill.is-downloading {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 25%, transparent) var(--fill, 0%),
+    transparent var(--fill, 0%)
+  );
+}
+@keyframes update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes update-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+.update-unsupported {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 25;
+  width: 260px;
+  padding: 6px 8px;
+  font-size: 12px;
+  background: var(--panel);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+/* the notes are the only part that scrolls, so the actions always stay in view */
+.update-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 20px;
+}
+.update-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+}
+.update-notes {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 4px 4px 4px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.update-entry-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 12px 0 2px;
+  font-size: 15px;
+}
+.update-date {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.update-group {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.update-items {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.update-items li {
+  margin: 3px 0;
+}
+.update-status {
+  min-height: 1.4em;
+  margin: 0;
+}
+/* the download bar takes the primary button's place */
+.update-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 300px;
+  max-width: 100%;
+  padding: 7px 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.update-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--p, 0%);
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  transition: width 0.3s linear;
+}
+.update-bar-left,
+.update-bar-right {
+  position: relative;
+}
+.update-bar-right {
+  color: var(--muted);
+  font-size: 12px;
+}
+.update-countdown {
+  width: 300px;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.update-cd-cancel,
+.update-countdown:hover .update-cd-wait,
+.update-countdown:focus-visible .update-cd-wait {
+  display: none;
+}
+.update-countdown:hover .update-cd-cancel,
+.update-countdown:focus-visible .update-cd-cancel {
+  display: inline;
+}
+.modal-actions .update-countdown:hover,
+.modal-actions .update-countdown:focus-visible {
+  background: var(--danger-strong);
+  border-color: var(--danger-strong);
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-pill,
+  .update-pill svg.is-spin,
+  .update-pill.is-ready {
+    animation: none;
+  }
+  .update-bar-fill {
+    transition: none;
+  }
+}

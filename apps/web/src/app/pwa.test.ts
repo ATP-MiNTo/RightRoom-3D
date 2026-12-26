@@ -41,6 +41,12 @@ describe('pwaEnabled', () => {
     expect(pwaEnabled({ prod: true, e2e: undefined }, withSw)).toBe(true);
     expect(pwaEnabled(PROD, {} as Navigator)).toBe(false);
   });
+
+  it('is off in the desktop app', () => {
+    vi.stubGlobal('isTauri', true);
+    expect(pwaEnabled(PROD, withSw)).toBe(false);
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('startPwa', () => {
