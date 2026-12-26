@@ -26,7 +26,7 @@ Web UI:
 - [LightingMenu.tsx](../../apps/web/src/app/LightingMenu.tsx) - the `quality` and `site-*` hints now sit inside the Lighting menu panel (and `quality`, labelled "L.Quality", also in the phone sidebar; `env-light`, `sky-mood`, `time-of-day` and `sky-date` sit in the phone sidebar as well as the desktop overlay and Environment Light menu (one shared `SkyFields`); the `sky-mood` hint also says a mood sets the time). `opening-tool-type` is the heading hint of the Door and Window menus ([OpeningMenu.tsx](../../apps/web/src/app/OpeningMenu.tsx)), with a `-door` or `-window` suffix on its test id; the popover rules below for the Snap menu apply to it too.
 - [Toolbar.tsx](../../apps/web/src/app/Toolbar.tsx) - hints for grid, the Lengths select, opening type, section height, helpers, grid snap step and Rotate by. The helper and grid snap step hints sit inside the Snap menu (see [app-shell.md](app-shell.md)); the popover's `z-index` (40) is above the menu panel's (30), and a press inside a popover does not close the menu.
 - [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) - `isTyping` no longer treats the icon specially, so shortcuts work while an icon has focus.
-- [styles.css](../../apps/web/src/styles.css) - `field-label`, `check-with-hint`, `info-hint-wrap`, `info-hint` and `info-pop` classes.
+- [styles.css](../../apps/web/src/styles.css) - `field-label`, `check-with-hint`, `info-hint-wrap`, `info-hint` and `info-pop` classes. A label and its icon share the first column of the form row (UI rules in [app-shell.md](app-shell.md)).
 
 ## Key flows
 

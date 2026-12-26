@@ -22,6 +22,7 @@ import {
 import { useLayoutStore } from './layoutStore';
 import { beginDrag } from './drag';
 import { useWorkArea } from './workAreaStore';
+import { DockIcon, MaximiseIcon, PopOutIcon, RestoreIcon, SwapIcon } from './icons';
 
 /** Writes the floating Properties rectangle into CSS custom properties on its window. */
 export function setPropsVars(el: HTMLElement, r: Rect): void {
@@ -84,56 +85,61 @@ export function ModuleHeader({ id, role, onDragStart }: HeaderProps) {
         {swapHere && (
           <button
             type="button"
+            className="icon-button"
             data-testid="swap-views"
             aria-label="Swap the two views"
             title="Swap the two views"
             onClick={() => layout().swapViews()}
           >
-            ⇄
+            <SwapIcon />
           </button>
         )}
         {mode === 'fullscreen' && role === 'main' && isView(id) && (
           <button
             type="button"
+            className="icon-button"
             data-testid="show-other"
             aria-label={`Show ${MODULE_NAMES[otherView(id)]}`}
             title={`Show ${MODULE_NAMES[otherView(id)]}`}
             onClick={() => layout().toggleFullScreen(otherView(id))}
           >
-            ⇄
+            <SwapIcon />
           </button>
         )}
         {isView(id) && (
           <button
             type="button"
+            className="icon-button"
             data-testid={`maximise-${id}`}
             aria-label={fullScreen ? `Restore ${name}` : `Maximise ${name}`}
             title={fullScreen ? 'Back to the previous layout' : 'Full screen'}
             onClick={() => layout().toggleFullScreen(id)}
           >
-            {fullScreen ? '❐' : '□'}
+            {fullScreen ? <RestoreIcon /> : <MaximiseIcon />}
           </button>
         )}
         {id === 'props' && role === 'docked' && (
           <button
             type="button"
+            className="icon-button"
             data-testid="popout-props"
             aria-label="Pop out Properties"
             title="Pop out into a floating window (Split layout)"
             onClick={() => layout().popOutProps()}
           >
-            ⇱
+            <PopOutIcon />
           </button>
         )}
         {id === 'props' && role === 'floating' && (
           <button
             type="button"
+            className="icon-button"
             data-testid="dock-props"
             aria-label="Dock Properties"
             title="Dock back into the Default layout"
             onClick={() => layout().dockProps()}
           >
-            ⇲
+            <DockIcon />
           </button>
         )}
       </span>

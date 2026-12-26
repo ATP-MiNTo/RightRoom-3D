@@ -5,6 +5,7 @@ import { formatLength } from '@rp/units';
 import { registerMakerKeys, useAppView } from '../app/appViewStore';
 import { askConfirm } from '../app/ask';
 import { LengthField, NumberField } from '../app/fields';
+import { CloseIcon, DownIcon, UpIcon } from '../app/icons';
 import { useLibrary } from '../objects/library/libraryStore';
 import { useUiStore } from '../store/uiStore';
 import { MakerPreview } from './MakerPreview';
@@ -52,51 +53,55 @@ function Toolbar({ onSave, status }: { onSave: () => void; status: string }) {
   const add = (kind: MakerShape['kind']) => useMaker.getState().addShape(kind);
   return (
     <div className="toolbar maker-toolbar" role="toolbar" aria-label="3D maker">
-      <div className="group">
-        {(['box', 'cylinder', 'sphere'] as const).map((kind) => (
+      <div className="toolbar-row">
+        <div className="group">
+          {(['box', 'cylinder', 'sphere'] as const).map((kind) => (
+            <button
+              type="button"
+              key={kind}
+              data-testid={`maker-add-${kind}`}
+              disabled={full}
+              title={full ? `At most ${MAKER_MAX_SHAPES} shapes` : undefined}
+              onClick={() => add(kind)}
+            >
+              Add {kind}
+            </button>
+          ))}
+        </div>
+        <span className="divider" aria-hidden="true" />
+        <div className="group">
           <button
             type="button"
-            key={kind}
-            data-testid={`maker-add-${kind}`}
-            disabled={full}
-            title={full ? `At most ${MAKER_MAX_SHAPES} shapes` : undefined}
-            onClick={() => add(kind)}
+            data-testid="maker-undo"
+            disabled={!canUndo}
+            onClick={() => useMaker.getState().undo()}
           >
-            Add {kind}
+            Undo
           </button>
-        ))}
+          <button
+            type="button"
+            data-testid="maker-redo"
+            disabled={!canRedo}
+            onClick={() => useMaker.getState().redo()}
+          >
+            Redo
+          </button>
+        </div>
+        <span className="divider" aria-hidden="true" />
+        <div className="group">
+          <button type="button" className="primary" data-testid="maker-save" onClick={onSave}>
+            Save to library
+          </button>
+          <button type="button" data-testid="maker-back" onClick={leave}>
+            Back to design
+          </button>
+        </div>
+        {status && (
+          <span className="maker-status" role="alert" data-testid="maker-status">
+            {status}
+          </span>
+        )}
       </div>
-      <div className="group">
-        <button
-          type="button"
-          data-testid="maker-undo"
-          disabled={!canUndo}
-          onClick={() => useMaker.getState().undo()}
-        >
-          Undo
-        </button>
-        <button
-          type="button"
-          data-testid="maker-redo"
-          disabled={!canRedo}
-          onClick={() => useMaker.getState().redo()}
-        >
-          Redo
-        </button>
-      </div>
-      <div className="group">
-        <button type="button" data-testid="maker-save" onClick={onSave}>
-          Save to library
-        </button>
-        <button type="button" data-testid="maker-back" onClick={leave}>
-          Back to design
-        </button>
-      </div>
-      {status && (
-        <span className="maker-status" role="alert" data-testid="maker-status">
-          {status}
-        </span>
-      )}
     </div>
   );
 }
@@ -135,21 +140,23 @@ function ShapeList() {
             </button>
             <button
               type="button"
+              className="icon-button"
               data-testid={`maker-up-${i}`}
               aria-label={`Move shape ${i + 1} up`}
               disabled={i === 0}
               onClick={() => m().moveShape(s.id, -1)}
             >
-              ↑
+              <UpIcon />
             </button>
             <button
               type="button"
+              className="icon-button"
               data-testid={`maker-down-${i}`}
               aria-label={`Move shape ${i + 1} down`}
               disabled={i === shapes.length - 1}
               onClick={() => m().moveShape(s.id, 1)}
             >
-              ↓
+              <DownIcon />
             </button>
             <button
               type="button"
@@ -162,11 +169,12 @@ function ShapeList() {
             </button>
             <button
               type="button"
+              className="icon-button"
               data-testid={`maker-del-${i}`}
               aria-label={`Delete shape ${i + 1}`}
               onClick={() => m().deleteShape(s.id)}
             >
-              ×
+              <CloseIcon />
             </button>
           </li>
         ))}

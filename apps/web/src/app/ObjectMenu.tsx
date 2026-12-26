@@ -5,6 +5,7 @@ import { defaultPlacement } from '../objects/defaultPlacement';
 import { PRESET_LABELS, type PresetId } from '../objects/presets';
 import { useUiStore } from '../store/uiStore';
 import { HoverMenu, useCloseMenu } from './HoverMenu';
+import { ObjectIcon } from './icons';
 
 const PRESETS: PresetId[] = ['box', 'cylinder', 'lshape', 'panel', 'wedge', 'cabinet', 'shelf'];
 
@@ -46,7 +47,12 @@ export function ObjectMenu({ onLibrary }: { onLibrary: () => void }) {
   return (
     <>
       <HoverMenu
-        label="Object"
+        label={
+          <>
+            <ObjectIcon className="compact-only" />
+            <span className="compact-label">Object</span>
+          </>
+        }
         buttonTitle="Add an object"
         buttonTestId="object-menu"
         panelLabel="Objects"

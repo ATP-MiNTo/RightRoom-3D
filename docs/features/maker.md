@@ -26,7 +26,7 @@ Web, all in the lazy maker chunk except the first two:
 
 - [appViewStore.ts](../../apps/web/src/app/appViewStore.ts) - `useAppView`, `registerMakerKeys`, `currentMakerKeys`. [Shell.tsx](../../apps/web/src/app/Shell.tsx) renders the lazy `MakerView` instead of `PaneGrid` while the view is `maker`. [shortcuts.ts](../../apps/web/src/app/shortcuts.ts) `handleKey` hands keys to the registered maker handler in that view.
 - [LibraryPanel.tsx](../../apps/web/src/objects/library/LibraryPanel.tsx) - the `maker-open` header button and the `library-edit-<name>` row button (only when the item has a `maker` source).
-- [MakerView.tsx](../../apps/web/src/maker/MakerView.tsx) - toolbar, shape list, properties panel, result line, name dialog, `makerKeyHandler`. Default export, lazy.
+- [MakerView.tsx](../../apps/web/src/maker/MakerView.tsx) - toolbar, shape list, properties panel, result line, name dialog, `makerKeyHandler`. Default export, lazy. Its toolbar, shape rows (icon buttons to move and delete) and fields follow UI rules in [app-shell.md](app-shell.md).
 - [MakerPreview.tsx](../../apps/web/src/maker/MakerPreview.tsx) - the only canvas while the maker is open: OrbitControls, a floor grid, the solved result, and the selected shape as a translucent outline with edges. It rebuilds the result `PREVIEW_DEBOUNCE_MS` (100 ms) after the last edit.
 - [makerStore.ts](../../apps/web/src/maker/makerStore.ts) - add, update, delete, duplicate, reorder, undo and redo, `makerDirty`.
 - [csg.ts](../../apps/web/src/maker/csg.ts) - `loadManifold` and `solveShapes`: the boolean solver, on the main thread.

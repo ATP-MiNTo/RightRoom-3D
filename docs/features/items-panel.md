@@ -20,7 +20,7 @@ The Library panel, when open, stays above the tabs. Its item list scrolls on its
 - [PropsModule.tsx](../../apps/web/src/app/PropsModule.tsx) - the tab list and the two tab panels; the Library panel above them.
 - [MessageBanner.tsx](../../apps/web/src/app/MessageBanner.tsx) - the message banner, shared by `PropertiesPanel` and `ItemsPanel`, so a refused action is visible on either tab.
 - [Shell.tsx](../../apps/web/src/app/Shell.tsx) - renders `PropsModule` as the body of the Properties module.
-- [styles.css](../../apps/web/src/styles.css) - `.props-tabs`, `.item-*`.
+- [styles.css](../../apps/web/src/styles.css) - `.props-tabs`, `.item-*`; sizes and colours follow UI rules in [app-shell.md](app-shell.md).
 
 ## Key flows
 

@@ -35,6 +35,7 @@ export const LITE_SPECS = [
   'sofa-import',
   'storage-health',
   'trim-sizes',
+  'ui-alignment',
   'wall-grow',
   'wall-snapping',
 ].map((name) => `${name}.spec.ts`);

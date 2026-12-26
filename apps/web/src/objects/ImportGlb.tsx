@@ -2,6 +2,7 @@ import { scaleFromTarget } from '@rp/geometry';
 import { newId, type Part } from '@rp/schema';
 import { formatLengthValue, roundMm, tryParseLength } from '@rp/units';
 import { useRef, useState, type RefObject } from 'react';
+import { Dialog } from '../app/Dialog';
 import type { HintKey } from '../app/hints';
 import { CheckWithHint, FieldLabel, hintIdFor } from '../app/InfoHint';
 import { cacheAsset, putAsset } from '../persistence/assets';
@@ -141,8 +142,28 @@ export function ImportGlb({ inputRef }: { inputRef?: RefObject<HTMLInputElement 
         }}
       />
       {pending && (
-        <div className="dialog" role="dialog" aria-label="Import model" data-testid="glb-dialog">
-          <h3>Real size of “{pending.name}”</h3>
+        <Dialog
+          className="glb-dialog"
+          label="Import model"
+          title={<>Real size of “{pending.name}”</>}
+          onClose={() => setPending(null)}
+          data-testid="glb-dialog"
+          footer={
+            <>
+              <button type="button" onClick={() => setPending(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary"
+                data-testid="glb-confirm"
+                onClick={() => void confirm()}
+              >
+                Place model
+              </button>
+            </>
+          }
+        >
           {(['w', 'd', 'h'] as const).map((axis) => (
             <div className="field" key={axis}>
               <FieldLabel htmlFor={`glb-${axis}`} hint={GLB_HINTS[axis]}>
@@ -185,15 +206,7 @@ export function ImportGlb({ inputRef }: { inputRef?: RefObject<HTMLInputElement 
               {error}
             </p>
           )}
-          <div className="row">
-            <button type="button" data-testid="glb-confirm" onClick={() => void confirm()}>
-              Place model
-            </button>
-            <button type="button" onClick={() => setPending(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
+        </Dialog>
       )}
     </>
   );

@@ -112,15 +112,13 @@ export function PhoneSidebar() {
                 />
               </svg>
             </button>
-            <div className="phone-drawer-row">
-              <EnvLightToggle />
-            </div>
+            <EnvLightToggle />
             <SkyFields />
-            <div className="phone-drawer-row">
-              <span className="phone-drawer-label">Theme</span>
+            <div className="field">
+              <span>Theme</span>
               <ThemeSwitch />
             </div>
-            <div className="phone-drawer-row field">
+            <div className="field">
               <QualitySelect label="L.Quality" />
             </div>
             <SiteSummary />

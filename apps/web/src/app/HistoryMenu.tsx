@@ -9,6 +9,7 @@ import {
 } from '../store/historyFormat';
 import { useProjectStore } from '../store/projectStore';
 import { HoverMenu, useCloseMenu } from './HoverMenu';
+import { HistoryIcon } from './icons';
 
 /** The newest entries listed; older ones stay reachable by undo. */
 export const HISTORY_ROWS = 100;
@@ -78,12 +79,7 @@ function Rows() {
 export function HistoryMenu() {
   return (
     <HoverMenu
-      label={
-        <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
-          <circle cx="8" cy="8" r="6.25" strokeWidth="1.5" />
-          <path d="M8 4.5V8l2.5 1.5" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      }
+      label={<HistoryIcon />}
       buttonLabel="History"
       buttonTitle="History"
       buttonTestId="history-menu"

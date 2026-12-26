@@ -30,7 +30,7 @@ export function QualityGuardNotice() {
       </button>
       <button
         type="button"
-        className="guard-notice-close"
+
         aria-label="Dismiss"
         data-testid="quality-guard-dismiss"
         onClick={() => useUiStore.getState().dismissGuardNotice()}

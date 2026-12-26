@@ -21,7 +21,7 @@ export function MultiSelectPanel({ ids }: { ids: readonly Id[] }) {
   return (
     <section aria-label="Multiple objects" data-testid="multi-panel">
       <h3>{ids.length} objects</h3>
-      <div className="row">
+      <div className="button-row">
         <button
           type="button"
           data-testid="group-objects"
@@ -36,7 +36,7 @@ export function MultiSelectPanel({ ids }: { ids: readonly Id[] }) {
           Ungroup
         </button>
       </div>
-      <div className="row">
+      <div className="button-row">
         <button type="button" onClick={() => rotateObjects(ids, -step)}>
           ↺ {step}°
         </button>
@@ -58,7 +58,7 @@ export function MultiSelectPanel({ ids }: { ids: readonly Id[] }) {
       />
       <HintGroup title="Align" hint="multi-align">
         {(['x', 'z'] as const).map((axis) => (
-          <div className="row" key={axis}>
+          <div className="button-row" key={axis}>
             {(['min', 'center', 'max'] as const).map((mode) => (
               <button
                 type="button"
