@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useThree } from '@react-three/fiber';
 import {
   BoxGeometry,
   EdgesGeometry,
@@ -111,6 +112,7 @@ const PartMesh = memo(function PartMesh({
   const part = usePart(id);
   const material = useMaterial(part?.materialId);
   const invalidate = useSceneInvalidate();
+  const redraw = useThree((s) => s.invalidate);
   // re-render when textures load or are disposed, then ask for a frame
   useSyncExternalStore(textureCache.subscribe, textureCache.getVersion);
   const textures = textureCache.get(material);
@@ -149,11 +151,16 @@ const PartMesh = memo(function PartMesh({
     // the material key stands in for the shared material it names
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draws, id, key, geometry, sharedKey]);
-  // the part moved or changed: its batch places it again, and the view redraws
+  // the part moved or changed: its batch places it again, and the view and shadows redraw
   useEffect(() => {
     partBatches.touch([id]);
     invalidate();
-  }, [id, part, own, shared?.key, draws, invalidate]);
+  }, [id, part, invalidate]);
+  // only how it is drawn changed (material, highlight, batched or not): the shadows stay
+  useEffect(() => {
+    partBatches.touch([id]);
+    redraw();
+  }, [id, own, shared?.key, draws, redraw]);
 
   if (!part) return null;
   const { position: p, rotation: r } = part;
@@ -248,14 +255,17 @@ const ObjectBody = memo(function ObjectBody({ id }: { id: Id }) {
   const obj = useObject(id);
   const preview = useDragStore((s) => s.objectPositions[id]);
   const invalidate = useSceneInvalidate();
+  const redraw = useThree((s) => s.invalidate);
   const groupId = obj?.groupId;
   const highlight = useUiStore((s) => highlightOf(s, id, groupId));
   useEffect(() => () => void objectGroups.delete(id), [id]);
-  // the object moved or changed: its batched parts are placed again, and the view redraws
+  // the object moved or changed: its batched parts are placed again, and view and shadows redraw
   useEffect(() => {
     if (obj) partBatches.touch(obj.partIds);
     invalidate();
-  }, [obj, preview, highlight, invalidate]);
+  }, [obj, preview, invalidate]);
+  // a highlight casts nothing new: a selected object draws itself where its batch drew it
+  useEffect(() => redraw(), [highlight, redraw]);
   if (!obj || obj.hidden) return null;
   const pos = preview ?? obj.position;
   // a selected, dragged or mirrored object draws its own meshes (a mirror flips the winding,

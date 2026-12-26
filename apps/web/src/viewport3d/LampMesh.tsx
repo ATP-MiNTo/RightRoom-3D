@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo } from 'react';
+import { useThree } from '@react-three/fiber';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -172,6 +173,7 @@ const LampBody = memo(function LampBody({ id }: { id: Id }) {
   const selected = useUiStore((s) => s.selection.kind === 'light' && s.selection.ids.includes(id));
   const quality = useUiStore(selectQuality);
   const invalidate = useSceneInvalidate();
+  const redraw = useThree((s) => s.invalidate);
   const kind = stored?.kind;
 
   const light = useMemo(() => (kind ? makeLampLight(kind) : null), [kind]);
@@ -254,7 +256,7 @@ const LampBody = memo(function LampBody({ id }: { id: Id }) {
           <>
             <primitive object={light} />
             <primitive object={light.target} />
-            {selected && <BeamCone beam={beam} tilt={tilt} invalidate={invalidate} />}
+            {selected && <BeamCone beam={beam} tilt={tilt} invalidate={redraw} />}
           </>
         ) : (
           <primitive object={light} />

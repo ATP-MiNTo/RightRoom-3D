@@ -16,7 +16,7 @@ A pnpm monorepo. Everything runs in the browser; there is no backend.
 - `packages/calibration` - pure pixel math for texture calibration on RGBA buffers (homography, flatten, neutral light, even out, hue, seamless, relief). No DOM, canvas, three.js or storage.
 - `apps/web` - the app: `store/` (Zustand + Immer), `persistence/` (Dexie), `plan2d/` (SVG plan),
   `viewport3d/` (react-three-fiber), `objects/`, `materials/` (photo upload and the calibration popup),
-  `workers/` (geometry and calibration), `app/` (shell, toolbar, panels).
+  `workers/` (geometry, calibration and shadow stand-ins), `app/` (shell, toolbar, panels).
 - `e2e` - Playwright specs. `scripts/` - bundle gate, PWA build check, docs check, icon rasteriser, the dev start scripts (`dev-start.sh`, `dev-start.command`, `dev-start.cmd`) and the production start scripts that HomeBase runs (`start.sh`, `start.command`, `start.cmd`, `start.mjs`; see [features/start.md](features/start.md)).
 - `services/converter` - placeholder for the phase 2 converter. No code.
 
